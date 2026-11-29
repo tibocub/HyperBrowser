@@ -21,7 +21,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, host: win32-x64, triplet: x64-windows-static }
-          - { os: ubuntu-latest, host: linux-x64, triplet: x64-linux }
+          - { os: ubuntu-24.04, host: linux-x64, triplet: x64-linux } # 26.04 builds need AVX2: SIGILL on older CPUs
           - { os: macos-latest, host: darwin-arm64, triplet: arm64-osx }
     steps:
       - uses: actions/checkout@v4
