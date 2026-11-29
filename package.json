@@ -18,6 +18,7 @@
   "scripts": {
     "start": "electron .",
     "selftest": "electron . --selftest",
+    "purge": "node engine/cli.js purge",
     "framecheck": "electron . --framecheck",
     "test": "node scripts/test-runner.js",
     "test:bare": "node scripts/test-runner.js --bare",

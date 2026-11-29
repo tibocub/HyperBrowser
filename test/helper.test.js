@@ -185,3 +185,29 @@ test('the release seeder: its service reads the channel the installer writes, as
   const ok = /\^pear:\/\/\[a-z0-9\]\+\$/.test(install)
   t.ok(ok, 'only a pear:// link is accepted')
 })
+
+test('helper-install.sh --purge: lists only; with --yes stops the services, purges as the helper user, starts them', async (t) => {
+  // Windows' own bash may be WSL's: Git's, or none
+  const bash = process.platform !== 'win32' ? 'bash' : ['C:\\Program Files\\Git\\bin\\bash.exe'].find((b) => fs.existsSync(b))
+  if (!bash) return t.pass('no bash here')
+  const bin = tmpDir(t, 'bin')
+  const log = path.join(bin, 'calls.log')
+  const logged = log.replace(/\\/g, '/')
+  const fake = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 })
+  fake('id', '[ "$1" = -u ] && echo 0; exit 0')
+  fake('systemctl', `echo "systemctl $*" >> "${logged}"; [ "$1" != cat ] || [ -n "$SEED" ]`) // cat: whether a unit is installed
+  fake('sudo', `echo "sudo $*" >> "${logged}"`)
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'helper-install.sh')
+  const run = (env, ...args) => new Promise((resolve) => {
+    const child = spawn(bash, ['-c', `PATH="$(cd "$0" && pwd):$PATH" bash "$1" "\${@:2}"`, bin, script, ...args], { env: { ...process.env, ...env } })
+    child.on('exit', resolve)
+  })
+  const calls = () => { const c = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []; fs.rmSync(log, { force: true }); return c.map((l) => l.replace(/\S*engine\/cli\.js/, 'cli.js')) }
+  const purge = 'sudo -u hyperbrowser -H node cli.js purge --helper'
+  t.is(await run({}, '--purge'), 0)
+  t.alike(calls(), [`${purge}`], 'a dry run: no service stopped')
+  t.is(await run({}, '--purge', '--yes'), 0)
+  t.alike(calls(), ['systemctl cat hyperbrowser-seed', 'systemctl stop hyperbrowser-helper', `${purge} --yes`, 'systemctl start hyperbrowser-helper'])
+  t.is(await run({ SEED: '1' }, '--purge', '--all', '--yes'), 0)
+  t.alike(calls(), ['systemctl cat hyperbrowser-seed', 'systemctl stop hyperbrowser-helper hyperbrowser-seed', `${purge} --all --yes`, 'systemctl start hyperbrowser-helper hyperbrowser-seed'], 'the seeder too, if installed')
+})

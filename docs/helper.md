@@ -129,6 +129,31 @@ front of the machine (the system's and the provider's): without `port` i2pd pick
 router nobody can reach stays "Firewalled": it works for itself but relays almost nothing. UPnP finds nothing on a
 VPS, which is harmless.
 
+## Purge
+
+Until the open beta a data format change isn't migrated: the helper starts over instead. On a server:
+
+```bash
+sudo bash /opt/hyperbrowser/HyperBrowser/scripts/helper-install.sh --purge        # lists what goes
+sudo bash /opt/hyperbrowser/HyperBrowser/scripts/helper-install.sh --purge --yes  # deletes it
+```
+
+With `--yes` it stops `hyperbrowser-helper` (and `hyperbrowser-seed` if installed), runs
+`node engine/cli.js purge --helper --yes` as `hyperbrowser`, then starts them again: a new identity, which joins and
+seeds again from the config. Everything in its engine folder (the config's `dir`) is deleted but `i2p-destination`,
+so its I2P address listed in `shell/i2p-bootstrap.json` stays; the config file stays too. `--all` deletes both.
+
+`node engine/cli.js purge` (`npm run purge`) is the same for HyperBrowser on a PC: every identity and everything
+in the app's data folder (`identities.json`, each engine folder, `Partitions`, Local Storage, the caches, `selftest-*`
+leftovers, the I2P router's data, rebuilt at the next start), never the projects in `Documents/HyperBrowser`. The
+folder is Electron's `userData` worked out without Electron (`userData()` in `engine/purge.js`). `--helper` is the
+helper's folder and config instead (`--config`, `--dir` as for `helper`).
+
+It always prints each path it would delete and deletes nothing without `--yes`. It refuses while the app or the
+helper runs (deleting under a running engine breaks RocksDB): the app holds Electron's single-instance lock in its
+data folder, the helper writes `helper.pid` in its own. A `helper.pid` naming a live process that isn't the helper
+(the number reused after a crash) refuses too: delete that file.
+
 ## Not yet
 
 A helper built into HyperBrowser (pairing code), answering invites, a status command, Docker, Windows or ARM
