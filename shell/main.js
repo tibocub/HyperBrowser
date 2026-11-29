@@ -1571,11 +1571,16 @@ async function startEngine (dir, more = {}) {
   try {
     up = await rpc.request('init', { dir, heartbeat: HEARTBEAT, deviceName: os.hostname(), bundle: path.join(HERE, '..', 'apps'), projects, ...net, ...more })
   } finally {
-    if (waitWin && !waitWin.isDestroyed()) waitWin.destroy()
-    waitWin = null
+    // with no frame yet, openFrame closes it: closed as the only window, it would quit the app
+    if (ui || !up) closeWait()
   }
   if (APPS.chat) await rpc.request('apps.set', { chat: APPS.chat }) // friends' conversations are Chat's (also after a join)
   return up
+}
+
+function closeWait () {
+  if (waitWin && !waitWin.isDestroyed()) waitWin.destroy()
+  waitWin = null
 }
 
 // Not a restart: closing an engine seconds after a join can hang in hypergraph.
@@ -1637,6 +1642,7 @@ function openFrame (identity, note = null) {
   const people = { list: ids.list, create: ids.create, rename: ids.rename, open: switchTo, restore, remove: removeIdentity, phrase: own((/** @type {unknown} */ id, /** @type {string | undefined} */ password) => rpc.request('phrase.read', { dir: ids.get(id).dir, password })) }
   ui = startFrame({ rpc: engine, openSite: own(openSite), readIcon: own(readIcon), readViewed: own(readViewed), contacts: APPS.contacts, identity, note, file: me.shell, open: switching ? null : arg('--open'), update: () => update, restart, identities: people, i2pSettings: I2P ? { get: () => /** @type {NonNullable<typeof I2P>} */ (I2P).settings(), set: (/** @type {{ relay?: boolean, upnp?: boolean }} */ n) => /** @type {NonNullable<typeof I2P>} */ (I2P).set(n) } : null, join: (code) => join(ids.current().dir, code).catch((/** @type {Error} */ err) => { log('join: ' + err.message); app.exit(1) }) })
   if (I2P) ui.i2p({ state: 'ready', reason: null, anonymous: ids.current().anonymous }) // its engine opened: I2P was ready
+  closeWait()
 }
 
 // A new entry whose engine gets the phrase on its first start only (hypergraph keeps it from then on).
@@ -1719,7 +1725,7 @@ app.whenReady().then(async () => {
   const dir = ids.current().dir
   if (SELFTEST) testnet = await (await import('hyperdht/testnet.js')).default(3)
   // The router: one per install, kept across identity switches; not in the self-tests (it joins the real I2P).
-  if (IDCHECK === 'i2p') { // the self-check: hypergraph's SAM stand-in and one DHT node of it, no router
+  if (IDCHECK?.startsWith('i2p')) { // the self-check: hypergraph's SAM stand-in and one DHT node of it, no router
     const SAM = 'hypergraph/test/next/net/_sam.js' // a test file of hypergraph's: not type-checked here
     const sam = /** @type {{ standIn: () => Promise<{ port: number }> }} */ ((await import(SAM)).default)
     const { I2PDHT } = (await import('hypergraph/lib/i2p/dht.js')).default
@@ -1743,6 +1749,8 @@ app.whenReady().then(async () => {
   if (!TRAYCHECK && !IDCHECK && !ids.current().anonymous) startUpdates()
   else if (ids.current().anonymous) updatesPaused = true
   openFrame(identity)
+  // started on an anonymous identity: still running a moment later (a quit would come first)
+  if (IDCHECK === 'i2p-start') return setTimeout(() => { console.log('I2PSTART PASS'); app.exit(0) }, 5000)
   if (TRAYCHECK) traycheck(/** @type {Frame} */ (ui), TRAYCHECK)
   if (IDCHECK === 'i2p') return (await import('./selftest/i2p.js')).i2pcheck({ ui: () => ui, ids, switching: () => switching, seen: i2pSeen })
   if (IDCHECK) (await import('./selftest/identities.js')).identitycheck({ ui: () => ui, ids, engine: () => rpc, pid: () => /** @type {{ _process?: { pid?: number } }} */ (/** @type {unknown} */ (worker))?._process?.pid, switching: () => switching })
