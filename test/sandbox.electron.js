@@ -157,4 +157,10 @@ test('anonymous identities through the frame: the checkbox, the timing warning, 
   t.is(fails(r.out).length, 0, fails(r.out).join('; '))
   t.ok(r.out.includes('I2PCHECK PASS'), r.out.split(/\r?\n/).filter((l) => l.includes('i2p')).join(' / '))
   t.is(r.code, 0)
+  const file = path.join(profile, 'identities.json')
+  const saved = JSON.parse(fs.readFileSync(file, 'utf-8'))
+  saved.current = saved.list.find((/** @type {{ anonymous?: boolean }} */ i) => i.anonymous).id
+  fs.writeFileSync(file, JSON.stringify(saved))
+  const start = await run(['.', '--user-data-dir=' + profile, '--identitycheck', 'i2p-start'])
+  t.ok(start.out.includes('I2PSTART PASS'), 'started on an anonymous identity, the app stays open')
 })
