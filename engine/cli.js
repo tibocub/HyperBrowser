@@ -9,23 +9,27 @@ import { connect, pair } from './protocol.js'
 import { publish } from './publish.js'
 import { helper } from './helper.js'
 import { configFile, parse, merge, template } from './helper-config.js'
+import { plan, purge } from './purge.js'
 
 const USAGE = `usage:
   publish <folder>   publish a site folder (made the first time; same key after), then stay online
   open <key>         open a site by its key (or an hg: link), then stay online
   helper             the always-on helper (docs/helper.md): its config file, circles, apps; until stopped
+  purge              list HyperBrowser's data on this computer (all of it: identities, sessions, caches), then
+                     --yes deletes it; --helper: the helper's instead, but its I2P key and config (--all: those too)
 options: --dir <engine folder> (default ~/.hyperbrowser)  --bootstrap host:port,...  --once
   --invite member|admin   (publish) then print a one-use invite link to the site (an invite-only site's way in)
   --instance <name>       (publish) an app's instance owned by this engine: made once, the same one after;
                           the app's \`official\` record names it if the app has that type; --invite is then to it
   --new                   (publish) a fresh site for this folder, with a new key; the folder's old site is left
-  --config <file>         (helper) default ~/.config/hyperbrowser-helper.conf; --join hg:... (repeatable) a circle invite`
+  --config <file>         (helper, purge --helper) default ~/.config/hyperbrowser-helper.conf; --join hg:... (repeatable) a circle invite`
 
 /**
  * @type {{ dir: string, dirGiven: boolean, bootstrap: Array<{ host: string, port: number }> | undefined, once: boolean,
- *   invite: string | null, instance: string | null, fresh: boolean, config: string | null, join: string[] }}
+ *   invite: string | null, instance: string | null, fresh: boolean, config: string | null, join: string[],
+ *   helper: boolean, all: boolean, yes: boolean }}
  */
-const opts = { dir: path.join(os.homedir(), '.hyperbrowser'), dirGiven: false, bootstrap: undefined, once: false, invite: null, instance: null, fresh: false, config: null, join: [] }
+const opts = { dir: path.join(os.homedir(), '.hyperbrowser'), dirGiven: false, bootstrap: undefined, once: false, invite: null, instance: null, fresh: false, config: null, join: [], helper: false, all: false, yes: false }
 const args = []
 const argv = process.argv.slice(2)
 for (let i = 0; i < argv.length; i++) {
@@ -37,11 +41,23 @@ for (let i = 0; i < argv.length; i++) {
   else if (argv[i] === '--invite') opts.invite = argv[++i]
   else if (argv[i] === '--instance') opts.instance = argv[++i]
   else if (argv[i] === '--new') opts.fresh = true
+  else if (argv[i] === '--helper') opts.helper = true
+  else if (argv[i] === '--all') opts.all = true
+  else if (argv[i] === '--yes') opts.yes = true
   else args.push(argv[i])
 }
 const [cmd, target] = args
 
-if (cmd === 'helper' && !target) {
+if (cmd === 'purge' && !target) {
+  try {
+    const p = plan({ helper: opts.helper, all: opts.all, dir: opts.dirGiven ? opts.dir : undefined, config: opts.config || undefined })
+    process.exit(purge(p, { yes: opts.yes }) ? 0 : 1)
+  } catch (err) {
+    const e = /** @type {NodeJS.ErrnoException} */ (err)
+    console.error(`${e.code || 'ERROR'}: ${e.message}`)
+    process.exit(1)
+  }
+} else if (cmd === 'helper' && !target) {
   runHelper().catch((err) => {
     console.error(`${err.code || 'ERROR'}: ${err.message}`)
     process.exit(1)
@@ -102,6 +118,9 @@ async function runHelper () {
     return merge({ dir: opts.dirGiven ? opts.dir : undefined, join: opts.join.length ? opts.join : undefined }, values)
   }
   let config = read()
+  const pid = path.join(config.dir, 'helper.pid') // purge refuses while it names a live process
+  fs.mkdirSync(config.dir, { recursive: true, mode: 0o700 }) // hypergraph's mode, which only a new folder gets: the device key is inside
+  fs.writeFileSync(pid, String(process.pid))
   const [a, b] = pair()
   const engine = start(a)
   guard(engine, process, { stack: false }) // one line in the journal; a restart would re-join everything
@@ -141,6 +160,7 @@ async function runHelper () {
     await rpc.request('close').catch(() => {})
     await engine.closed
     if (router) await router.stop().catch(() => {})
+    fs.rmSync(pid, { force: true })
     console.log('stopped')
     process.exit(0)
   }

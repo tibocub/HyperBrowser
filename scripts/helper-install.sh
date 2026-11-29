@@ -14,6 +14,21 @@ REPOS="swarmwire hypergraph SwarmFS hyperDNS HyperBrowser" # each one's file: de
 NAME=hyperbrowser
 
 if [ "$(id -u)" != 0 ]; then echo "Run it with sudo." >&2; exit 1; fi
+
+# --purge: list the helper's data (node engine/cli.js purge --helper); --purge --yes deletes it with the services
+# stopped, then starts them again: a fresh identity, the same I2P address. More options pass through (--all).
+if [ "${1:-}" = --purge ]; then
+  shift
+  purge () { sudo -u "$NAME" -H node "$ROOT/HyperBrowser/engine/cli.js" purge --helper "$@"; }
+  if [[ " $* " != *" --yes "* ]]; then purge "$@"; exit; fi
+  units=hyperbrowser-helper
+  if systemctl cat hyperbrowser-seed >/dev/null 2>&1; then units="$units hyperbrowser-seed"; fi
+  systemctl stop $units
+  status=0
+  purge "$@" || status=$?
+  systemctl start $units
+  exit $status
+fi
 if [ "$(uname -m)" != x86_64 ]; then echo "Note: made for x86_64; $(uname -m) is untested."; fi
 if ! command -v git >/dev/null; then apt-get update && apt-get install -y git; fi
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then

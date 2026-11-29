@@ -261,6 +261,9 @@ the site session folders; a session opened since launch keeps its folder locked,
 neither listed nor with a folder). `--dir <folder>` keeps its identities beside it, in `<folder>-identities`; the
 self-test and frame check in their own folder each run.
 
+`npm run purge -- --yes` deletes the whole data folder, every identity, while HyperBrowser is closed: the way to start
+over until data formats are migrated ([helper.md](helper.md#purge)).
+
 **What still links identities**: the IP address (until Tor mode, one circuit per identity); being online at the same
 moments (one at a time helps, switching back and forth doesn't hide it); a circle or holder they both use; people
 who meet both; writing style. **Not hidden on this computer**: anyone with it sees the list, the folders and the
