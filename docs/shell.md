@@ -63,7 +63,9 @@ it gets goes through the engine. `views.js` sets up each site's session:
 | WebRTC: TURN over TCP | the session's proxy is `127.0.0.1:1` (nobody listens), loopback included |
 | a name lookup: `<link rel=dns-prefetch>`, STUN or TURN by name, proxy auto-detection (WPAD) | `resolveNoNames()`: Chromium resolves no name at all (`--host-resolver-rules=MAP * ~NOTFOUND`); HyperBrowser needs none, the engine has its own network |
 | spellcheck dictionaries (Linux downloads them from Google) | the spellchecker is off in site sessions |
-| pop-ups, leaving the site, permissions (geolocation, camera…) | denied |
+| pop-ups, leaving the site, permissions (geolocation, camera…) | denied, except pointer lock (games: Chromium asks for a click, Escape gives the mouse back) and full screen (the person is asked, once per site until HyperBrowser quits; Escape leaves; a refused request never settles in Electron) |
+
+Pages are served cross-origin isolated (COOP `same-origin`, COEP `require-corp`), so WebAssembly threads work.
 
 `preconnect`, `prerender` and speculation rules reach nothing even without these guards (Electron doesn't
 implement them). `navigator.connection` tells a page the connection type, not an address.

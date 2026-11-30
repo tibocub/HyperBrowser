@@ -147,6 +147,8 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
   let nextId = 1
   let bars = 68 // the frame measures itself and says (op 'bars')
   let cover = false
+  /** @type {{ view: View, wasFull: boolean } | null} the site view covering the window, by its page's full screen */
+  let full = null
   /** @type {NotifyState} */
   let notes = { items: [], unread: { total: 0, byApp: {}, byPlace: {} }, apps: [] }
   /** @type {Map<string, Notification>} */
@@ -222,6 +224,13 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
     for (const t of tabs) if (t.view) t.view.setVisible(t === tab)
     for (const t of tabs) if (t.side?.view) t.side.view.setVisible(t === tab)
     for (const t of tabs) if (t.side?.handle) t.side.handle.setVisible(t === tab)
+    // another tab, or the frame's own windows: out of full screen
+    if (full && (cover || (full.view !== tab.view && full.view !== tab.side?.view))) return unfull(true)
+    frame.setVisible(!full)
+    if (full) {
+      for (const v of [tab.view, tab.side?.view, tab.side?.handle]) v?.setVisible(v === full.view)
+      return full.view.setBounds({ x: 0, y: 0, width, height })
+    }
     const h = Math.max(0, height - bars)
     const main = tab.side ? splitAt(width) : width
     if (tab.view) tab.view.setBounds({ x: 0, y: bars, width: main, height: h })
@@ -232,6 +241,27 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
       if (!handle.webContents.isDestroyed()) handle.webContents.send('split-at', { at: /** @type {Side} */ (tab.side).dragging ? main - HANDLE / 2 : 0, value: Math.round(100 * main / width) })
     }
     frame.setBounds({ x: 0, y: 0, width, height: cover || !tab.view ? height : bars })
+  }
+
+  /** A page that went full screen covers the window until it leaves (Escape: Chromium's own). @param {View} view */
+  function fullscreen (view) {
+    const wc = view.webContents
+    wc.on('enter-html-full-screen', () => {
+      full = { view, wasFull: full ? full.wasFull : win.isFullScreen() }
+      win.setFullScreen(true)
+      layout()
+    })
+    wc.on('leave-html-full-screen', () => { if (full?.view === view) unfull(false) })
+  }
+
+  /** @param {boolean} tell the page too: it still thinks it is full screen */
+  function unfull (tell) {
+    if (!full) return
+    const { view, wasFull } = full
+    full = null
+    if (tell && !view.webContents.isDestroyed()) view.webContents.executeJavaScript('document.exitFullscreen()').catch(() => {})
+    if (!win.isDestroyed()) win.setFullScreen(wasFull)
+    layout()
   }
 
   /** @param {unknown} id */
@@ -305,6 +335,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
     const i = tabs.findIndex((t) => t.id === id)
     if (i <= 0) return
     const [tab] = tabs.splice(i, 1)
+    if (full && (full.view === tab.view || full.view === tab.side?.view)) unfull(false)
     undock(tab)
     if (tab.view) {
       win.contentView.removeChildView(tab.view)
@@ -344,6 +375,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
       if (tab.side !== side || !tabs.includes(tab)) return v.close()
       Object.assign(side, { view: v.view, wc: v.webContents, close: v.close, pending: false })
       keep(/** @type {Side & { wc: WebContents }} */ (side))
+      fullscreen(v.view)
       side.handle = new WebContentsView({ webPreferences: { preload: path.join(HERE, 'split-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } })
       side.handle.setBackgroundColor('#00000000')
       side.handle.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -364,6 +396,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
     const side = tab?.side
     if (!side) return false
     tab.side = null
+    if (full && full.view === side.view) unfull(false)
     if (side.view) {
       win.contentView.removeChildView(side.view)
       side.close?.()
@@ -474,6 +507,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
       }
       for (const e of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading']) v.webContents.on(/** @type {'did-navigate'} */ (e), sync) // sync reads no argument: any of these events
       v.webContents.on('before-input-event', (e, input) => { if (keys(input, v.webContents)) e.preventDefault() })
+      fullscreen(v.view)
       win.contentView.addChildView(v.view)
       win.contentView.addChildView(frame) // added again: on top of every site
       if (current === tab.id) select(tab.id)

@@ -120,6 +120,9 @@ const asked = []
 const permits = new Map()
 /** @type {Map<string, Promise<unknown>>} */
 const notifyAsks = new Map()
+/** @type {Map<string, Promise<boolean>>} the answer holds until HyperBrowser quits: a refused page can't nag */
+const fullscreenAsks = new Map()
+let framecheckFullscreen = false // the frame check's answer to "go full screen?"
 /** @type {WeakMap<WebContents, string | null>} */
 const viewed = new WeakMap()
 /** @type {string[]} */
@@ -207,6 +210,19 @@ function askPermit (key, permission = 'contacts') {
     permits.set(id, answer.then((allow) => engine.request('site.permit', { key, permission, allow })).finally(() => permits.delete(id)))
   }
   return permits.get(id)
+}
+
+/** @param {string} key the site's @returns {Promise<boolean>} */
+function askFullscreen (key) {
+  const id = ids.current().prefix + key
+  let answer = fullscreenAsks.get(id)
+  if (!answer) {
+    const title = /** @type {Opened} */ (sites.get(key)).manifest.title
+    const options = { type: /** @type {const} */ ('question'), buttons: ['Allow', 'Refuse'], defaultId: 1, cancelId: 1, message: `Let "${title}" go full screen?`, detail: "It will cover HyperBrowser's bars. Escape brings them back." }
+    answer = SELFTEST || FRAMECHECK ? Promise.resolve(framecheckFullscreen) : (ui?.win ? dialog.showMessageBox(ui.win, options) : dialog.showMessageBox(options)).then((r) => r.response === 0)
+    fullscreenAsks.set(id, answer)
+  }
+  return answer
 }
 
 /** @param {string} key */
@@ -413,7 +429,7 @@ async function openSite (key, query = '') {
   sites.set(real, { manifest, dynamic })
   if (instance) query = '?instance=' + instance + (query.startsWith('#') ? query : '')
   if (rest.notify === 'ask') askNotify(real)
-  const v = createSiteView(real, { dynamic, serve, guards: GUARDS, persist: !SELFTEST, query, prefix: ids.current().prefix })
+  const v = createSiteView(real, { dynamic, serve, guards: GUARDS, persist: !SELFTEST, query, prefix: ids.current().prefix, allowFullscreen: () => askFullscreen(real) })
   viewOf.set(v.webContents.id, real)
   v.webContents.on('destroyed', () => {
     stopAll(v.webContents)
@@ -1252,6 +1268,7 @@ async function framecheck (dir) {
   const names = await checkNames(i.fwc, key)
   openTab(key) // its tab current again (the checks before opened others)
   const split = await checkSplit(win, inspect, dock, undock, key, path.join(tmp, 'shell.json'))
+  const full = await checkFullscreen(win, inspect, /** @type {WebContents} */ (openSiteOf(key)), key)
   clearTimeout(timeout)
   const b = win.getBounds()
   const c = win.getContentBounds()
@@ -1270,7 +1287,8 @@ async function framecheck (dir) {
     ...circles,
     ...notes,
     ...names,
-    ...split
+    ...split,
+    ...full
   ]
   for (const [name, pass] of out) console.log((pass ? 'PASS ' : 'FAIL ') + 'frame  ' + name)
   const ok = out.every(([, pass]) => pass)
@@ -1279,6 +1297,28 @@ async function framecheck (dir) {
   await shutdown()
   for (const d of [tmp, dir]) try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }) } catch {}
   app.exit(ok ? 0 : 1)
+}
+
+/**
+ * @param {BaseWindowT} win @param {() => ReturnType<Frame['inspect']>} inspect @param {WebContents} wc a site's page
+ * @param {string} key
+ * @returns {Promise<Array<[string, boolean]>>}
+ */
+async function checkFullscreen (win, inspect, wc, key) {
+  // a refused request never settles in Electron: never waited for, and asked last
+  const ask = () => { wc.executeJavaScript('void document.documentElement.requestFullscreen().catch(() => {})', true).catch(() => {}) }
+  const covering = () => { const v = inspect().views[0]; const c = win.getContentBounds(); return v.y === 0 && v.height === c.height && v.width === c.width }
+  framecheckFullscreen = true
+  ask()
+  const allowed = await until(async () => covering())
+  wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+  const left = await until(async () => !covering() && await wc.executeJavaScript('!document.fullscreenElement'))
+  fullscreenAsks.delete(ids.current().prefix + key)
+  framecheckFullscreen = false
+  ask()
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+  const refused = !covering() && await wc.executeJavaScript('!document.fullscreenElement')
+  return [['full screen allowed: the page covers the window', allowed], ['Escape brings the bars back', left], ['full screen refused: the page stays under the bars', refused]]
 }
 
 /** @param {WebContents} fwc @returns {Promise<Array<[string, boolean]>>} */

@@ -8,6 +8,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PRELOAD = path.join(HERE, 'site-preload.cjs')
 // wasm-unsafe-eval: WebAssembly compiles; it runs in the same sandbox as the page's JS
 const CSP = "default-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' data: blob:"
+// cross-origin isolation, for SharedArrayBuffer (WebAssembly threads): a page loads nothing cross-origin anyway
+const ISOLATION = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' }
 // the default theme (ui/theme.css), its fonts inlined: a site's CSP loads data: but not the shell's files
 const THEME = fs.readFileSync(path.join(HERE, 'ui', 'theme.css'), 'utf-8')
   .replace(/url\(fonts\/([\w.-]+)\)/g, (m, f) => 'url(data:font/woff2;base64,' + fs.readFileSync(path.join(HERE, 'ui', 'fonts', f)).toString('base64') + ')')
@@ -28,8 +30,9 @@ export const resolveNoNames = () => app.commandLine.appendSwitch('host-resolver-
  * @param {boolean} [opts.persist]
  * @param {string} [opts.query]
  * @param {string} [opts.prefix] the identity's: its own sessions (identities.js)
+ * @param {() => Promise<boolean>} [opts.allowFullscreen] asks the person; none: refused
  */
-export function createSiteView (key, { dynamic, serve, guards = true, persist = true, query = '', prefix = '' }) {
+export function createSiteView (key, { dynamic, serve, guards = true, persist = true, query = '', prefix = '', allowFullscreen }) {
   const ses = session.fromPartition((persist ? 'persist:' : '') + prefix + 'site-' + key)
   const origin = 'hyper://' + key + '/'
   if (ses.protocol.isProtocolHandled('hyper')) ses.protocol.unhandle('hyper')
@@ -39,7 +42,7 @@ export function createSiteView (key, { dynamic, serve, guards = true, persist = 
     try {
       const { bytes, type } = await serve(guards ? key : url.host, decodeURIComponent(url.pathname))
       /** @type {Record<string, string>} */
-      const headers = { 'content-type': type }
+      const headers = { 'content-type': type, ...ISOLATION }
       if (guards) headers['content-security-policy'] = CSP
       return new Response(/** @type {Uint8Array<ArrayBuffer>} */ (bytes), { headers })
     } catch (e) {
@@ -53,7 +56,11 @@ export function createSiteView (key, { dynamic, serve, guards = true, persist = 
   if (guards) ses.setSpellCheckerEnabled(false)
   // a proxy nobody listens on, for WebRTC's TCP (below); <-loopback>: Chromium never proxies 127.0.0.1 otherwise
   const proxied = guards ? ses.setProxy({ proxyRules: 'http://127.0.0.1:1', proxyBypassRules: '<-loopback>' }) : Promise.resolve()
-  ses.setPermissionRequestHandler((wc, perm, cb) => cb(false))
+  // games: pointer lock (Chromium asks for a click first, and Escape gives the mouse back), full screen if the person says
+  ses.setPermissionRequestHandler((wc, perm, cb) => {
+    if (perm === 'fullscreen' && allowFullscreen) allowFullscreen().then(cb, () => cb(false))
+    else cb(perm === 'pointerLock')
+  })
   ses.setPermissionCheckHandler(() => false)
 
   const view = new WebContentsView({

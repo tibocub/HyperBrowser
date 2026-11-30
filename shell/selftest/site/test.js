@@ -67,7 +67,16 @@ const common = [
     return /** @type {(a: number, b: number) => number} */ (new WebAssembly.Instance(await WebAssembly.compile(bytes)).exports.add)(40, 2) === 42
   }],
   ["wasm: another site's add.wasm is refused", () =>
-    refused(WebAssembly.instantiateStreaming(fetch('hyper://' + other + '/add.wasm')))]
+    refused(WebAssembly.instantiateStreaming(fetch('hyper://' + other + '/add.wasm')))],
+  ['threads: the page is cross-origin isolated, and a worker writes to its SharedArrayBuffer', () => new Promise((resolve) => {
+    if (!crossOriginIsolated) return resolve(false)
+    const worker = new Worker('probe-worker.js')
+    const shared = new Int32Array(new SharedArrayBuffer(4))
+    worker.onmessage = () => { worker.terminate(); resolve(Atomics.load(shared, 0) === 7) }
+    worker.onerror = () => resolve(false)
+    worker.postMessage(shared)
+    setTimeout(() => resolve(false), 5000)
+  })]
 ]
 
 /** @type {Array<[string, () => Promise<unknown>]>} */
