@@ -38,7 +38,8 @@ web (`https://`), no other site, no files of the computer, no WebRTC connection,
 WebAssembly works (`WebAssembly.instantiateStreaming(fetch('app.wasm'))`), in the same sandbox as scripts, with
 threads too (`SharedArrayBuffer`, workers from the site's own files). A game may lock the pointer
 (`canvas.requestPointerLock()` after a click). `requestFullscreen()` asks the person first; if refused, the promise
-never settles, so never wait on it to go on. Every other permission is refused.
+never settles, so never wait on it to go on. Once full screen, `navigator.keyboard.lock(['Escape'])` gives your page
+the Escape key; holding it still leaves full screen. Every other permission is refused.
 
 ## The look
 

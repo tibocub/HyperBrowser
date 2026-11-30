@@ -218,7 +218,7 @@ function askFullscreen (key) {
   let answer = fullscreenAsks.get(id)
   if (!answer) {
     const title = /** @type {Opened} */ (sites.get(key)).manifest.title
-    const options = { type: /** @type {const} */ ('question'), buttons: ['Allow', 'Refuse'], defaultId: 1, cancelId: 1, message: `Let "${title}" go full screen?`, detail: "It will cover HyperBrowser's bars. Escape brings them back." }
+    const options = { type: /** @type {const} */ ('question'), buttons: ['Allow', 'Refuse'], defaultId: 1, cancelId: 1, message: `Let "${title}" go full screen?`, detail: "It will cover HyperBrowser's bars. Escape brings them back; a game may use Escape itself, then hold it." }
     answer = SELFTEST || FRAMECHECK ? Promise.resolve(framecheckFullscreen) : (ui?.win ? dialog.showMessageBox(ui.win, options) : dialog.showMessageBox(options)).then((r) => r.response === 0)
     fullscreenAsks.set(id, answer)
   }
@@ -1313,12 +1313,22 @@ async function checkFullscreen (win, inspect, wc, key) {
   const allowed = await until(async () => covering())
   wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
   const left = await until(async () => !covering() && await wc.executeJavaScript('!document.fullscreenElement'))
+  // a game keeps Escape for itself (Keyboard Lock): a tap is the page's, holding it still leaves
+  await wc.executeJavaScript("document.documentElement.requestFullscreen().then(() => navigator.keyboard.lock(['Escape'])).then(() => { window.escapes = 0; addEventListener('keydown', (e) => { if (e.key === 'Escape') window.escapes++ }) })", true)
+  await until(async () => covering())
+  wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+  wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
+  await new Promise((resolve) => setTimeout(resolve, 2500))
+  const tapped = covering() && await wc.executeJavaScript('window.escapes === 1')
+  wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+  const held = await until(async () => !covering())
   fullscreenAsks.delete(ids.current().prefix + key)
   framecheckFullscreen = false
   ask()
   await new Promise((resolve) => setTimeout(resolve, 1000))
   const refused = !covering() && await wc.executeJavaScript('!document.fullscreenElement')
-  return [['full screen allowed: the page covers the window', allowed], ['Escape brings the bars back', left], ['full screen refused: the page stays under the bars', refused]]
+  return [['full screen allowed: the page covers the window', allowed], ['Escape brings the bars back', left], ['full screen refused: the page stays under the bars', refused],
+    ['a page that locks the keyboard gets a tap of Escape and stays full screen', tapped], ['holding Escape leaves it anyway', held]]
 }
 
 /** @param {WebContents} fwc @returns {Promise<Array<[string, boolean]>>} */

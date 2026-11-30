@@ -58,7 +58,8 @@ export function createSiteView (key, { dynamic, serve, guards = true, persist = 
   const proxied = guards ? ses.setProxy({ proxyRules: 'http://127.0.0.1:1', proxyBypassRules: '<-loopback>' }) : Promise.resolve()
   // games: pointer lock (Chromium asks for a click first, and Escape gives the mouse back), full screen if the person says
   ses.setPermissionRequestHandler((wc, perm, cb) => {
-    if (perm === 'fullscreen' && allowFullscreen) allowFullscreen().then(cb, () => cb(false))
+    // keyboardLock: a full screen game keeps Escape for its menu; holding it still leaves (frame.js)
+    if ((perm === 'fullscreen' || perm === 'keyboardLock') && allowFullscreen) allowFullscreen().then(cb, () => cb(false))
     else cb(perm === 'pointerLock')
   })
   ses.setPermissionCheckHandler(() => false)

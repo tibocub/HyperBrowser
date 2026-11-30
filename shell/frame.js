@@ -49,6 +49,7 @@ import { startTray, hasTray } from './tray.js'
  * @property {Side | null} [side]
  */
 
+const HOLD_MS = 1500 // Escape held this long leaves full screen, whatever the page does with the key
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 /**
  * @typedef {object} Identities
@@ -243,7 +244,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
     frame.setBounds({ x: 0, y: 0, width, height: cover || !tab.view ? height : bars })
   }
 
-  /** A page that went full screen covers the window until it leaves (Escape: Chromium's own). @param {View} view */
+  /** A page that went full screen covers the window until it leaves, or Escape is held. @param {View} view */
   function fullscreen (view) {
     const wc = view.webContents
     wc.on('enter-html-full-screen', () => {
@@ -252,6 +253,15 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
       layout()
     })
     wc.on('leave-html-full-screen', () => { if (full?.view === view) unfull(false) })
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    let held = null
+    wc.on('before-input-event', (e, input) => { // before the page: it can't block this
+      if (input.key !== 'Escape') return
+      if (input.type === 'keyUp') {
+        if (held) clearTimeout(held)
+        held = null
+      } else if (full?.view === view && !held) held = setTimeout(() => { held = null; if (full?.view === view) unfull(true) }, HOLD_MS)
+    })
   }
 
   /** @param {boolean} tell the page too: it still thinks it is full screen */
