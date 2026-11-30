@@ -51,6 +51,7 @@
     "bare-os": "^3.9.3",
     "bare-path": "^3.1.2",
     "bare-process": "^4.5.1",
+    "compact-encoding": "^3.5.2",
     "framed-stream": "^1.0.1",
     "hypercore-crypto": "^3.7.0",
     "hypergraph": "file:../hypergraph",
