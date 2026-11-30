@@ -9,6 +9,7 @@ import { reseed } from './reseed.js'
 import { notifications } from './notifications.js'
 import { circles } from './circles.js'
 import { projects } from './projects.js'
+import * as rooms from './live.js'
 import hyperdns from 'hyperdns'
 import phrase from 'hypergraph/lib/phrase.js'
 
@@ -22,6 +23,7 @@ const CALLS = new Set(['put', 'get', 'edit', 'del', 'query', 'since', 'linked', 
   'moderateAction', 'report', 'reports', 'createInvite', 'revokeInvite', 'createSubspace', 'subspaces', 'redemptions',
   'peers', 'status', 'isComplete', 'completeFrom', 'types', 'copies', 'rotateKey', 'secure', 'trimHistory', 'setHistory', 'setDisappearing'])
 const MINE = new Set(['mine.all', 'mine.set'])
+const ROOMS = new Set(['room.send'])
 const INSTANCES = new Set(['instances.list', 'instances.create', 'instances.join', 'instances.leave'])
 const CONTACTS = new Set(['contacts.me', 'contacts.setMe', 'contacts.list', 'contacts.request', 'contacts.accept',
   'contacts.decline', 'contacts.remove', 'contacts.rename', 'contacts.link', 'contacts.add', 'contacts.circles', 'contacts.inviteToCircle'])
@@ -80,6 +82,7 @@ export function start (ipc) {
   /** @type {Promise<void> | null} */
   let closing = null
   let nextSub = 1
+  let anonymous = false // no real-time rooms over I2P
   /** @type {Promise<unknown>} */
   let answering = Promise.resolve()
   /** @type {Promise<unknown>} */
@@ -199,6 +202,7 @@ export function start (ipc) {
     if (minFree !== undefined && (typeof minFree !== 'number' || !(minFree >= 0))) throw error('INVALID_PARAMS', 'minFree is a number of bytes')
     // minFree: bytes SwarmFS leaves free when fetching (its default: max(5 GB, 5 % of the disk)); tests set 0
     // transport: 'dual' for a regular identity, 'i2p' for an anonymous one (the shell's); open() waits for I2P then
+    anonymous = transport === 'i2p'
     starting = SwarmFS.open(dir, { bootstrap, appStorageMax, minFree, joinCode, joinTimeout, mnemonic, deviceName, transport, sam, ontransport: (/** @type {object} */ e) => rpc.emit('transport', e) }) // also later: the router stopped, came back
     starting.catch(() => { starting = null }) // a failed init may be sent again
     if (g !== undefined) grace = g
@@ -605,7 +609,7 @@ export function start (ipc) {
   /** @param {Params} p */
   async function call ({ key, sub, instance, method, args = [], chain }) {
     const project = typeof method === 'string' && method.startsWith('projects.')
-    if (method !== 'info' && !project && !MINE.has(method) && !INSTANCES.has(method) && !CONTACTS.has(method) && !NOTIFY.has(method) && !CALLS.has(method)) throw error('UNKNOWN_METHOD', `a site may not call ${method}`)
+    if (method !== 'info' && !project && !MINE.has(method) && !INSTANCES.has(method) && !CONTACTS.has(method) && !NOTIFY.has(method) && !ROOMS.has(method) && !CALLS.has(method)) throw error('UNKNOWN_METHOD', `a site may not call ${method}`)
     if (!Array.isArray(args)) throw error('INVALID_PARAMS', 'args is a list')
     if (project) {
       await permitted(key, 'projects')
@@ -624,6 +628,7 @@ export function start (ipc) {
       return instances(opened(key), key, method, args)
     }
     if (NOTIFY.has(method)) return notify(key, method, args)
+    if (ROOMS.has(method)) return rooms.send(sfs.hg.space((await target({ key, sub, instance })).key), args[0], args[1], args[2])
     if (method === 'since') args = sinceArgs(args)
     const t = await target({ key, sub, instance })
     if (method === 'info') {
@@ -768,6 +773,18 @@ export function start (ipc) {
 
   /** @param {Params} p */
   async function listen ({ key, sub, instance, event }) {
+    if (typeof event === 'string' && event.startsWith('room:')) {
+      if (anonymous) throw error('NOT_ALLOWED', 'an anonymous identity joins no live rooms')
+      const t = await target({ key, sub, instance })
+      await t.ready()
+      const id = nextSub++
+      const stop = rooms.join(sfs.hg.space(t.key), event.slice('room:'.length), (data) => {
+        // after the answer that names the subscription: the shell holds early events, a closed one gets none
+        queueMicrotask(() => { if (subs.has(id)) rpc.emit('event', { id, data }) })
+      })
+      subs.set(id, { key, instance, stop })
+      return { id }
+    }
     if (event === 'contacts') { // the list may have changed (any setting did: the site reads again)
       await permitted(key)
       const id = nextSub++

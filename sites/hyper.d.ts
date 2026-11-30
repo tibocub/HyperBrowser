@@ -184,8 +184,23 @@ declare namespace Hyper {
     copies: Copies
   }
 
+  /** What a room says: who came, who left (or disconnected), what they sent. `device` is who to send to. */
+  type RoomEvent =
+    | { type: 'join' | 'leave', device: Key, identity: Key | null }
+    | { type: 'message', device: Key, identity: Key | null, data: Uint8Array }
+
+  interface Room {
+    /** Resolves once in; rejects if refused (an anonymous identity, no consent). */
+    joined: Promise<true>
+    /** To everyone in the room, or to one device. At most 16 KB; resolves with how many it was sent to. */
+    send (data: Uint8Array, to?: Key): Promise<number>
+    leave (): void
+  }
+
   /** A space: the site's own, one of its sub-spaces, or an instance. */
   interface Space {
+    /** Live messages between the pages open now, nothing stored: everyone who joined this name on this space. */
+    room (name: string, fn: (event: RoomEvent) => void): Room
     /** Writes a record of a type the site declares. */
     put<F extends object = Fields> (type: string, values: F): Promise<Record<F>>
     get (id: Target, opts?: { timeout?: number }): Promise<{ record: Record | null, complete: boolean, deleted: Deletion | null }>

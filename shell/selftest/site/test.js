@@ -12,7 +12,7 @@ const refused = (p) => p.then(() => false, () => true)
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const API = ['apps', 'circles', 'completeFrom', 'contacts', 'copies', 'count', 'createInvite', 'createSubspace', 'decisions', 'defineRole', 'del', 'edges',
   'edit', 'get', 'getByTag', 'getRole', 'info', 'instance', 'instances', 'isComplete', 'linked', 'members', 'mine', 'moderateAction', 'notifications', 'on', 'peers', 'people',
-  'projects', 'put', 'query', 'redemptions', 'relate', 'removeRole', 'report', 'reports', 'revokeInvite', 'roles', 'rotateKey', 'secure', 'setDisappearing', 'setHistory', 'setRole',
+  'projects', 'put', 'query', 'redemptions', 'relate', 'removeRole', 'report', 'reports', 'revokeInvite', 'roles', 'room', 'rotateKey', 'secure', 'setDisappearing', 'setHistory', 'setRole',
   'since', 'status', 'subspace', 'subspaces', 'sum', 'tag', 'tags', 'trimHistory', 'types', 'unrelate', 'untag']
 
 /** @type {Array<[string, () => Promise<unknown>]>} */
@@ -92,6 +92,10 @@ const dynamics = [
   ['the site API is hypergraph\'s site handle, nothing more', async () =>
     Object.keys(api).sort().join() === API.join()],
   ['own space: info() names this site', async () => (await api.info()).key === me],
+  ['room: joined, a message to nobody else reaches 0', async () => {
+    const room = api.room('selftest', () => {})
+    try { return await room.joined && await room.send(new Uint8Array([1])) === 0 } finally { room.leave() }
+  }],
   ['own space: put then query reads it back, and only its own', async () => {
     await api.put('profile', { name })
     const { items } = await api.query('profile').latest(10)

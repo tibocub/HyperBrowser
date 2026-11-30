@@ -37,7 +37,7 @@ function failure ({ code, message }) {
   return { name: 'HyperError', code, message }
 }
 
-/** @param {object} msg @param {(data: any) => void} fn @returns {Hyper.Unsubscribe} */
+/** @param {object} msg @param {(data: any) => void} fn @returns {Hyper.Unsubscribe & { started: Promise<unknown> }} */
 function subscribe (msg, fn) {
   const started = invoke(msg).then((/** @type {{ id: number }} */ { id }) => {
     handlers.set(id, fn)
@@ -46,7 +46,8 @@ function subscribe (msg, fn) {
     return id
   })
   started.catch(() => {})
-  return () => { started.then((id) => { handlers.delete(id); return invoke({ op: 'off', id }) }).catch(() => {}) }
+  const stop = () => { started.then((id) => { handlers.delete(id); return invoke({ op: 'off', id }) }).catch(() => {}) }
+  return Object.assign(stop, { started })
 }
 
 /** @param {At} at @param {unknown[]} args @returns {Hyper.Query} */
@@ -75,6 +76,16 @@ function api (sub, instance = null) {
   for (const m of METHODS) o[m] = (/** @type {unknown[]} */ ...args) => invoke({ op: 'call', ...at, method: m, args })
   o.query = (/** @type {unknown[]} */ ...args) => query(at, args)
   o.on = (/** @type {string} */ event, /** @type {(data: unknown) => void} */ fn) => subscribe({ op: 'on', ...at, event }, fn)
+  o.room = (/** @type {unknown} */ name, /** @type {(event: unknown) => void} */ fn) => {
+    const leave = subscribe({ op: 'on', ...at, event: 'room:' + name }, fn)
+    const joined = leave.started.then(() => true)
+    joined.catch(() => {})
+    return {
+      joined,
+      send: (/** @type {unknown} */ data, /** @type {unknown} */ to) => joined.then(() => invoke({ op: 'call', ...at, method: 'room.send', args: [name, data, to ? { to } : null] })),
+      leave: () => leave()
+    }
+  }
   if (sub === null) {
     o.subspace = (/** @type {unknown} */ key) => api(String(key), instance)
     o.mine = {

@@ -30,6 +30,28 @@ A site is a folder: pages, scripts, styles, images, and a `site.json` at its roo
   "types": { "thread": { "fields": { "title": "string", "text": "text" } } } }
 ```
 
+## Live rooms
+
+`hyper.room(name, fn)` (also on a sub-space or an instance) connects the pages open now, for games and other live
+things. Nothing is stored. It needs `"permissions": ["space"]`; an anonymous identity is refused.
+
+```js
+const room = hyper.room('match-1', (e) => {
+  if (e.type === 'message') handle(e.device, e.data)   // a Uint8Array
+  else console.log(e.type, e.device, e.identity)       // 'join' or 'leave'
+})
+await room.joined
+await room.send(bytes)          // everyone in the room: resolves with how many
+await room.send(bytes, device)  // one of them
+room.leave()                    // leaving the page does too
+```
+
+- Only peers who joined the same name hear each other; on a private space, only those who may read it now.
+- Messages are reliable and ordered (no datagrams yet), at most 16 KB; 1000 and 1 MB per second, each way per peer
+  (`TOO_BIG`, `TOO_MANY`; what a peer sends over that is dropped). At most 16 rooms per space.
+- Anyone who has a public site's key can join its rooms: treat what arrives as untrusted. `identity` is proved by
+  hypergraph and is null for a moment after a peer connects.
+
 ## What a page can load
 
 Pages load from `hyper://<site key>/`: use relative links (`style.css`, `docs/a.html`). Nothing else loads: no

@@ -21,6 +21,11 @@ engine directly: the shell checks every call first ([shell.md](shell.md)). What 
 | `helper.js`, `helper-config.js` | the always-on helper ([helper.md](helper.md)) |
 | `cli.js` | the command line |
 
+## Live rooms
+
+`engine/live.js`: `site.on { event: 'room:<name>' }` joins (events come as `event`), `site.off` leaves, `site.call
+{ method: 'room.send' }` sends. One Protomux protocol per space (`space.addProtocol('hyperbrowser/live')`).
+
 ## Command line
 
 ```bash
