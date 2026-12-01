@@ -8,6 +8,7 @@ import { contacts } from './contacts.js'
 import { reseed } from './reseed.js'
 import { notifications } from './notifications.js'
 import { circles } from './circles.js'
+import { seed } from './seed.js'
 import { projects } from './projects.js'
 import * as rooms from './live.js'
 import hyperdns from 'hyperdns'
@@ -97,6 +98,7 @@ export function start (ipc) {
   let seeding = null
   let notes = /** @type {ReturnType<typeof notifications>} */ (/** @type {unknown} */ (null))
   let rings = /** @type {ReturnType<typeof circles>} */ (/** @type {unknown} */ (null))
+  let seeds = /** @type {ReturnType<typeof seed>} */ (/** @type {unknown} */ (null))
   let works = /** @type {ReturnType<typeof projects>} */ (/** @type {unknown} */ (null))
   /** @type {Map<string, Opened>} */
   const sites = new Map()
@@ -191,6 +193,7 @@ export function start (ipc) {
         return true
       default:
         if (method.startsWith('circles.') || method.startsWith('holding.')) return rings.call(method, p)
+        if (method.startsWith('seed.')) return seeds.call(method, p)
         throw error('UNKNOWN_METHOD', 'unknown method ' + method)
     }
   }
@@ -223,6 +226,7 @@ export function start (ipc) {
     people = contacts({ sfs, bootstrap, sam: transport === 'i2p' ? sam : null, joinInstance, listInstance, leaveInstance, circles: (method, p) => rings.call(method, p) })
     notes = notifications({ sfs, dir, emit: (event, data) => rpc.emit(event, data), turn: notifyTurn, counts: () => { for (const fn of counters) fn() } })
     rings = circles({ sfs, dir, notes, emit: (event, data) => rpc.emit(event, data) })
+    seeds = seed({ sfs, emit: (event, data) => rpc.emit(event, data) })
     works = projects({
       sfs,
       dir,
@@ -1004,6 +1008,7 @@ export function start (ipc) {
         starting = null
         await syncing // a close() before sync() has started leaks its interval (requests-to-swarmfs F3)
         if (rings) rings.close()
+        if (seeds) seeds.close()
         if (works) works.close()
         if (notes) await notes.close()
         if (people) await people.close()

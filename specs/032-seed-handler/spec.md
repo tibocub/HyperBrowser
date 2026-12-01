@@ -45,7 +45,8 @@ placement; it only draws on the same budget (below).
 | **Rare** | what was asked for, plus files with fewer than the wanted seeders, up to the budget | a helper's spaces it was told to keep |
 | **Browse** | only what was opened or pinned | every space on a phone or computer |
 
-- **Nothing is fetched unasked on a personal device unless the person turns `Rare` on** for that space. The helper
+- **Nothing is fetched unasked on a personal device unless the person turns `Rare` on** for that space, and `Rare`
+  needs a cap (suggested: the smaller of 5 GB and 10% of free disk). The helper
   offers `Mirror` (replicate fully), `Rare` ("replicate when rare") or `off` per space.
 - **Wanted seeders** (per space, changeable): fewer than 3 other seeders is "rare". Priority moves it: critical
   wants 5, normal 3, low 1.
@@ -92,8 +93,8 @@ generalises `appStorageMax`. A `held` record has no pin field today (`root`, `pa
 
 Replaces `_evict`'s read-recency rule. When over a cap or near `minFree`, in this order, never touching pinned data: low priority before normal before
 critical; inside a level, the file with the most seeders first, then the least recently read.
-**Last copy**: a file no other device was seen holding in 7 days is not dropped, unless it is the only way to stay above
-`minFree`; then it goes last and the person is told.
+**Last copy**: a file no other device was seen holding in 7 days is never dropped to make room: fetching stops and the
+person is told.
 
 ### Health
 
@@ -179,8 +180,10 @@ change; time for a newcomer to take a file from 1 to 3 seeders; phase 2: bitmap 
 
 The helper's real memory per tracked file (a model gives about 320 bytes per file with 5 devices, 675 with 50, as
 a Map of arrays; dense arrays would be 2 bytes per file per device; see SwarmFS 011), whether a restarted partial download is served again (swarmwire keeps a
-resume record beside the part file, but nothing reopens it as a seeder), and the cost of swarmwire's per-root `want`
-for many files. Checked in code: swarmwire's per-group `have` and `holds`; SwarmFS's `held` record, `_evict` and
+resume record beside the part file, but nothing reopens it as a seeder). Measured with swarmwire's own `Holdings` class: about **330 bytes per file and
+peer** plus the bitfield (8 KB for a 1 GB file): 159 MB for 100,000 files and 5 peers, 1.5 GB with 50 peers. So per-file
+`want` for every file is not viable on a helper, which is why phase 1 uses one bitmap per space and swarmwire's
+per-group state only for big files. Checked in code: swarmwire's per-group `have` and `holds`; SwarmFS's `held` record, `_evict` and
 `transfer.js`; hypergraph's announce ranking (`rank`, `seedRank`: pinned, own, then recent, cap 32, no input for a
 mode or rarity, so the hypergraph request in "Who does what" is needed). The 3, 7-day
 and 256 MB numbers are starting points to measure, not measured.

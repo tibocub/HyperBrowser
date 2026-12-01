@@ -1,5 +1,5 @@
 // Only this file bridges a site to the engine, and it names the site from the view, never the page.
-import { app, BaseWindow, BrowserWindow, ipcMain, protocol, dialog, Menu, webContents, nativeTheme, Notification, session } from 'electron'
+import { app, BaseWindow, BrowserWindow, ipcMain, protocol, dialog, Menu, webContents, nativeTheme, Notification, session, powerMonitor } from 'electron'
 import fs from 'fs'
 import { spawnSync } from 'child_process'
 import os from 'os'
@@ -1653,7 +1653,14 @@ async function startEngine (dir, more = {}) {
     if (ui || !up) closeWait()
   }
   if (APPS.chat) await rpc.request('apps.set', { chat: APPS.chat }) // friends' conversations are Chat's (also after a join)
+  seedPower(powerMonitor.isOnBatteryPower()) // each engine starts knowing it
   return up
+}
+
+// On battery the engine stops fetching files for others (spec 032); serving goes on.
+/** @param {boolean} on */
+function seedPower (on) {
+  rpc?.request('seed.pause', { on }).catch(() => {})
 }
 
 function closeWait () {
@@ -1799,6 +1806,8 @@ async function removeIdentity (id) {
 
 app.whenReady().then(async () => {
   if (!FIRST) return
+  powerMonitor.on('on-battery', () => seedPower(true))
+  powerMonitor.on('on-ac', () => seedPower(false))
   ids.sweep(path.join(app.getPath('userData'), 'Partitions'))
   const dir = ids.current().dir
   if (SELFTEST) testnet = await (await import('hyperdht/testnet.js')).default(3)

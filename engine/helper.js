@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { GB } from './circles.js'
+import { spaceOf } from './helper-config.js'
 
 const SPARE = 2 * GB
 const DEFAULT_MAX = 100 * GB
@@ -38,6 +39,9 @@ export function helper ({ rpc, dir, preset, log = console.log, tick = TICK, summ
   let config = /** @type {HelperConfig} */ (/** @type {unknown} */ (null)) // set by apply() before any pass
   /** @type {Promise<unknown>} */
   let running = Promise.resolve()
+  let seedCap = 0 // the device cap given to the seed policy, to say it once
+  /** @type {Map<string, string>} space key -> the line applied */
+  const held = new Map()
   let closed = false
   const told = new Set()
   /** @param {string} id @param {string} line */
@@ -55,6 +59,7 @@ export function helper ({ rpc, dir, preset, log = console.log, tick = TICK, summ
     await name()
     await share()
     await joins()
+    await spaces()
     fetch()
   }
 
@@ -74,9 +79,47 @@ export function helper ({ rpc, dir, preset, log = console.log, tick = TICK, summ
     const room = Math.floor(h.free + h.used - SPARE)
     const bytes = Math.min(want, room)
     if (bytes < MIN) return once('room', `share: no room on this disk (${gb(h.free)} GB free); holding stays ${h.on ? 'on' : 'off'}`)
-    if (h.on && Math.abs(h.bytes - bytes) < MIN) return // when capped, free space drifts a few MB between passes
+    if (h.on && Math.abs(h.bytes - bytes) < MIN) return deviceCap(bytes) // when capped, free space drifts a few MB between passes
     await rpc.request('holding.set', { on: true, bytes })
+    await deviceCap(bytes)
     log(bytes < want ? `share: ${gb(bytes)} GB (capped: ${gb(want)} GB asked, the disk keeps 2 GB free)` : `share: ${gb(bytes)} GB`)
+  }
+
+  // What it holds for others in `rare` and `full` spaces is held to the same share, or SwarmFS's 1 GiB default would.
+  /** @param {number} bytes */
+  async function deviceCap (bytes) {
+    if (seedCap && Math.abs(seedCap - bytes) < MIN) return
+    await rpc.request('seed.setCap', { space: null, bytes })
+    seedCap = bytes
+  }
+
+  // The `space` lines: a space not joined yet is tried again at the next pass; a line removed puts the space back to
+  // browse with no cap.
+  async function spaces () {
+    const want = new Map(config.space.map((l) => [spaceOf(l).key, l]))
+    for (const [key, line] of want) {
+      if (held.get(key) === line) continue
+      const { mode, cap } = spaceOf(line)
+      try {
+        await rpc.request('seed.setCap', { space: key, bytes: cap })
+        await rpc.request('seed.setMode', { space: key, mode: mode === 'full' ? 'mirror' : mode === 'rare' ? 'rare' : 'browse' })
+      } catch (e) {
+        const err = /** @type {CodedError} */ (e)
+        if (err.code === 'NOT_FOUND') { once('space' + key, `space ${key.slice(0, 8)}: not joined yet; trying again every minute`); continue }
+        held.set(key, line)
+        log(`space ${key.slice(0, 8)}: refused: ${err.message}`)
+        continue
+      }
+      held.set(key, line)
+      told.delete('space' + key)
+      log(`space ${key.slice(0, 8)}: ${mode}${cap ? `, ${gb(cap)} GB` : ''}`)
+    }
+    for (const key of [...held.keys()]) {
+      if (want.has(key)) continue
+      held.delete(key)
+      await rpc.request('seed.setMode', { space: key, mode: 'browse' }).then(() => rpc.request('seed.setCap', { space: key, bytes: null })).catch(() => {})
+      log(`space ${key.slice(0, 8)}: back to browse`)
+    }
   }
 
   async function joins () {
@@ -141,6 +184,11 @@ export function helper ({ rpc, dir, preset, log = console.log, tick = TICK, summ
     const circles = await rpc.request('circles.list')
     const h = await rpc.request('holding.get')
     const apps = Object.values(state.kept).map((k) => `${k.title} ${Math.round(k.bytes / 1024)} KB`).join(', ') || 'none'
+    const { spaces: seen } = await rpc.request('seed.status')
+    for (const s of seen) {
+      if (s.mode === 'browse') continue
+      log(`space ${s.key.slice(0, 8)}: ${s.mode}, holds ${gb(s.used.helping + s.used.requested)} GB${s.cap ? ` of ${gb(s.cap)}` : ''}, health ${s.health === null ? 'unknown' : Math.round(s.health * 100) + '%'}, ${s.atRiskCount} at risk`)
+    }
     log(`summary: ${circles.length} circle(s), ${circles.reduce((/** @type {number} */ n, /** @type {{ members: number }} */ c) => n + c.members, 0)} member(s); holding ${gb(h.used)} of ${gb(h.bytes)} GB; apps: ${apps}`)
   }
 

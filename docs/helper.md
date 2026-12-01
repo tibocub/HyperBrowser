@@ -78,6 +78,7 @@ except `dir`, at the next start.
 | `share` | half the free disk at first start, at most 100 | GB for its circles; at most the free space + what it holds − 2 GB: above that, the most allowed, logged (a change under 0.1 GB is ignored: free space drifts) |
 | `apps` | `official` | `official`: every app in `shell/preset.json` (a `git pull` follows the list); `none` |
 | `seed` | | another site's key to keep online (repeatable) |
+| `space` | | how it holds one space, `<key> full\|rare\|off [GB]` (repeatable): `full` keeps all of it, `rare` only what few others hold (a GB cap is needed), `off` only what it was asked for; the cap limits that space. A space not joined yet waits |
 | `join` | | a circle invite, `hg:…` (repeatable) |
 | `i2p` | `on` | `on`: also on I2P, its own router ([I2P](#i2p)); `off`: the regular network only (restart) |
 | `port` | a new one at every start | the I2P router's port, TCP and UDP, to open in the firewall (restart) |
@@ -87,7 +88,9 @@ is used once: joined, or refused (already used, expired…), and remembered in `
 A link nobody answered (no member online) is tried again every minute. The helper doesn't answer invites. To remove
 it, remove it from the circle's Members, as a person.
 
-Holding is always on, with `share` as its budget. The helper takes one of each space's 5 copies, like any member;
+Holding is always on, with `share` as its budget; what it holds for others in `space` lines is held to the same `share`.
+On a 1 GB machine keep to a few spaces: it tracks which files its peers hold, in memory.
+ The helper takes one of each space's 5 copies, like any member;
 two helpers in a circle of two people may keep every copy on servers.
 
 ## Apps
@@ -103,7 +106,8 @@ included, so it logs it as not reached.
 One line per change: `joined "Family"`, `refused: <why>`, `keeping Chat (<key>)`, `Chat: new version (24 KB)`
 (seen as a new size: a same-size edit isn't logged), `share: 40 GB` or `share: … (capped: …)`, `name: …`; config
 lines ignored. Every hour, and at start, a summary: circles, members, GB held of the share, the apps kept and their
-sizes.
+sizes; and, per `space` line, its mode, what it holds, its health (an estimate) and the files at risk. A `space` line logs
+`space <8 letters>: rare, 20 GB`, or `not joined yet`, `refused: …`, `back to browse` once its line is removed.
 
 An error nobody caught (a bug) is one line, `escaped error <code> in <method>: <message>` (code and method when
 it has them), and the helper keeps running: no restart, nothing re-joined.
