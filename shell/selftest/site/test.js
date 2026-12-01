@@ -11,7 +11,7 @@ const refused = (p) => p.then(() => false, () => true)
 /** @param {number} ms */
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const API = ['apps', 'circles', 'completeFrom', 'contacts', 'copies', 'count', 'createInvite', 'createSubspace', 'decisions', 'defineRole', 'del', 'edges',
-  'edit', 'get', 'getByTag', 'getRole', 'info', 'instance', 'instances', 'isComplete', 'linked', 'members', 'mine', 'moderateAction', 'notifications', 'on', 'peers', 'people',
+  'edit', 'files', 'get', 'getByTag', 'getRole', 'info', 'instance', 'instances', 'isComplete', 'linked', 'members', 'mine', 'moderateAction', 'notifications', 'on', 'peers', 'people',
   'projects', 'put', 'query', 'redemptions', 'relate', 'removeRole', 'report', 'reports', 'revokeInvite', 'roles', 'room', 'rotateKey', 'secure', 'setDisappearing', 'setHistory', 'setRole',
   'since', 'status', 'subspace', 'subspaces', 'sum', 'tag', 'tags', 'trimHistory', 'types', 'unrelate', 'untag']
 
@@ -115,6 +115,10 @@ const dynamics = [
     api.contacts.list().then(() => false, (err) => err.code === 'NOT_ALLOWED')],
   ["projects: a site whose site.json doesn't ask for them gets NOT_ALLOWED (spec 024)", () =>
     api.projects.list().then(() => false, (err) => err.code === 'NOT_ALLOWED')],
+  ["files: a site whose site.json doesn't ask for them gets NOT_ALLOWED (spec 038)", () =>
+    api.files.spaces().then(() => false, (err) => err.code === 'NOT_ALLOWED')],
+  ['files: a drop takes dropped File objects only: a page cannot name a path', () =>
+    api.files.drop('x', 'y', /** @type {any} */ ([{ path: 'C:\Windows\win.ini', name: 'win.ini' }])).then(() => false, () => true)],
   ['people: opening a chat without a click opens nothing', async () => (await api.people.chat(other)) === false],
   ['people: a friend request the person refused is NOT_ALLOWED', () =>
     api.people.request(other, 'Someone').then(() => false, (err) => err.code === 'NOT_ALLOWED')],

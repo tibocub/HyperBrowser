@@ -363,6 +363,16 @@ release channel, `package.json` `"upgrade"`:
 
 Building, releasing, installing: [packaging.md](packaging.md).
 
+## Files calls
+
+`shell/files-bridge.js` handles a page's `hyper.files` calls beside the engine's (`bridge` in `main.js` asks for the `files`
+permission like the others). The dialogs and the system's file manager are the shell's: `addFiles` and `addFolder` show the
+open dialogs, `link` the folder dialog (the permission is asked first); what the page sent in those places is dropped.
+`drop` gets paths from the preload (`webUtils.getPathForFile` of each dropped `File`; any other value throws).
+`open` and `reveal` get the path from the engine, then `shell.openPath` / `shell.showItemInFolder`. A file whose type runs
+code (`.exe .bat .cmd .com .msi .scr .ps1 .sh .app .jar .lnk .vbs .js .reg ...`, or no extension) is never opened, only shown
+in its folder (`opened: false`). Tests: `test/files-bridge.test.js`.
+
 ## The IDE's preview
 
 `hyper.projects.preview(key)` and `resetPreview(key)` answer with a draft site's key. The shell then docks that site's

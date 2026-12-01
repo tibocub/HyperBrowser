@@ -1,0 +1,71 @@
+// The Files app's adapter contract (sites/files/lib/api.js): the same assertions on the mock and on the real
+// hyper.files (the engine over SwarmFS), so one drops in for the other (spec 038).
+import test from 'brittle'
+import { engine, siteFolder } from './helpers.js'
+import { createMock } from '../sites/files/lib/mock.js'
+import { codeOf } from '../sites/files/lib/logic.js'
+
+/** hyper.files as the preload gives it: calls by name, the seed group nested. */
+async function real (t) {
+  const e = await engine(t)
+  const { key } = await e.rpc.request('site.publish', { folder: siteFolder(t, { manifest: { title: 'Files', permissions: ['space', 'files'] } }) })
+  await e.rpc.request('site.open', { key })
+  await e.rpc.request('site.consent', { key, allow: true })
+  await e.rpc.request('site.permit', { key, permission: 'files', allow: true })
+  const call = (method) => (...args) => e.rpc.request('site.call', { key, method: 'files.' + method, args })
+  return new Proxy({ seed: new Proxy({}, { get: (_, m) => call('seed.' + m) }) }, { get: (o, m) => m === 'then' ? undefined : o[m] ?? call(m) })
+}
+
+/** @param {any} api */
+async function contract (t, api) {
+  const space = await api.create('Contract')
+  t.alike([space.name, space.role, typeof space.key, space.state], ['Contract', 'owner', 'string', 'ok'], 'create')
+  t.ok((await api.spaces()).some((s) => s.key === space.key), 'spaces')
+  const a = await api.mkdir(space.key, space.key, 'Docs')
+  t.alike([a.kind, a.name, a.parent], ['folder', 'Docs', space.key], 'mkdir')
+  t.is(codeOf(await api.mkdir(space.key, space.key, 'Docs').catch((e) => e)), 'EXISTS')
+  t.is(codeOf(await api.mkdir(space.key, space.key, 'a/b').catch((e) => e)), 'INVALID_NAME')
+  const b = await api.mkdir(space.key, a.id, 'Inner')
+  t.is(codeOf(await api.move(space.key, a.id, b.id).catch((e) => e)), 'MOVE_INTO_SELF')
+  t.is((await api.rename(space.key, b.id, 'Renamed')).name, 'Renamed', 'rename')
+  t.is((await api.move(space.key, b.id, space.key)).parent, space.key, 'move')
+  const top = await api.list(space.key, space.key)
+  t.alike(top.items.map((e) => e.name).sort(), ['Docs', 'Renamed'])
+  t.is(typeof top.complete, 'boolean')
+  t.is((await api.get(space.key, b.id)).name, 'Renamed', 'get')
+  await api.remove(space.key, b.id)
+  t.alike((await api.list(space.key, space.key)).items.map((e) => e.name), ['Docs'], 'remove')
+  t.is(codeOf(await api.get(space.key, 'nothing-here').catch((e) => e)), 'NOT_FOUND')
+  t.ok(Array.isArray(await api.bin(space.key)), 'bin')
+  t.ok(Array.isArray(await api.trash()), 'trash')
+  t.alike(Object.keys(await api.storage()).sort(), ['free', 'held', 'total'], 'storage')
+  const set = await api.settings()
+  t.alike([typeof set.deviceName, typeof set.minFree], ['string', 'number'], 'settings')
+  t.ok((await api.devices()).some((d) => d.current), 'devices')
+  t.ok((await api.members(space.key)).some((m) => m.you && m.role === 'owner'), 'members')
+  await api.cancel('nothing-is-fetching')
+  const off = api.on('change', () => {})
+  t.is(typeof off, typeof (() => {}), 'on gives an off function')
+  await api.seed.setMode(space.key, 'mirror')
+  const st = await api.seed.status()
+  t.alike(Object.keys(st).filter((k) => ['cap', 'used', 'spaces'].includes(k)).sort(), ['cap', 'spaces', 'used'], 'seed.status')
+  const mine = st.spaces.find((s) => s.key === space.key)
+  t.alike([mine.mode, typeof mine.used.total], ['mirror', 'number'], 'seed.setMode')
+  await api.seed.setCap(null, 1e9)
+  t.is((await api.seed.status()).cap, 1e9, 'seed.setCap')
+  await api.seed.setCap(null, null)
+  await api.leave(space.key)
+  t.absent((await api.spaces()).some((s) => s.key === space.key), 'leave')
+}
+
+test('contract: the mock', async (t) => {
+  await contract(t, createMock({ latency: 0, fetchMs: 0, events: false, big: 10 }))
+})
+
+test('contract: the real hyper.files', async (t) => {
+  t.timeout(120000)
+  const api = await real(t)
+  // on() is a subscription: the preload's; here the call itself is what the shell would make
+  api.on = () => () => {}
+  await contract(t, api)
+})

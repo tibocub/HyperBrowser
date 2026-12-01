@@ -1,5 +1,5 @@
 // Only this file bridges a site to the engine, and it names the site from the view, never the page.
-import { app, BaseWindow, BrowserWindow, ipcMain, protocol, dialog, Menu, webContents, nativeTheme, Notification, session, powerMonitor } from 'electron'
+import { app, BaseWindow, BrowserWindow, ipcMain, protocol, dialog, Menu, webContents, nativeTheme, Notification, session, powerMonitor, shell } from 'electron'
 import fs from 'fs'
 import { spawnSync } from 'child_process'
 import os from 'os'
@@ -10,6 +10,7 @@ import { connect, pair } from '../engine/protocol.js'
 import { folders } from './folders.js'
 import { createSiteView, resolveNoNames } from './views.js'
 import { startFrame } from './frame.js'
+import { filesCall } from './files-bridge.js'
 import { identities } from './identities.js'
 import { i2p as makeI2P, admit } from './i2p.js'
 
@@ -196,6 +197,7 @@ function ask (key) {
 /** @type {Record<string, [string, string]>} */
 const QUESTIONS = {
   contacts: ['see and manage your contacts', 'It will list your friends and requests, accept or remove them, and send requests. Only HyperBrowser\'s Contacts and Chat need this.'],
+  files: ['see and change the files of your spaces', 'It will list your files spaces, open and add files (copies of what you pick), manage who is in them and which folders sync, and choose what this device keeps for others. Only an app like the Files app needs this.'],
   projects: ['edit and publish your projects', 'It will read and change the files of your projects, publish their sites, preview them and invite co-authors. Nothing outside your projects. Only an editor like HyperBrowser\'s IDE needs this.']
 }
 /** @param {string} key */
@@ -318,21 +320,37 @@ async function bridge (wc, msg) {
   if (!method) throw Object.assign(new Error('unknown call'), { code: 'UNKNOWN_METHOD' })
   // only the fields of that call; the key is the view's
   const params = { key, sub, instance, method: msg.method, args: msg.args, chain: msg.chain, opts: msg.opts, event: msg.event }
-  const permission = (typeof msg.method === 'string' && msg.method.startsWith('projects.')) || msg.event === 'projects' ? 'projects' : 'contacts'
+  const filing = typeof msg.method === 'string' && msg.method.startsWith('files.')
+  const permission = (typeof msg.method === 'string' && msg.method.startsWith('projects.')) || msg.event === 'projects' ? 'projects' : filing || (typeof msg.event === 'string' && msg.event.startsWith('files:')) ? 'files' : 'contacts'
   if (msg.op === 'call' && msg.method === 'projects.openFolder') params.args = [await pickFolder()] // never a page's path
   if (msg.op === 'call' && msg.method === 'projects.closePreview') return !!ui?.undock(wc) // the shell's alone
+  /** @param {object} p */
+  const send = async (p) => {
+    try {
+      return await rpc.request(method, p)
+    } catch (e) {
+      const err = /** @type {Thrown} */ (e)
+      if (err.code !== 'NEEDS_CONSENT' && err.code !== 'NEEDS_PERMISSION') throw err
+      await (err.code === 'NEEDS_CONSENT' ? ask(key) : askPermit(key, permission))
+      return rpc.request(method, p).catch(async (/** @type {Thrown} */ err) => { // the identity first, then the contacts, projects or files
+        if (err.code !== 'NEEDS_PERMISSION') throw err
+        await askPermit(key, permission)
+        return rpc.request(method, p)
+      })
+    }
+  }
   let result
-  try {
-    result = await rpc.request(method, params)
-  } catch (e) {
-    const err = /** @type {Thrown} */ (e)
-    if (err.code !== 'NEEDS_CONSENT' && err.code !== 'NEEDS_PERMISSION') throw err
-    await (err.code === 'NEEDS_CONSENT' ? ask(key) : askPermit(key, permission))
-    result = await rpc.request(method, params).catch(async (/** @type {Thrown} */ err) => { // the identity first, then the contacts or projects
-      if (err.code !== 'NEEDS_PERMISSION') throw err
-      await askPermit(key, permission)
-      return rpc.request(method, params)
+  if (msg.op === 'call' && filing) {
+    result = await filesCall(msg.method.slice('files.'.length), msg.args, {
+      call: (m, args) => send({ ...params, method: 'files.' + m, args }),
+      ask: () => send({ ...params, method: 'files.cancel', args: [''] }), // a no-op that asks for the permission first
+      pickFiles: () => pick('Add files', ['openFile', 'multiSelections']),
+      pickFolder: () => pickFolder('Choose a folder'),
+      openPath: (f) => shell.openPath(f),
+      showItemInFolder: (f) => shell.showItemInFolder(f)
     })
+  } else {
+    result = await send(params)
   }
   if (msg.op === 'call' && (msg.method === 'projects.preview' || msg.method === 'projects.resetPreview') && result?.key) ui?.dock(wc, result.key)
   if (msg.op === 'live' || msg.op === 'on') {
@@ -347,12 +365,15 @@ async function bridge (wc, msg) {
   return result
 }
 
-async function pickFolder () {
-  /** @type {import('electron').OpenDialogOptions} */
-  const o = { title: 'Open a folder as a project', properties: ['openDirectory'] }
-  const r = await (ui?.win ? dialog.showOpenDialog(ui.win, o) : dialog.showOpenDialog(o))
-  if (r.canceled || !r.filePaths[0]) throw Object.assign(new Error('no folder picked'), { code: 'CANCELLED' })
-  return r.filePaths[0]
+/** @param {string} title @param {import('electron').OpenDialogOptions['properties']} properties @returns {Promise<string[]>} */
+async function pick (title, properties) {
+  const r = await (ui?.win ? dialog.showOpenDialog(ui.win, { title, properties }) : dialog.showOpenDialog({ title, properties }))
+  if (r.canceled || !r.filePaths[0]) throw Object.assign(new Error('nothing picked'), { code: 'CANCELLED' })
+  return r.filePaths
+}
+
+async function pickFolder (title = 'Open a folder as a project') {
+  return (await pick(title, ['openDirectory']))[0]
 }
 
 ipcMain.handle('site', async (evt, msg) => {

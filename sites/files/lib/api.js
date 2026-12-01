@@ -75,7 +75,7 @@ export { ApiError, errorText, codeOf } from './logic.js'
  * @returns {Api}
  */
 export function connect ({ mock } = {}) {
-  // any: hyper.d.ts has no `files` until 038 adds it
+  // any: the typedefs above are this app's own view of hyper.d.ts's `files`
   const real = /** @type {any} */ (globalThis).hyper?.files
   return real ?? createMock(mock)
 }

@@ -1,0 +1,59 @@
+// The shell's side of hyper.files (spec 038): no path from the page, no executable opened. Electron's calls are faked.
+import test from 'brittle'
+import { filesCall, opensCode } from '../shell/files-bridge.js'
+
+function deps (over = {}) {
+  const log = { calls: [], opened: [], shown: [], dialogs: 0 }
+  return {
+    log,
+    d: {
+      call: async (m, args) => { log.calls.push([m, args]); return m === 'open' || m === 'reveal' ? { path: over.path ?? 'C:\\cache\\x.pdf' } : m },
+      ask: async () => {},
+      pickFiles: async () => { log.dialogs++; return ['C:\\picked\\a.txt'] },
+      pickFolder: async () => { log.dialogs++; return 'C:\\picked\\dir' },
+      openPath: async (f) => { log.opened.push(f); return '' },
+      showItemInFolder: (f) => log.shown.push(f)
+    }
+  }
+}
+
+test('executable types are never opened, only shown', async (t) => {
+  for (const name of ['a.exe', 'a.BAT', 'a.cmd', 'a.com', 'a.msi', 'a.scr', 'a.ps1', 'a.sh', 'a.jar', 'a.lnk', 'a.vbs', 'a.js', 'a.reg', 'a.app', 'a.exe.', 'a.exe ', 'a.tar.sh', 'noextension', '.bashrc']) {
+    t.ok(opensCode('C:\\x\\' + name), name + ' runs code')
+    const { d, log } = deps({ path: 'C:\\x\\' + name })
+    const r = await filesCall('open', ['k', 'id'], d)
+    t.alike([r.opened, log.opened.length, log.shown.length], [false, 0, 1], name + ': revealed')
+  }
+  for (const name of ['a.pdf', 'a.txt', 'photo.JPG', 'a.exe.txt', 'archive.tar.gz']) t.absent(opensCode('/x/' + name), name)
+  const { d, log } = deps()
+  t.alike(await filesCall('open', ['k', 'id'], d), { path: 'C:\\cache\\x.pdf', opened: true })
+  t.alike(log.opened, ['C:\\cache\\x.pdf'], 'a document is opened')
+  const failing = deps()
+  failing.d.openPath = async () => 'no app'
+  t.is((await filesCall('open', ['k', 'id'], failing.d)).opened, false, 'no app to open it: shown')
+  t.is(failing.log.shown.length, 1)
+})
+
+test('a page cannot name a path: the dialogs\' choice replaces it', async (t) => {
+  const { d, log } = deps()
+  await filesCall('link', ['k', 'top', 'C:\\Windows'], d)
+  t.alike(log.calls.pop(), ['link', ['k', 'top', 'C:\\picked\\dir']], 'link: the dialog\'s folder, not the page\'s')
+  await filesCall('addFiles', ['k', 'top', ['C:\\Windows\\win.ini']], d)
+  t.alike(log.calls.pop(), ['drop', ['k', 'top', ['C:\\picked\\a.txt']]], 'addFiles: the dialog\'s files')
+  await filesCall('addFolder', ['k', 'top', 'C:\\Windows'], d)
+  t.alike(log.calls.pop(), ['drop', ['k', 'top', ['C:\\picked\\dir']]], 'addFolder')
+  t.is(log.dialogs, 3)
+  await filesCall('reveal', ['k', 'id', 'C:\\Windows\\win.ini'], d)
+  t.alike(log.shown, ['C:\\cache\\x.pdf'], 'reveal shows the engine\'s path')
+  await filesCall('open', ['k', 'id', 'C:\\Windows\\cmd.exe'], d)
+  t.alike(log.calls.pop(), ['open', ['k', 'id']], 'open: no extra argument reaches the engine')
+  await filesCall('cancel', 'not a list', d)
+  t.alike(log.calls.pop(), ['cancel', []], 'a bad args value is an empty list')
+})
+
+test('a refused dialog stops the call', async (t) => {
+  const { d, log } = deps()
+  d.pickFolder = async () => { throw Object.assign(new Error('nothing picked'), { code: 'CANCELLED' }) }
+  t.is(await filesCall('link', ['k', 'top'], d).catch((e) => e.code), 'CANCELLED')
+  t.alike(log.calls, [], 'nothing reached the engine')
+})

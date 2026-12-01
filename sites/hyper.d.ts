@@ -317,6 +317,9 @@ declare namespace Hyper {
     popup?: boolean
   }
 
+  interface FilesSpace { key: Key, name: string, role: string, members: number, online: number, state: 'ok' | 'offline' }
+  interface FilesEntry { id: string, kind: 'folder' | 'file', name: string, parent: string, size: number | null, hash?: string, mtime: number | null, by: { identity: Key, name: string } | null, seeders?: number | null, holders: Array<{ device: Key, identity?: Key, name: string, online: boolean, path?: string }> }
+  interface FilesLink { path: string, space: Key, folder: string, mode?: 'all' | 'chosen', paused: null | 'missing' | 'mass-delete' | 'removed' | 'in-bin' }
   /** The whole API: the site's own space, its app's instances, and HyperBrowser's services. */
   interface Site extends Place {
     /** An instance of this app (a forum, a conversation), by its key. */
@@ -379,6 +382,62 @@ declare namespace Hyper {
       removeMember (key: Key, identity: Key): Promise<true>
       status (key: Key): Promise<{ devices: number, coauthors: number, git: { branch: string, changed: Array<{ path: string, state: 'new' | 'modified' | 'deleted' }> | null } | null }>
       on (fn: (change: { project: Key }) => void): Unsubscribe
+    }
+    /**
+     * Needs "files" in site.json's permissions, and the person's yes. The Files app's adapter (sites/files/lib/api.js)
+     * has this shape. A page never names a path: addFiles, addFolder and link show HyperBrowser's dialogs, drop takes File objects.
+     */
+    files: {
+      spaces (): Promise<FilesSpace[]>
+      create (name: string): Promise<FilesSpace>
+      join (code: string): Promise<FilesSpace>
+      leave (space: Key): Promise<true>
+      list (space: Key, folder: string, opts?: { after?: string, limit?: number }): Promise<{ items: FilesEntry[], complete: boolean }>
+      get (space: Key, id: string): Promise<FilesEntry>
+      mkdir (space: Key, parent: string, name: string): Promise<FilesEntry>
+      rename (space: Key, id: string, name: string): Promise<FilesEntry>
+      move (space: Key, id: string, folder: string): Promise<FilesEntry>
+      remove (space: Key, id: string): Promise<true>
+      bin (space: Key): Promise<Array<FilesEntry & { from: string, binned: number }>>
+      restore (space: Key, id: string): Promise<FilesEntry>
+      emptyBin (space: Key): Promise<{ removed: number, kept: number }>
+      trash (): Promise<Array<{ folder: string, path: string, size: number, trashed: number }>>
+      emptyTrash (): Promise<{ files: number, bytes: number }>
+      /** Fetches into the cache, then the system opens it; opened is false for an executable type (only shown in its folder). */
+      open (space: Key, id: string): Promise<{ path: string, opened: boolean }>
+      reveal (space: Key, id: string): Promise<true>
+      /** Stops the fetch of that entry. */
+      cancel (id: string): Promise<true>
+      addFiles (space: Key, folder: string): Promise<FilesEntry[]>
+      addFolder (space: Key, folder: string): Promise<FilesEntry[]>
+      drop (space: Key, folder: string, files: File[]): Promise<FilesEntry[]>
+      swarm (space: Key): Promise<{ devices: number, online: number, available: number }>
+      recent (limit: number): Promise<Array<{ space: Key, spaceName: string, entry: FilesEntry }>>
+      storage (): Promise<{ free: number, total: number, held: number }>
+      members (space: Key, folder?: string): Promise<Array<{ identity: Key, name: string, role: string, you: boolean, online: boolean, devices: number }>>
+      invite (space: Key, opts: { role?: 'editor' | 'reader', uses?: number, expires?: number, folder?: string }): Promise<string>
+      revokeInvite (space: Key, code: string): Promise<true>
+      setRole (space: Key, identity: Key, role: string, folder?: string): Promise<true>
+      removeMember (space: Key, identity: Key, folder?: string): Promise<true>
+      links (): Promise<FilesLink[]>
+      link (space: Key, folder: string): Promise<FilesLink>
+      unlink (path: string): Promise<true>
+      confirm (path: string): Promise<true>
+      ignore (path: string): Promise<string>
+      setIgnore (path: string, text: string): Promise<true>
+      settings (): Promise<{ deviceName: string, minFree: number }>
+      setSettings (patch: { deviceName?: string, minFree?: number }): Promise<{ deviceName: string, minFree: number }>
+      devices (): Promise<Array<{ id: string, name: string, current: boolean, online: boolean }>>
+      /** What this device holds for others (SwarmFS's seed policy). A null space is the device. */
+      seed: {
+        status (opts?: { files?: boolean }): Promise<any>
+        setMode (space: Key, mode: 'browse' | 'rare' | 'mirror'): Promise<true>
+        setCap (space: Key | null, bytes: number | null): Promise<true>
+        setPriority (space: Key, id: string, level: 'critical' | 'normal' | 'low'): Promise<true>
+        pin (space: Key, id: string): Promise<true>
+        unpin (space: Key, id: string): Promise<true>
+      }
+      on (event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed', fn: (data: any) => void): Unsubscribe
     }
     /** Any site, through HyperBrowser: opening needs a click on the page; a request, the person's yes. */
     people: {

@@ -2,7 +2,8 @@
 
 `sites/files` is the official file manager, a SwarmFS client: vanilla ES modules, no build step, no framework. It is
 a site like the IDE, loaded from disk until it is registered (spec 039). Today it runs on a **mock adapter**; the
-engine side (`hyper.files`, spec 038) has the same shape, so it drops in.
+engine side (`hyper.files`, spec 038, [site-api.md](site-api.md#files)) has the same shape, so it drops in
+(`test/files-contract.test.js` runs the same assertions on both).
 
 ## Open it in a browser
 
@@ -34,7 +35,7 @@ Then open `http://localhost:5179/scripts/files-preview.html#files/studio`. The h
 | `lib/icon.js` | the 1-bit icon set: 12 × 12 grids written as text; edit a grid and the app follows |
 | `lib/dom.js` | `h(tag, props, ...kids)` |
 
-Everything is typed with JSDoc under `sites/jsconfig.json` (strict `checkJs`); `sites/hyper.d.ts` gets nothing new yet.
+Everything is typed with JSDoc under `sites/jsconfig.json` (strict `checkJs`); `sites/hyper.d.ts` has `files` (038) for the real one.
 
 ## The adapter
 

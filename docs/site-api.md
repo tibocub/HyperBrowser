@@ -14,7 +14,7 @@ A site is a folder: pages, scripts, styles, images, and a `site.json` at its roo
 | `entry` | the first page; default `index.html` |
 | `icon` | optional; a path inside the site. A 16×16 1-bit picture fits the look |
 | `description` | optional; shown in the Apps store |
-| `permissions` | `"space"` makes a **dynamic** site; without it the site is **static**. Also `"notifications"`, `"contacts"`, `"projects"` (below) |
+| `permissions` | `"space"` makes a **dynamic** site; without it the site is **static**. Also `"notifications"`, `"contacts"`, `"projects"`, `"files"` (below) |
 | `public` | default `true`. `false` makes the site **invite-only** |
 | `types` | a dynamic site's own record types |
 | `notifications` | what HyperBrowser watches for while the app is closed ([below](#notifications)) |
@@ -352,6 +352,37 @@ X see and manage your contacts?"):
 
 Without the permission: `NOT_ALLOWED`. Only HyperBrowser's own Contacts and Chat ask for it: a site that asks is
 asking for the person's whole social graph. Design: `specs/013-contacts-chat/`; the apps: [chat.md](chat.md).
+
+## Files
+
+A site that lists `"files"` in `permissions` (the Files app) may work on the person's files spaces once allowed ("Let X
+see and change the files of your spaces?"); without it, `NOT_ALLOWED`. It has the shape of the Files app's adapter
+(`sites/files/lib/api.js`; `sites/hyper.d.ts` has the types), so the app runs on this or on its mock. Only plain files
+spaces and the IDE's projects are reachable: sites, apps' instances, circles and conversations are `NOT_FOUND`. A page
+never names a path (below). Design: `specs/038-files-api/spec.md`.
+
+- **Spaces**: `spaces()`, `create(name)`, `join(code)`, `leave(space)`. A `folder` is an entry's id, or the space's key
+  for the top.
+- **Entries**: `list(space, folder, { after, limit })` → `{ items, complete }` (100 a page, 500 at most), `get`,
+  `mkdir(space, parent, name)`, `rename`, `move`, `remove`, `bin`, `restore`, `emptyBin`, `trash()`, `emptyTrash()`. An
+  entry: `{ id, kind, name, parent, size, hash, mtime, by, holders, seeders }`; a holder's `path` is set only for this
+  device.
+- **Bytes**: `open(space, id)` fetches into SwarmFS's cache and the system opens the file (`{ path, opened }`; an executable
+  type is only shown in its folder, `opened: false`), `reveal(space, id)`, `cancel(id)` (the entry being fetched), and
+  `progress` events. `addFiles(space, folder)` and `addFolder(space, folder)` show HyperBrowser's dialogs;
+  `drop(space, folder, files)` takes dropped `File` objects (anything else throws). What is added is **copied** into
+  the engine's folder first: the original is never touched or linked. A folder becomes entries. A name that is taken
+  gets ` 2`, ` 3`.
+- **Reach**: `swarm(space)`, `recent(limit)`, `storage()` → `{ free, total, held }`.
+- **People**: `members(space)`, `invite(space, { role: 'editor' | 'reader', uses, expires })` → code, `revokeInvite`,
+  `setRole`, `removeMember`. A `folder` other than the top is `NOT_SUPPORTED`.
+- **Linked folders**: `links()`, `link(space, folder)` (the person picks the folder; `CANCELLED` if not), `unlink(path)`,
+  `confirm(path)`, `ignore(path)`, `setIgnore(path, text)`: a path here is one `links()` gave, nothing else is accepted.
+- **Settings**: `settings()` / `setSettings({ deviceName, minFree })`, `devices()`: this device's own.
+- **Seed** (what this device holds for others, [engine.md](engine.md#files)): `seed.status({ files })`,
+  `seed.setMode(space, 'browse' | 'rare' | 'mirror')`, `seed.setCap(space | null, bytes | null)`,
+  `seed.setPriority(space, id, level)`, `seed.pin`, `seed.unpin`.
+- **Events**: `on('change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed', fn)` → stop.
 
 ## Projects
 
