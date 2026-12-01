@@ -2,7 +2,7 @@
 // fetch progress and cancel, holders that are offline, a space nobody is online for, `complete: false`, conflict
 // copies, paused links, errors, and one folder of 10 000 entries. Its data is made up.
 
-import { ApiError, PAGE, nameError } from './logic.js'
+import { ApiError, PAGE, nameError, compareNames } from './logic.js'
 
 /**
  * @typedef {import('./api.js').Api} Api
@@ -94,12 +94,13 @@ export function createMock (opts = {}) {
     s.entries.set(e.id, e)
     const list = s.kids.get(parent) ?? []
     list.push(e)
-    list.sort(byName)
+    // sorting each insert would make the 10 000-entry folder quadratic; made in order, it is already sorted
+    if (list.length > 1 && byName(list[list.length - 2], e) > 0) list.sort(byName)
     s.kids.set(parent, list)
     return e
   }
   /** @param {Entry} a @param {Entry} b */
-  const byName = (a, b) => (a.kind !== b.kind ? (a.kind === 'folder' ? -1 : 1) : a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+  const byName = (a, b) => (a.kind !== b.kind ? (a.kind === 'folder' ? -1 : 1) : compareNames(a.name, b.name))
 
   /** @param {string} key @param {string} name @param {Role} role @param {Member[]} members @param {'ok' | 'offline'} [state] */
   function space (key, name, role, members, state = 'ok') {

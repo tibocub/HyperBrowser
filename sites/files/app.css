@@ -10,7 +10,7 @@ h1 { font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
 h2 { font-size: 15px; } h2::before { content: none; }
 h3 { font-size: 13px; }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { margin: 0; padding: 3px 12px; box-shadow: 2px 2px 0 var(--ink); }
+button { margin: 0; padding: 3px 12px; background: var(--paper); box-shadow: 2px 2px 0 var(--ink); }
 button:disabled { box-shadow: none; opacity: .55; cursor: default; }
 button.primary { background: var(--ink); color: var(--paper); }
 button.linkish, .icon-btn, .navitem, .crumb, .more, .cancel, .th { border: 0; box-shadow: none; background: none; margin: 0; }
@@ -143,7 +143,7 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
 .dropzone { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--paper); border: 2px dashed var(--ink); }
 .dropzone[hidden] { display: none; }
 .footnote { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding: 6px 10px; border: 1px solid var(--ink); font-size: 12px; flex: none; }
-.footnote span { flex: 1; min-width: 200px; }
+.footnote > span:not(.ico) { flex: 1; min-width: 200px; }
 
 /* pages */
 .page .section-label h2 { margin: 0; }
@@ -239,6 +239,8 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
   h1 { font-size: 18px; }
   .rrow { grid-template-columns: minmax(0, 1fr) auto; } .rrow .mod { display: none; }
   .brow { grid-template-columns: minmax(0, 1fr) auto; } .brow .size { display: none; }
+  #app > .hb-sidebar { display: none; }
+  #app > .hb-sidebar.is-open { display: flex; }
   .hb-panels > .hb-side { z-index: 15; }
   .toasts { bottom: 64px; }
   .role-row { flex-wrap: wrap; }

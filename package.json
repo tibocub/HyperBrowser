@@ -43,6 +43,7 @@
     "perf:names": "node perf/names.mjs",
     "perf:projects": "node perf/projects.mjs",
     "perf:ide": "node perf/ide.mjs",
+    "perf:files": "node perf/files.mjs",
     "perf:router": "node perf/router.mjs"
   },
   "dependencies": {

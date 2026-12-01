@@ -12,6 +12,10 @@
 
 export const PAGE = 100
 
+// a shared collator: String.localeCompare builds one per call, ten times slower on a long list
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+export const compareNames = (/** @type {string} */ a, /** @type {string} */ b) => collator.compare(a, b)
+
 /**
  * Where a file's bytes are: here, at an online holder, or nowhere reachable right now.
  * @param {Entry} e @returns {'folder' | 'device' | 'online' | 'unavailable'}
@@ -31,7 +35,7 @@ export function sortEntries (items, key, dir = 1) {
   const cmp = (a, b) => {
     if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1
     const by = key === 'name' ? 0 : (key === 'size' ? (a.size ?? 0) - (b.size ?? 0) : (a.mtime ?? 0) - (b.mtime ?? 0))
-    const byName = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+    const byName = compareNames(a.name, b.name)
     return by ? by * dir : byName * (key === 'name' ? dir : 1)
   }
   return items.slice().sort(cmp)

@@ -1,0 +1,99 @@
+# Files (the file manager)
+
+`sites/files` is the official file manager, a SwarmFS client: vanilla ES modules, no build step, no framework. It is
+a site like the IDE, loaded from disk until it is registered (spec 039). Today it runs on a **mock adapter**; the
+engine side (`hyper.files`, spec 038) has the same shape, so it drops in.
+
+## Open it in a browser
+
+Outside HyperBrowser there is no `window.hyper` and nothing injects the theme, so a small dev server does both:
+
+```bash
+node scripts/files-preview.js 5179
+```
+
+Then open `http://localhost:5179/scripts/files-preview.html#files/studio`. The hash is `#<screen>/<space>/<folder id>`
+(`home`, `files`, `bin`, `settings`). `?latency=0` removes the mock's delays. `scripts/files-preview.html` links
+`shell/ui/theme.css` (the components) and the app's `app.css`; it is not part of the site.
+
+## Structure
+
+| File | What it is |
+|---|---|
+| `index.html`, `app.css`, `site.json`, `icon.svg` | the page, its look (tokens `--hb-*` from the shared theme), the manifest |
+| `app.js` | the shell: sidebar, top bar (search, bell, device), routes, drawers, the folder tree's wiring |
+| `lib/api.js` | **the adapter's contract** (typedefs) and `connect()`: the real `hyper.files` if there is one, else the mock |
+| `lib/mock.js` | the mock: in memory, with latency, progress, offline holders, errors; see below |
+| `lib/logic.js` | pure: sort, filters, the virtual window, search, size and time text, names; `ApiError` |
+| `lib/files.js` | the Files screen: list and grid, virtual scrolling, selection, menus, dialogs, drag and drop |
+| `lib/pages.js` | Home, Bin, Settings, the Help dialog |
+| `lib/people.js` | the People panel, invite and roles dialogs, the swarm card, the activity list |
+| `lib/activity.js` | sync events and members coming and going as lines, for the bell, Home and the panel |
+| `lib/ui.js`, `lib/menu.js` | dialogs (a sheet on a phone), menus, toasts; `menu.js` is `sites/menu.js` copied (a site loads only its own files) |
+| `lib/tree.js` | the sidebar's folder tree: the IDE's `fileTree` copied and cut to folders |
+| `lib/icon.js` | the 1-bit icon set: 12 × 12 grids written as text; edit a grid and the app follows |
+| `lib/dom.js` | `h(tag, props, ...kids)` |
+
+Everything is typed with JSDoc under `sites/jsconfig.json` (strict `checkJs`); `sites/hyper.d.ts` gets nothing new yet.
+
+## The adapter
+
+`connect()` returns an object with these calls (all async; `space` is the space's key; `folder` is an entry id, or the
+space's key for the top). Errors are `ApiError` with SwarmFS's codes (`NOT_FOUND`, `EXISTS`, `NOT_AVAILABLE`,
+`NOT_ALLOWED`, `CANCELLED`, `INVALID_NAME`, `MOVE_INTO_SELF`, `INVITE_*`). The full shapes are the typedefs in
+`lib/api.js`.
+
+| Group | Calls |
+|---|---|
+| Spaces | `spaces()` → `Space[]` (`key`, `name`, `role`, `members`, `online`, `state`: `'ok'` or `'offline'`), `create(name)`, `join(code)`, `leave(space)` |
+| Entries | `list(space, folder, { after, limit })` → `{ items, complete }` (pages of 100; `after` is the last id), `get(space, id)`, `mkdir(space, parent, name)`, `rename(space, id, name)`, `move(space, id, folder)`, `remove(space, id)` |
+| Bin and trash | `bin(space)`, `restore(space, id)`, `emptyBin(space)` → `{ removed, kept }`, `trash()`, `emptyTrash()` |
+| Bytes | `open(space, id)` → `{ path }` (fetches, then opens), `reveal(space, id)`, `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
+| Reach | `swarm(space)` → `{ devices, online, available }`, `recent(limit)`, `storage()` → `{ free, total, held }` |
+| People | `members(space, folder?)`, `invite(space, { role, uses, expires, folder? })` → code, `revokeInvite`, `setRole(space, identity, role, folder?)`, `removeMember(space, identity, folder?)` |
+| Linked folders | `links()` → `{ path, space, folder, paused, count? }`, `link(space, folder)`, `unlink(path)`, `confirm(path)`, `ignore(path)`, `setIgnore(path, text)` |
+| Settings | `settings()` → `{ deviceName, minFree }`, `setSettings(patch)`, `devices()` |
+| Events | `on('change' \| 'sync' \| 'progress' \| 'members' \| 'spaces', fn)` → off |
+
+An entry is SwarmFS's: `{ id, kind, name, parent, size, mtime, by, holders }`, a holder `{ device, identity?, name, online,
+path? }` (`path` only for this device). **On this device** is a holder with a `path`; **Unavailable** is no holder online
+and none here. `progress` carries `{ space, id, path, done, size }` (SwarmFS's `fetching` events); `sync` is SwarmFS's
+sync event. Everything about holding, pinning and storage (`storage`, `swarm`, the filter chips) stays behind these
+calls: the smart seed handler (spec 032) changes what they mean, not the UI.
+
+### What the mock simulates
+
+Latency per call; a download with progress and cancel, started by opening a file; one already under way; files held
+only by offline devices (Unavailable); a folder listed with `complete: false` (Research); a space nobody is online for
+(Old team: `list` fails with `NOT_AVAILABLE`); a space you may only read (Family vault: every change is refused, the UI
+says why); an empty space; a conflict copy, paused links (mass delete, missing folder), a low-space event, a member
+joining; and a folder of 10 000 entries (Field archive › Raw).
+
+## The screens
+
+Home (spaces, recent files, the swarm card, recent activity), Files (breadcrumbs, filters, sort, list and grid, the New
+menu, Share), Bin (the space's shared bin, this device's trash), Settings (device, devices, free-space floor, linked
+folders with their ignore rules, unlink), the People panel, the bell, search (⌘K / Ctrl K: a walk of `list` in the
+current space, nothing indexed) and Help ("How it works"). Pause sync is not offered: SwarmFS has none.
+
+**Virtual scrolling.** `list` gives pages of 100. In name order pages are fetched as the scroll nears the end; any other
+order or filter needs every page, so they load one after the other (the sorting is redone every tenth page, not every
+page). Only the rows in view (plus a few) are in the DOM: `windowRows` in `logic.js`, with spacers for the rest.
+
+**Selection and keys.** Click selects; Ctrl and Shift extend; double-click or Enter opens; Space toggles; arrows, Home,
+End, Page keys move; F2 renames; Delete deletes; Ctrl A selects all; Menu or Shift F10 opens the actions menu. A tap
+opens on a phone until something is selected, then it selects. Rows drag onto folders (rows, breadcrumbs, the tree) to move;
+files dropped from the system upload.
+
+**Responsive** (the theme's `.hb-panels`): wide, three columns; under 1100 px the People panel slides over the content;
+under 700 px the sidebar is a drawer, the bottom nav is Home, Files, +, Activity, People, dialogs and menus are bottom
+sheets and targets are 40 px. Dialogs trap focus (native `showModal`) and give it back.
+
+## Tests
+
+- `test/files.test.js`: sorting, filters, the virtual window, search, text helpers, the icon grids, and the mock's behaviour.
+- `shell/selftest/files.cjs` (in `npm run test:sandbox`): every screen at 375, 768 and 1440 px, light and dark; no page
+  scroll, no script error, 40 px targets on a phone; the 10 000-entry folder draws a window of rows. `FILES_SHOTS=<folder>`
+  saves a screenshot of each case.
+- `npm run perf:files`: the 10 000-entry scenario in that window: all pages in for a size sort (about half a second on the mock with no latency) and the rows drawn
+  (11 to 16 of 10 000).

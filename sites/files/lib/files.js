@@ -24,7 +24,7 @@ import { ask, confirmBox, modal, actions, popMenu, menuUnder, onContextMenu, toa
 
 const ROW = 56
 const TILE_W = 164
-const TILE_H = 148
+const TILE_H = 164
 const NOT_EDITOR = 'You can read this space but not change it.'
 
 /** @param {string} key @param {string} fallback */
@@ -118,16 +118,17 @@ export function createFiles (ctx) {
       hasMore = false
     }
     loading = false
-    derive()
-    paint(true)
+    // while pages follow at once, sorting everything after each would cost more than the loading: every tenth
+    if (!(eagerNow() && hasMore && items.length > PAGE && (items.length / PAGE) % 10)) { derive(); paint(true) }
     pump()
   }
 
   /** Name order comes from the server, a page at a time, when asked for; any other order needs them all. */
+  const eagerNow = () => sort.key !== 'name' || sort.dir !== 1 || filter !== 'all'
+
   function pump () {
     if (!hasMore || error) return
-    const eager = sort.key !== 'name' || sort.dir !== 1 || filter !== 'all'
-    if (eager || scroller.scrollTop + scroller.clientHeight * 3 > inner.offsetHeight) loadPage()
+    if (eagerNow() || scroller.scrollTop + scroller.clientHeight * 3 > inner.offsetHeight) loadPage()
   }
 
   function derive () {
