@@ -27,12 +27,15 @@ placement; it only draws on the same budget (below).
 - **Seeders of a file** = other devices seen holding it in the last 7 days (the window of hypergraph 024's holder
   replacement). Never this device: the same number answers "fetch it?" (it isn't held) and "drop it?" (how many
   remain).
-- **How it is known**: each device sends, to the members connected in a space, a bitmap of what it holds, on
-  connect and on change (as hypergraph 032 does for sites), and remembers per device when it last saw it holding.
-  Bitmaps and last-seen stay local: never written to the space. `showHoldings` stays what it is, a choice to show
-  holdings by name; rarity doesn't depend on it. An estimate: only connected peers are seen.
-- The bitmap is **per group** (16 KiB) from the start; a whole file is "all groups". This is what lets phase 2 add
-  ranges without a format change.
+- **How it is known**: each device sends, to the members connected in a space, one bitmap over the space's file
+  list saying which files it holds, on connect and on change (as hypergraph 032 does for sites), and remembers per
+  device when it last saw it holding. Bitmaps and last-seen stay local: never written to the space. `showHoldings`
+  stays what it is, a choice to show holdings by name; rarity doesn't depend on it. An estimate: only connected
+  peers are seen.
+- **Per group** (16 KiB) knowledge already exists one layer down: swarmwire peers tell each other which groups of a
+  root they hold (`want` → `have`, then `holds`), for connected peers, per root. It costs a message per root and
+  peer, so it is **not** used for every file: phase 1 uses the per-file bitmap above, and phase 2 asks swarmwire
+  per group only for the big files it holds in ranges.
 
 ### Modes, per space
 
@@ -77,9 +80,17 @@ placement; it only draws on the same budget (below).
   there): out of scope.
 - "On this device" = pinned or held, per file and per folder.
 
+### Where fetched files live
+
+SwarmFS today evicts only files in app storage (`<instance>/app-storage`, cap `appStorageMax`, 1 GiB, least recently
+read first) and keeps pinned site files in `app-storage/kept/`, never evicted. Files fetched by `Rare` mode go in
+that store, never into a person's linked folder; a pin moves a file to `kept/`, as `site.keep` does. The device cap
+generalises `appStorageMax`. A `held` record has no pin field today (`root`, `path`, `size`, `mtime`, `space`,
+`entry`): pin is a place or a new field.
+
 ### Eviction
 
-When over a cap or near `minFree`, in this order, never touching pinned data: low priority before normal before
+Replaces `_evict`'s read-recency rule. When over a cap or near `minFree`, in this order, never touching pinned data: low priority before normal before
 critical; inside a level, the file with the most seeders first, then the least recently read.
 **Last copy**: a file no other device was seen holding in 7 days is not dropped, unless it is the only way to stay above
 `minFree`; then it goes last and the person is told.
@@ -106,8 +117,9 @@ device. A helper's holdings are as public to a space's members as they are today
 
 A device in `Rare` mode may hold **only the rarest groups** of a big file (above a size threshold, to be measured;
 256 MB to start) instead of all of it. Rarity is then per group, and a file is "available" when every group has a
-seeder, whoever holds it. swarmwire already fetches groups from many peers at once and counts partial seeders; what
-it needs is a persistent partial store that is kept as a seeder and not completed (below).
+seeder, whoever holds it. swarmwire already fetches groups from many peers at once, counts partial seeders and
+serves what a download in progress has verified (gated by `allowed`), with a resumable part file; what it needs is a
+download that targets chosen groups only and stays a seeder after a restart (to be checked).
 
 - It does not reduce the copies needed: with no overlap, a file split over k holders breaks if any one goes. The
   gain is cheaper replacement of a lost holder and spreading big files over small budgets.
@@ -165,6 +177,7 @@ change; time for a newcomer to take a file from 1 to 3 seeders; phase 2: bitmap 
 
 ## Not checked
 
-swarmwire's and SwarmFS's code (the docs only): that bitmaps per group already exist in the transfer messages, that
-`held` records can carry a pin, and the helper's real memory per tracked file. The 3, 7-day and 256 MB numbers are
-starting points to measure, not measured.
+Hypergraph's code (its spec 032 and docs only), the helper's real memory per tracked file, whether a restarted
+partial download is served again, and the cost of swarmwire's per-root `want` for many files. Checked in code:
+swarmwire's per-group `have` and `holds` exist; SwarmFS's `held` record, `_evict` and `transfer.js`. The 3, 7-day
+and 256 MB numbers are starting points to measure, not measured.

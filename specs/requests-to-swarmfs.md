@@ -125,11 +125,12 @@ What HyperBrowser needs from SwarmFS and doesn't work around (constitution IV). 
 - **Ask**: a record type in the space, `critical | normal | low` on a space, folder or file, written by editors and
   above; the closest wins. A hint: each device weighs it under its own caps.
 
-## F16. Rarity from bitmaps, per group (2026-12-01, spec 032)
+## F16. Rarity from a per-file bitmap (2026-12-01, spec 032)
 
-- **Ask**: on connect and on change, each device sends the members connected in a space a bitmap of the groups
-  (16 KiB) it holds per file; each device keeps locally when it last saw a peer holding a file; a seeder is seen in the
-  last 7 days; never written to the space. `drive.list()` entries carry `seeders`.
+- **Ask**: on connect and on change, each device sends the members connected in a space one bitmap over the space's
+  file list saying which files it holds; each device keeps locally when it last saw a peer holding a file; a seeder
+  is seen in the last 7 days; never written to the space. `drive.list()` entries carry `seeders`. Per group stays
+  swarmwire's (`have`/`holds`), used only for ranges (F18).
 
 ## F17. Link mode `chosen` (2026-12-01, spec 032)
 
@@ -139,4 +140,5 @@ What HyperBrowser needs from SwarmFS and doesn't work around (constitution IV). 
 ## F18. Partial holding of big files, phase 2 (2026-12-01, spec 032)
 
 - **Ask**: in `rare` mode a device may hold only the rarest groups of a file above a threshold (256 MB to start), kept
-  as a seeder and not completed. Needs a swarmwire partial store that stays a seeder without finishing. After F14-F16.
+  as a seeder and not completed (swarmwire already serves a download in progress; check that a restarted partial is
+  served again). Per group rarity from swarmwire's `have`. After F14-F16.
