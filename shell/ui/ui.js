@@ -336,6 +336,7 @@ function openConfig () {
 
 /** @param {{ key: string, title: string, dir: string, writable: boolean }[]} [got] */
 async function drawFolders (got) {
+  /** @type {NonNullable<typeof got>} */
   const list = got || (await frame.send('folders.list', {}))?.result || []
   $('cf-folders').hidden = !list.length
   $('cf-folder-list').replaceChildren(...list.map((f) => {

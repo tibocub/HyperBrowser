@@ -49,7 +49,8 @@ test('folders: never one that holds the app\'s own data, or sits in it', async (
   const { root, own, store } = setup(t)
   let asked = 0
   const yes = async () => { asked++; return true }
-  for (const dir of [root, own, path.join(own, 'engine'), path.resolve('/')]) t.absent(await store.request('site', 'X', dir, false, yes), dir)
+  const drive = own.slice(0, own.indexOf(path.sep) + 1) // the one that holds it: on Windows there are others
+  for (const dir of [root, own, path.join(own, 'engine'), drive]) t.absent(await store.request('site', 'X', dir, false, yes), dir)
   t.is(asked, 0)
   t.absent(store.has('site', path.join(own, 'x'), false))
 })
