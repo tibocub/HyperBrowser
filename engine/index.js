@@ -10,6 +10,7 @@ import { notifications } from './notifications.js'
 import { circles } from './circles.js'
 import { seed } from './seed.js'
 import { projects } from './projects.js'
+import { files } from './files.js'
 import * as rooms from './live.js'
 import hyperdns from 'hyperdns'
 import phrase from 'hypergraph/lib/phrase.js'
@@ -100,6 +101,7 @@ export function start (ipc) {
   let rings = /** @type {ReturnType<typeof circles>} */ (/** @type {unknown} */ (null))
   let seeds = /** @type {ReturnType<typeof seed>} */ (/** @type {unknown} */ (null))
   let works = /** @type {ReturnType<typeof projects>} */ (/** @type {unknown} */ (null))
+  let filer = /** @type {ReturnType<typeof files>} */ (/** @type {unknown} */ (null))
   /** @type {Map<string, Opened>} */
   const sites = new Map()
   /** @type {Map<string, ReturnType<typeof setTimeout>>} */
@@ -236,6 +238,8 @@ export function start (ipc) {
       forget: async (key) => { await release(key); sites.delete(key) }
     })
     await works.start()
+    filer = files({ sfs, dir, seed: (method, p) => seeds.call(method, p) })
+    await filer.start()
     if (heartbeat) {
       timer = setInterval(() => { if (Date.now() - last > 3 * heartbeat) shutdown('heartbeat') }, heartbeat)
     }
@@ -401,7 +405,7 @@ export function start (ipc) {
   /** @param {Params} p */
   async function permit ({ key, permission, allow }) {
     key = keyOf({ key })
-    if (!['contacts', 'notifications', 'projects'].includes(permission) || typeof allow !== 'boolean') throw error('INVALID_PARAMS', "site.permit needs { permission: 'contacts' | 'notifications' | 'projects', allow: true | false }")
+    if (!['contacts', 'notifications', 'projects', 'files'].includes(permission) || typeof allow !== 'boolean') throw error('INVALID_PARAMS', "site.permit needs { permission: 'contacts' | 'notifications' | 'projects' | 'files', allow: true | false }")
     const { manifest } = opened(key)
     if (!manifest.permissions.includes(permission)) throw error('NOT_ALLOWED', "this site's site.json doesn't ask for " + permission)
     if (permission === 'notifications' && !manifest.notifications?.length) throw error('NOT_ALLOWED', "this site's site.json watches nothing")
@@ -613,11 +617,16 @@ export function start (ipc) {
   /** @param {Params} p */
   async function call ({ key, sub, instance, method, args = [], chain }) {
     const project = typeof method === 'string' && method.startsWith('projects.')
-    if (method !== 'info' && !project && !MINE.has(method) && !INSTANCES.has(method) && !CONTACTS.has(method) && !NOTIFY.has(method) && !ROOMS.has(method) && !CALLS.has(method)) throw error('UNKNOWN_METHOD', `a site may not call ${method}`)
+    const filing = typeof method === 'string' && method.startsWith('files.')
+    if (method !== 'info' && !project && !filing && !MINE.has(method) && !INSTANCES.has(method) && !CONTACTS.has(method) && !NOTIFY.has(method) && !ROOMS.has(method) && !CALLS.has(method)) throw error('UNKNOWN_METHOD', `a site may not call ${method}`)
     if (!Array.isArray(args)) throw error('INVALID_PARAMS', 'args is a list')
     if (project) {
       await permitted(key, 'projects')
       return plain(await works.call(method.slice('projects.'.length), args))
+    }
+    if (filing) {
+      await permitted(key, 'files')
+      return plain(await filer.call(method.slice('files.'.length), args))
     }
     if (MINE.has(method)) {
       await target({ key, instance }) // an instance's: checked as any call on it
@@ -801,6 +810,13 @@ export function start (ipc) {
       await permitted(key, 'projects')
       const id = nextSub++
       const stop = works.onChange((data) => { if (subs.has(id)) rpc.emit('event', { id, data }) })
+      subs.set(id, { key, stop })
+      return { id }
+    }
+    if (typeof event === 'string' && event.startsWith('files:')) {
+      await permitted(key, 'files')
+      const id = nextSub++
+      const stop = filer.on(event.slice('files:'.length), (data) => { if (subs.has(id)) rpc.emit('event', { id, data: plain(data) }) })
       subs.set(id, { key, stop })
       return { id }
     }
@@ -1010,6 +1026,7 @@ export function start (ipc) {
         if (rings) rings.close()
         if (seeds) seeds.close()
         if (works) works.close()
+        if (filer) filer.close()
         if (notes) await notes.close()
         if (people) await people.close()
         if (seeding) await seeding.close()

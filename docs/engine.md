@@ -18,6 +18,7 @@ engine directly: the shell checks every call first ([shell.md](shell.md)). What 
 | `circles.js` | circles and holding copies for them |
 | `contacts.js` | contacts, friend requests, contact links |
 | `projects.js` | projects: synced folders, Publish, versions, previews |
+| `files.js` | `hyper.files`: the Files app's calls over SwarmFS |
 | `helper.js`, `helper-config.js` | the always-on helper ([helper.md](helper.md)) |
 | `cli.js` | the command line |
 
@@ -277,6 +278,24 @@ reaches: `contacts.me`, `contacts.get { identity }`, `contacts.request { identit
 `contacts.inviteToCircle { identity, circle }` → `true` (a friend only, else `NOT_FOUND`; owner and admins of
 the circle), and `contacts.setMe { name?, findable? }` → `true`. A page goes through `site.call` and the
 `contacts` permission (`NOT_ALLOWED` without it).
+
+## Files
+
+`engine/files.js` implements the `files.*` site calls ([site-api.md](site-api.md#files)) over the engine's one SwarmFS,
+behind the `files` permission (`site.permit`, the same `permitted` check as `projects`; `site.on { event: 'files:<name>' }`
+for the events). Design: `specs/038-files-api/spec.md`.
+
+- **Which spaces**: no parent, not a site (`sfs.site`), not a circle: sites, apps' instances, conversations and circles
+  are `NOT_FOUND` for every call, `seed.*` included. The IDE's projects are files spaces, so they show.
+- **No path from a page**: `link` and `drop` take paths the shell made; `open` and `reveal` give the shell one. `setIgnore`
+  and the other link calls take a link's path only as a key into `sfs.links()`.
+- **Open** fetches into SwarmFS's `app-storage/` as `<hash><extension>`, so the seed policy counts and evicts it; one
+  fetch per entry, cancelled by `cancel(id)` (an `AbortController` into `fetch`).
+- **Add**: each file is copied to `<engine dir>/files/<space>/<n>/<name>` and added in place; the free name is found first
+  (SwarmFS's `add` replaces an entry of the same name). Folders become `mkdir` and files.
+- **Settings**: `<engine dir>/files.json` (`deviceName`, `minFree`), this device's own; `minFree` is set on `sfs.minFree`.
+- **Seed**: `files.seed.*` check the space, then call the engine's `seed.*` (`engine/seed.js`) and show only the listed spaces.
+- Runs on Node and Bare (no Electron in it).
 
 ## Projects
 

@@ -1,5 +1,5 @@
 // The page never names a site: the shell takes it from this view.
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 const METHODS = ['put', 'get', 'edit', 'del', 'since', 'linked', 'count', 'sum', 'members', 'decisions', 'tags', 'relate',
   'unrelate', 'edges', 'tag', 'untag', 'getByTag', 'getRole', 'setRole', 'removeRole', 'defineRole', 'roles',
@@ -113,6 +113,20 @@ function api (sub, instance = null) {
       o.projects[m] = (/** @type {unknown[]} */ ...args) => invoke({ op: 'call', ...at, method: 'projects.' + m, args })
     }
     o.projects.on = (/** @type {(change: { project: string }) => void} */ fn) => subscribe({ op: 'on', ...at, event: 'projects' }, fn)
+    // Paths never come from the page: addFiles, addFolder and link make the shell show its dialogs; a drop's paths are
+    // the system's for the dropped File objects (getPathForFile throws for anything else).
+    o.files = { seed: {} }
+    for (const m of ['spaces', 'create', 'join', 'leave', 'list', 'get', 'mkdir', 'rename', 'move', 'remove', 'bin', 'restore', 'emptyBin', 'trash',
+      'emptyTrash', 'open', 'reveal', 'cancel', 'addFiles', 'addFolder', 'swarm', 'recent', 'storage', 'members', 'invite', 'revokeInvite', 'setRole',
+      'removeMember', 'links', 'link', 'unlink', 'confirm', 'ignore', 'setIgnore', 'settings', 'setSettings', 'devices']) {
+      o.files[m] = (/** @type {unknown[]} */ ...args) => invoke({ op: 'call', ...at, method: 'files.' + m, args })
+    }
+    o.files.drop = async (/** @type {unknown} */ space, /** @type {unknown} */ folder, /** @type {File[]} */ list) =>
+      invoke({ op: 'call', ...at, method: 'files.drop', args: [space, folder, Array.from(list, (f) => webUtils.getPathForFile(f))] })
+    for (const m of ['status', 'setMode', 'setCap', 'setPriority', 'pin', 'unpin']) {
+      o.files.seed[m] = (/** @type {unknown[]} */ ...args) => invoke({ op: 'call', ...at, method: 'files.seed.' + m, args })
+    }
+    o.files.on = (/** @type {string} */ event, /** @type {(data: any) => void} */ fn) => subscribe({ op: 'on', ...at, event: 'files:' + event }, fn)
     // any site, through HyperBrowser: opening needs a click on the page; a request, the person's yes
     o.people = {
       chat: (/** @type {unknown} */ identity) => people('chat', identity),

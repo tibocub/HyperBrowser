@@ -3,7 +3,7 @@
 
 import { h, fill } from './dom.js'
 import { icon } from './icon.js'
-import { availability, filterEntries, sortEntries, windowRows, sizeText, timeText, initials, fileKind, nameError, errorText, PAGE } from './logic.js'
+import { availability, filterEntries, sortEntries, windowRows, sizeText, timeText, initials, fileKind, nameError, errorText, codeOf, PAGE } from './logic.js'
 import { ask, confirmBox, modal, actions, popMenu, menuUnder, onContextMenu, toast, narrow, note, doButton } from './ui.js'
 
 /** @typedef {import('./logic.js').Entry} Entry */
@@ -263,7 +263,7 @@ export function createFiles (ctx) {
     if (loading) { state.hidden = false; fill(state, h('p', { class: 'hb-empty', role: 'status' }, 'Loading files…')); scroller.hidden = true } else if (error) {
       scroller.hidden = true
       state.hidden = false
-      const offline = error instanceof Error && 'code' in error && error.code === 'NOT_AVAILABLE'
+      const offline = codeOf(error) === 'NOT_AVAILABLE'
       fill(state, h('div', { class: 'hb-empty', role: 'alert' }, icon(offline ? 'swarm' : 'warning', 3),
         h('h3', null, offline ? 'Nobody is online' : 'Couldn\'t read this folder'),
         h('p', null, offline ? `Everyone who holds ${space.name} is offline. Its files show up here when one of them comes back.` : errorText(error)),
@@ -475,7 +475,7 @@ export function createFiles (ctx) {
     } catch (err) {
       progress.delete(e.id)
       updateBar(e.id)
-      if (!(err instanceof Error && 'code' in err && err.code === 'CANCELLED')) toast(`${e.name}: ${errorText(err)}`, { error: true })
+      if (codeOf(err) !== 'CANCELLED') toast(`${e.name}: ${errorText(err)}`, { error: true })
     }
   }
   /** @param {Entry} e */

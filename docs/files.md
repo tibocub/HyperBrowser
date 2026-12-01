@@ -2,7 +2,8 @@
 
 `sites/files` is the official file manager, a SwarmFS client: vanilla ES modules, no build step, no framework. It is
 a site like the IDE, loaded from disk until it is registered (spec 039). Today it runs on a **mock adapter**; the
-engine side (`hyper.files`, spec 038) has the same shape, so it drops in.
+engine side (`hyper.files`, spec 038, [site-api.md](site-api.md#files)) has the same shape, so it drops in
+(`test/files-contract.test.js` runs the same assertions on both).
 
 ## Open it in a browser
 
@@ -34,7 +35,7 @@ Then open `http://localhost:5179/scripts/files-preview.html#files/studio`. The h
 | `lib/icon.js` | the 1-bit icon set: 12 × 12 grids written as text; edit a grid and the app follows |
 | `lib/dom.js` | `h(tag, props, ...kids)` |
 
-Everything is typed with JSDoc under `sites/jsconfig.json` (strict `checkJs`); `sites/hyper.d.ts` gets nothing new yet.
+Everything is typed with JSDoc under `sites/jsconfig.json` (strict `checkJs`); `sites/hyper.d.ts` has `files` (038) for the real one.
 
 ## The adapter
 
@@ -48,12 +49,13 @@ space's key for the top). Errors are `ApiError` with SwarmFS's codes (`NOT_FOUND
 | Spaces | `spaces()` → `Space[]` (`key`, `name`, `role`, `members`, `online`, `state`: `'ok'` or `'offline'`), `create(name)`, `join(code)`, `leave(space)` |
 | Entries | `list(space, folder, { after, limit })` → `{ items, complete }` (pages of 100; `after` is the last id), `get(space, id)`, `mkdir(space, parent, name)`, `rename(space, id, name)`, `move(space, id, folder)`, `remove(space, id)` |
 | Bin and trash | `bin(space)`, `restore(space, id)`, `emptyBin(space)` → `{ removed, kept }`, `trash()`, `emptyTrash()` |
-| Bytes | `open(space, id)` → `{ path }` (fetches, then opens), `reveal(space, id)`, `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
+| Bytes | `open(space, id)` → `{ path, opened }` (fetches, then opens; `opened: false`: an executable, only shown), `reveal(space, id)`, `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
 | Reach | `swarm(space)` → `{ devices, online, available }`, `recent(limit)`, `storage()` → `{ free, total, held }` |
 | People | `members(space, folder?)`, `invite(space, { role, uses, expires, folder? })` → code, `revokeInvite`, `setRole(space, identity, role, folder?)`, `removeMember(space, identity, folder?)` |
 | Linked folders | `links()` → `{ path, space, folder, paused, count? }`, `link(space, folder)`, `unlink(path)`, `confirm(path)`, `ignore(path)`, `setIgnore(path, text)` |
 | Settings | `settings()` → `{ deviceName, minFree }`, `setSettings(patch)`, `devices()` |
-| Events | `on('change' \| 'sync' \| 'progress' \| 'members' \| 'spaces', fn)` → off |
+| Seed | `seed.status({ files })`, `seed.setMode(space, mode)`, `seed.setCap(space \| null, bytes \| null)`, `seed.setPriority(space, id, level)`, `seed.pin(space, id)`, `seed.unpin(space, id)`: what this device holds for others (spec 032) |
+| Events | `on('change' \| 'sync' \| 'progress' \| 'members' \| 'spaces' \| 'seed', fn)` → off |
 
 An entry is SwarmFS's: `{ id, kind, name, parent, size, mtime, by, holders }`, a holder `{ device, identity?, name, online,
 path? }` (`path` only for this device). **On this device** is a holder with a `path`; **Unavailable** is no holder online
