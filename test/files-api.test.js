@@ -1,0 +1,162 @@
+// hyper.files: the engine handler (spec 038) against real SwarmFS instances in temp folders.
+import test from 'brittle'
+import fs from 'fs'
+import path from 'path'
+import { engine, siteFolder, tmpDir, eventually, codeOf, bootstrap } from './helpers.js'
+
+const FILES = { title: 'Files', permissions: ['space', 'files'] }
+
+/** An engine with a site allowed `files`: `f(method, ...args)` is hyper.files.<method>. */
+async function filer (t, opts = {}) {
+  const e = await engine(t, opts)
+  const { key } = await e.rpc.request('site.publish', { folder: siteFolder(t, { manifest: FILES }) })
+  await e.rpc.request('site.open', { key })
+  await e.rpc.request('site.consent', { key, allow: true })
+  await e.rpc.request('site.permit', { key, permission: 'files', allow: true })
+  const f = (method, ...args) => e.rpc.request('site.call', { key, method: 'files.' + method, args })
+  return { ...e, site: key, f }
+}
+const write = (t, name, data) => { const p = path.join(tmpDir(t, 'src'), name); fs.writeFileSync(p, data); return p }
+
+test('the files permission: declared, asked first, refused after a no; none for other sites', async (t) => {
+  const e = await engine(t)
+  const { key } = await e.rpc.request('site.publish', { folder: siteFolder(t, { manifest: FILES }) })
+  await e.rpc.request('site.open', { key })
+  await e.rpc.request('site.consent', { key, allow: true })
+  const spaces = () => e.rpc.request('site.call', { key, method: 'files.spaces', args: [] })
+  t.is(await codeOf(spaces()), 'NEEDS_PERMISSION')
+  await e.rpc.request('site.permit', { key, permission: 'files', allow: false })
+  t.is(await codeOf(spaces()), 'NOT_ALLOWED')
+  await e.rpc.request('site.permit', { key, permission: 'files', allow: true })
+  t.alike(await spaces(), [])
+  const { key: other } = await e.rpc.request('site.publish', { folder: siteFolder(t, { manifest: { title: 'Other', permissions: ['space'] } }) })
+  await e.rpc.request('site.open', { key: other })
+  await e.rpc.request('site.consent', { key: other, allow: true })
+  t.is(await codeOf(e.rpc.request('site.call', { key: other, method: 'files.spaces', args: [] })), 'NOT_ALLOWED')
+  t.is(await codeOf(e.rpc.request('site.on', { key: other, event: 'files:change' })), 'NOT_ALLOWED', 'events too')
+})
+
+test('spaces: sites and circles hidden; entries, mkdir, drop copies, names', async (t) => {
+  t.timeout(120000)
+  const a = await filer(t)
+  t.alike(await a.f('spaces'), [])
+  const s = await a.f('create', 'Studio')
+  t.alike([s.name, s.role, s.members, s.state], ['Studio', 'owner', 1, 'ok'])
+  const ring = await a.rpc.request('circles.create', { name: 'C' })
+  t.alike((await a.f('spaces')).map((x) => x.key), [s.key], 'the site and the circle are hidden')
+  t.is(await codeOf(a.f('list', ring.key, ring.key)), 'NOT_FOUND', 'and not reachable')
+  t.is(await codeOf(a.f('list', a.site, a.site)), 'NOT_FOUND')
+
+  const dir = await a.f('mkdir', s.key, s.key, 'Docs')
+  t.is(await codeOf(a.f('mkdir', s.key, s.key, 'Docs')), 'EXISTS')
+  t.is(await codeOf(a.f('mkdir', s.key, s.key, 'a/b')), 'INVALID_NAME')
+  const src = write(t, 'a.txt', 'hello')
+  const [one] = await a.f('drop', s.key, dir.id, [src])
+  const [two] = await a.f('drop', s.key, dir.id, [src])
+  t.alike([one.name, two.name], ['a.txt', 'a 2.txt'], 'a taken name gets a number')
+  t.is(fs.readFileSync(src, 'utf-8'), 'hello', 'the original is untouched')
+  t.ok((await a.f('get', s.key, one.id)).holders.some((h) => h.path && h.path.startsWith(a.dir)), 'copied into the engine folder: ' + JSON.stringify(one.holders))
+  t.ok(one.mtime > 0)
+
+  const tree = path.join(tmpDir(t, 'tree'), 'Pics')
+  fs.mkdirSync(path.join(tree, 'in'), { recursive: true })
+  fs.writeFileSync(path.join(tree, 'in', 'x.txt'), 'x')
+  const [folder] = await a.f('drop', s.key, s.key, [tree])
+  t.is(folder.kind, 'folder')
+  t.alike(await a.f('links'), [], 'a dropped folder is entries, not a linked folder')
+  const inner = (await a.f('list', s.key, folder.id)).items[0]
+  t.is((await a.f('list', s.key, inner.id)).items[0].name, 'x.txt')
+
+  for (const bad of [[], ['rel/path'], [5], 'x']) t.is(await codeOf(a.f('drop', s.key, s.key, bad)), 'INVALID_PARAMS')
+  t.is((await a.f('rename', s.key, one.id, 'b.txt')).name, 'b.txt')
+  t.is((await a.f('move', s.key, one.id, s.key)).parent, s.key)
+  t.is(await codeOf(a.f('move', s.key, dir.id, dir.id)), 'MOVE_INTO_SELF')
+  t.is((await a.f('get', s.key, one.id)).name, 'b.txt')
+  const recent = await a.f('recent', 5)
+  t.ok(recent.length >= 2 && recent[0].spaceName === 'Studio' && recent[0].entry.id, 'recent files')
+  t.alike(await a.f('swarm', s.key), { devices: 1, online: 1, available: 100 })
+  t.is(await codeOf(a.f('reveal', s.key, folder.id)), 'NOT_AVAILABLE')
+  t.is(fs.readFileSync((await a.f('reveal', s.key, one.id)).path, 'utf-8'), 'hello', 'reveal gives the engine its path')
+  t.is(fs.readFileSync((await a.f('open', s.key, one.id)).path, 'utf-8'), 'hello', 'a file held here opens in place')
+  t.is(await codeOf(a.f('open', s.key, folder.id)), 'INVALID_PARAMS')
+  t.ok((await a.f('storage')).total > 0)
+})
+
+test('two devices: invite, join, roles, fetch with progress, bin and restore', async (t) => {
+  t.timeout(180000)
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Team')
+  const got = []
+  const sub = await b.rpc.request('site.on', { key: b.site, event: 'files:progress' })
+  b.listeners.add((event, data) => { if (event === 'event' && data.id === sub.id) got.push(data.data) })
+  t.is(await codeOf(a.f('invite', s.key, { role: 'admin' })), 'INVALID_PARAMS')
+  t.is(await codeOf(a.f('invite', s.key, { folder: 'x' })), 'NOT_SUPPORTED', 'per-folder roles are not built')
+  const code = await a.f('invite', s.key, { role: 'editor', uses: 1 })
+  t.is((await b.f('join', code)).key, s.key)
+  await eventually(async () => (await a.f('members', s.key)).length === 2, 60000, 200)
+  const them = (await a.f('members', s.key)).find((m) => !m.you)
+  t.is(them.role, 'editor')
+  await a.f('setRole', s.key, them.identity, 'trusted')
+  t.is((await a.f('members', s.key)).find((m) => !m.you).role, 'trusted')
+  t.is(await codeOf(a.f('setRole', s.key, them.identity, 'owner')), 'INVALID_PARAMS')
+
+  const size = 3 * 1024 * 1024
+  const [added] = await a.f('drop', s.key, s.key, [write(t, 'big.bin', Buffer.alloc(size, 7))])
+  const there = await eventually(async () => (await b.f('list', s.key, s.key)).items.find((e) => e.name === 'big.bin'), 60000, 200)
+  t.ok(there, 'listed on the other device')
+  t.absent(there.holders.some((h) => h.path), 'not held there yet')
+  const opened = await b.f('open', s.key, added.id)
+  t.ok(opened.path.startsWith(b.dir) && opened.path.endsWith('.bin'), 'fetched into the cache: ' + opened.path)
+  t.is(fs.statSync(opened.path).size, size)
+  await eventually(() => got.some((p) => p.id === added.id && p.size === size), 10000, 100)
+  t.ok(got.some((p) => p.id === added.id && p.size === size), 'progress events')
+  t.ok((await a.f('get', s.key, added.id)).holders.length >= 1, 'holders')
+
+  await b.f('remove', s.key, added.id)
+  const bin = await eventually(async () => { const x = await a.f('bin', s.key); return x.length ? x : null }, 60000, 200)
+  t.is(bin[0].name, 'big.bin')
+  t.is((await a.f('restore', s.key, bin[0].id)).name, 'big.bin')
+  t.is(await codeOf(a.f('restore', s.key, 'nope')), 'NOT_FOUND')
+  await a.f('revokeInvite', s.key, code)
+  await b.f('leave', s.key)
+  t.alike(await b.f('spaces'), [])
+})
+
+test('cancel, settings and devices, seed.* of listed spaces only', async (t) => {
+  t.timeout(120000)
+  const a = await filer(t)
+  t.is(await a.f('cancel', 'nothing'), true)
+  t.is(typeof (await a.f('settings')).minFree, 'number')
+  t.is((await a.f('setSettings', { minFree: 0, deviceName: 'Desk' })).deviceName, 'Desk')
+  t.is(await codeOf(a.f('setSettings', { deviceName: '' })), 'INVALID_NAME')
+  t.is(await codeOf(a.f('setSettings', { minFree: -1 })), 'INVALID_PARAMS')
+  t.alike((await a.f('devices')).map((d) => [d.name, d.current]), [['Desk', true]])
+  const s = await a.f('create', 'Mine')
+  t.alike((await a.f('seed.status')).spaces.map((x) => x.key), [s.key], 'the site is not listed')
+  await a.f('seed.setMode', s.key, 'mirror')
+  t.is((await a.f('seed.status')).spaces[0].mode, 'mirror')
+  t.is(await codeOf(a.f('seed.setMode', a.site, 'mirror')), 'NOT_FOUND', 'a site is not a files space')
+  t.is(await codeOf(a.f('seed.pin', 'x', 'y')), 'NOT_FOUND')
+  await a.f('seed.setCap', null, 5e9)
+  t.is((await a.f('seed.status')).cap, 5e9)
+  t.is(await codeOf(a.f('seed.nope')), 'UNKNOWN_METHOD')
+})
+
+test('link: the path is the shell\'s; ignore rules only of a linked folder', async (t) => {
+  t.timeout(120000)
+  const a = await filer(t)
+  const s = await a.f('create', 'Linked')
+  t.is(await codeOf(a.f('link', s.key, s.key)), 'INVALID_PARAMS', 'no folder, no link')
+  const folder = tmpDir(t, 'linked')
+  const l = await a.f('link', s.key, s.key, folder)
+  t.alike([l.path, l.space], [path.resolve(folder), s.key])
+  t.alike((await a.f('links')).map((x) => x.path), [path.resolve(folder)])
+  t.is(await a.f('ignore', l.path), '')
+  await a.f('setIgnore', l.path, '*.tmp\n')
+  t.is(fs.readFileSync(path.join(folder, '.swarmfsignore'), 'utf-8'), '*.tmp\n')
+  t.is(await codeOf(a.f('ignore', path.join(folder, '..'))), 'NOT_FOUND', 'a path that is not a link')
+  await a.f('unlink', l.path)
+  t.alike(await a.f('links'), [])
+})
