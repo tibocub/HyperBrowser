@@ -56,7 +56,9 @@ applied on change, a bad line ignored, the summary line. The sandbox check of th
 `docs/engine.md` (methods, `seed.json`), `docs/helper.md` (config table, summary), `docs/` storage numbers; the
 `perf:helper` scenario above.
 
-## Open (answered before building)
+## Decided
 
-- The default of `rare` for a helper's joined circles and spaces; wanted-seeders numbers (3, with 5 and 1 for critical
-  and low); the wording of the one-time notice.
+- A helper's `space =` line without a mode is `rare`; a joined circle is `full`. Wanted seeders 3 (critical 5, low 1),
+  7 days, to tune after measuring. `rare` needs a cap (smaller of 5 GB and 10% of free disk suggested). Mode names in
+  the UI: "Keep everything", "Help when rare", "Only what I open". Priority is set by editors and above. No upload
+  cap by default.

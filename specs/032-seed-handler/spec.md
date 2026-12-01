@@ -45,7 +45,8 @@ placement; it only draws on the same budget (below).
 | **Rare** | what was asked for, plus files with fewer than the wanted seeders, up to the budget | a helper's spaces it was told to keep |
 | **Browse** | only what was opened or pinned | every space on a phone or computer |
 
-- **Nothing is fetched unasked on a personal device unless the person turns `Rare` on** for that space. The helper
+- **Nothing is fetched unasked on a personal device unless the person turns `Rare` on** for that space, and `Rare`
+  needs a cap (suggested: the smaller of 5 GB and 10% of free disk). The helper
   offers `Mirror` (replicate fully), `Rare` ("replicate when rare") or `off` per space.
 - **Wanted seeders** (per space, changeable): fewer than 3 other seeders is "rare". Priority moves it: critical
   wants 5, normal 3, low 1.
@@ -92,8 +93,8 @@ generalises `appStorageMax`. A `held` record has no pin field today (`root`, `pa
 
 Replaces `_evict`'s read-recency rule. When over a cap or near `minFree`, in this order, never touching pinned data: low priority before normal before
 critical; inside a level, the file with the most seeders first, then the least recently read.
-**Last copy**: a file no other device was seen holding in 7 days is not dropped, unless it is the only way to stay above
-`minFree`; then it goes last and the person is told.
+**Last copy**: a file no other device was seen holding in 7 days is never dropped to make room: fetching stops and the
+person is told.
 
 ### Health
 
