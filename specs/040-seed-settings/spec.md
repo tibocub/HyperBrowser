@@ -6,18 +6,15 @@ own controls and `hyper.files.seed` are 037 and 038. Draft: the open points are 
 
 ## Decisions
 
-- **One place.** `<engine dir>/seed.json` per identity, on this device: `{ device: { cap }, spaces: { <key>: { mode,
-  cap } }, uploadLimit }`. The engine passes it to SwarmFS (`sfs.seed.*`) at start and on every change. No setting of
-  the person's shared settings: another device chooses its own.
-- **The device cap replaces the circles' `share`.** `holding.get/set { on, bytes }` (`engine/circles.js`) become the
-  device cap: `bytes` is the cap, and circle copies draw on it (hypergraph's holding gets the cap as before).
-  Same limits as today (at least 0.1 GB, at most free disk + held − 2 GB, else `TOO_BIG`), now also the ceiling of
-  all per-space caps. No migration: no users yet, the old setting is dropped.
+- **One place: SwarmFS.** It keeps each space's mode, cap and priority on this device (`sfs.seed`), so the engine has
+  no `seed.json`: it forwards the calls and relays the `seed` event. Nothing in the person's shared settings.
+- **The device cap and the circles' `share` stay two budgets for now** (built: the helper's `share` sets both).
+  Making circle copies draw on the device cap needs a budget input in hypergraph's holding: a later step.
 - **Defaults.** Computer and phone: every space `browse`, no cap set (only `minFree` limits), auto-fetch off. A space of
   the person's own devices only (a linked folder): `mirror`. Official apps, bundled sites and app instances: as
   today (kept). The helper: see below.
 - **Engine methods** (the shell only, `site.call` refuses them as it does `circles.*`; the Files app gets them through
-  038's permission): `seed.get`, `seed.setMode { space, mode }`, `seed.setCap { space | null, bytes | null }`,
+  038's permission): `seed.status`, `seed.setMode { space, mode }`, `seed.setCap { space | null, bytes | null }`,
   `seed.setPriority`, `seed.pin`, `seed.unpin`, `seed.status`, with a `seed` event. They forward to SwarmFS.
 - **Rank.** The engine computes each space's rank for hypergraph (`hg.setSeedRank`) from its mode and health:
   `mirror` first, then `rare` by lowest health first, `browse` `null`. Recomputed on a mode change and when status
@@ -62,3 +59,10 @@ applied on change, a bad line ignored, the summary line. The sandbox check of th
   7 days, to tune after measuring. `rare` needs a cap (smaller of 5 GB and 10% of free disk suggested). Mode names in
   the UI: "Keep everything", "Help when rare", "Only what I open". Priority is set by editors and above. No upload
   cap by default.
+
+## Built (first step)
+
+`engine/seed.js` (`seed.*`, the `seed` event, the rank for hypergraph), the shell's battery state, the helper's `space`
+lines and its summary, docs, `test/seed.test.js`. **Not built**: the storage-numbers line in the windows and the notice when
+`rare` is turned on (the Files app's controls, 037/038), the device cap shared with circle copies, a perf scenario for the
+helper's memory with many tracked files.

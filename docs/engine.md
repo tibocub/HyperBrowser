@@ -229,6 +229,30 @@ The `circles` event fires 300 ms after a change: read the list again.
   the share (an item from app and place `hyperbrowser`), and again only after it went under 90%
   (`circles.json` `full`).
 
+## Seeding
+
+`engine/seed.js`, for the shell only (`site.call` refuses `seed.*` with `UNKNOWN_METHOD`; the Files app reaches it through
+its own permission, spec 038). What this device holds for the network, SwarmFS's seed policy ([spec 032](../specs/032-seed-handler/spec.md)):
+per space a mode (`browse`: only what was opened or pinned, the default; `rare`: also files few others hold, up to a
+cap; `mirror`: everything), caps, priorities and pins. SwarmFS keeps them (`sfs.seed`); the engine forwards the calls.
+
+| Message | Answer |
+|---|---|
+| `seed.status { files? }` | `{ cap, limit, used, paused, spaces }`: per space mode, cap, `used` (pinned, requested, helping, cache), `health` (an estimate, 0 to 1, or null), `atRisk`, `queue` |
+| `seed.setMode { space, mode }` | `browse`, `rare` or `mirror`; `rare` needs a cap on the space or the device (`NEEDS_CAP`) |
+| `seed.setCap { space \| null, bytes \| null }` | `null` space: the device; the lowest cap wins |
+| `seed.setPriority { space, id, level }` | `critical`, `normal`, `low`, on a space, a folder or a file |
+| `seed.pin`, `seed.unpin { space, id }` | local to this device |
+| `seed.pause { on }` | stops `rare` fetching (the shell sets it on battery); serving goes on |
+
+The `seed` event (`{ action: 'changed' | 'last-copy' | 'paused' | 'resumed', space? }`): read the status again;
+`last-copy` says fetching stopped because only a file nobody else holds could be dropped.
+
+**Announce slots.** The engine gives hypergraph each files space's rank (`hg.setSeedRank`): `mirror` first, then `rare`
+by lowest health first (unknown health counts as the worst), `browse` none. Recomputed at start and after a change, at
+most once a minute. Sites are left to hypergraph (its spec 032). The device cap is separate from circle holding
+(`holding.*`): circle copies are hypergraph's and aren't counted in it.
+
 Site calls on a page's own space, sub-spaces and app instances (any other key is `NOT_ALLOWED`):
 
 - `copies`, and `site.on { event: 'copies' }` when hypergraph's `copies` event changes them;
