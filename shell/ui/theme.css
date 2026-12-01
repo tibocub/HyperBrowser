@@ -8,6 +8,7 @@
 @font-face { font-family: 'HB Plex Mono'; src: url(fonts/plex-mono-400-italic.woff2) format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
 @font-face { font-family: 'HB Plex Mono'; src: url(fonts/plex-mono-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap; }
 
+@layer hb-base {
 :root:not(:has(style, link[rel~="stylesheet"])) {
   --ink: #000; --paper: #fff; --accent: #1f4fd1; color-scheme: light;
   /* --px: one device pixel, so textures stay on whole pixels at Windows' 125 %, 150 %, 175 % */
@@ -36,7 +37,7 @@
   &:has(body.hb-app) { overflow: hidden; }
   & body.hb-app { width: auto; height: calc(100vh - 14px); margin: 6px 8px 8px 6px; padding: 4px 8px 8px; overflow: hidden;
     display: flex; flex-direction: column; }
-  & body.hb-app > :not(script) { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+  & body.hb-app > :not(script, dialog) { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
   & a { color: var(--accent); text-underline-offset: 3px; }
   & :focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 
@@ -102,4 +103,105 @@
   &::-webkit-scrollbar-thumb, & ::-webkit-scrollbar-thumb { background: var(--paper); border: 1px solid var(--ink); }
   &::-webkit-scrollbar-thumb:active, & ::-webkit-scrollbar-thumb:active { background: var(--ink); }
   &::-webkit-scrollbar-corner, & ::-webkit-scrollbar-corner { background: var(--paper); border: solid var(--ink); border-width: 1px 0 0 1px; }
+}
+}
+
+/* Components for apps: opt-in .hb-* classes (docs/site-api.md "The look"), for any page, with or without its own
+   CSS (the page's author CSS wins over this user stylesheet). Unlayered, so they beat the layered defaults above.
+   Square, whole pixels, 2px hard shadows; own tokens, dark through prefers-color-scheme. Keys: sites/menu.js */
+:root {
+  --hb-ink: #000; --hb-paper: #fff; --hb-accent: #1f4fd1; --hb-px: 1px;
+  @media (resolution: 1.25dppx) { --hb-px: calc(1px / 1.25); }
+  @media (resolution: 1.5dppx) { --hb-px: calc(1px / 1.5); }
+  @media (resolution: 1.75dppx) { --hb-px: calc(1px / 1.75); }
+  @media (resolution: 2.25dppx) { --hb-px: calc(2px / 2.25); }
+  @media (resolution: 2.5dppx) { --hb-px: calc(2px / 2.5); }
+  @media (prefers-color-scheme: dark) { --hb-ink: #fff; --hb-paper: #000; --hb-accent: #8ea8ff; }
+}
+:is(.hb-chip, .hb-seg > button, .hb-tabs > button, .hb-menu > button, .hb-nav > button) { appearance: none; border: 1px solid var(--hb-ink); border-radius: 0; background: var(--hb-paper); color: var(--hb-ink); cursor: pointer; }
+:is(.hb-chip, .hb-seg > button, .hb-tabs > button, .hb-menu > button, .hb-nav > button, .hb-row):focus-visible { outline: 2px solid var(--hb-ink); outline-offset: 1px; }
+:is([class*="hb-"], .hb-panels *)[hidden] { display: none !important; }
+:is(.hb-chip, .hb-seg > button, .hb-tabs > [role="tab"], .hb-menu > button, .hb-nav > button, .hb-badge, .hb-avatar, .hb-row) { font: 13px/1.6 'HB Cozette', ui-monospace, monospace; }
+/* toggle chips: aria-pressed="true" is on (a group is one choice or many) */
+.hb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.hb-chip { margin: 0; padding: 2px 10px; box-shadow: none; font-weight: 400; }
+.hb-chip[aria-pressed="true"], .hb-seg > [aria-pressed="true"], .hb-tabs > [aria-selected="true"],
+.hb-nav > [aria-current="page"] { background: var(--hb-ink); color: var(--hb-paper); }
+:is(.hb-chip, .hb-seg > button, .hb-tabs > button):active { transform: none; }
+/* segmented control: one box, one choice */
+.hb-seg { display: inline-flex; margin: 0 2px 2px 0; box-shadow: 2px 2px 0 var(--hb-ink); }
+.hb-seg > button { margin: 0; padding: 2px 10px; box-shadow: none; font-weight: 400; }
+.hb-seg > button + button { border-left-width: 0; }
+/* tabs: <div class="hb-tabs" role="tablist"> of role="tab" buttons, aria-selected for the open one */
+.hb-tabs { display: flex; gap: 4px; margin: 0; padding: 0 4px; border-bottom: 1px solid var(--hb-ink); overflow-x: auto; }
+.hb-tabs > button { margin: 0; padding: 2px 12px; box-shadow: none; font-weight: 400; }
+.hb-tabs > [aria-selected="true"] { font-weight: 700; }
+/* menu, context menu, popover: placed by the app (position fixed or absolute, left and top); keys: sites/menu.js */
+:is(.hb-menu, .hb-popover) { box-sizing: border-box; min-width: 180px; max-width: calc(100vw - 16px); margin: 0; padding: 2px;
+  background: var(--hb-paper); color: var(--hb-ink); border: 1px solid var(--hb-ink); box-shadow: 2px 2px 0 var(--hb-ink); z-index: 20; }
+.hb-popover { padding: 8px 12px; }
+.hb-menu > button { display: block; width: 100%; margin: 0; padding: 2px 10px; border: 0; box-shadow: none; text-align: left; font-weight: 400; white-space: nowrap; transform: none; }
+.hb-menu > button:is(:hover, :focus-visible) { background: var(--hb-ink); color: var(--hb-paper); outline: 0; }
+.hb-menu > button:disabled { background: var(--hb-paper); color: var(--hb-ink); text-decoration: line-through; cursor: default; }
+.hb-menu > hr { margin: 2px 0; border-top: 1px dotted var(--hb-ink); }
+/* dialog (<dialog class="hb-dialog">, showModal) and bottom sheet (<dialog class="hb-sheet">: at the bottom edge) */
+dialog:is(.hb-dialog, .hb-sheet) { box-sizing: border-box; padding: 12px 16px; background: var(--hb-paper); color: var(--hb-ink);
+  border: 1px solid var(--hb-ink); border-radius: 0; box-shadow: 4px 4px 0 var(--hb-ink); font: 14px/1.6 'HB Plex Mono', ui-monospace, monospace; }
+dialog.hb-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+dialog.hb-sheet { width: 100%; max-width: none; margin: auto 0 0; max-height: 80vh; overflow: auto; box-shadow: none; border-width: 1px 0 0; }
+dialog:is(.hb-dialog, .hb-sheet)[open] { display: block; flex: none; }
+/* half the desk's pixels in paper: the page stays readable behind the dialog */
+dialog:is(.hb-dialog, .hb-sheet)::backdrop { background-image: repeating-conic-gradient(var(--hb-paper) 0 25%, transparent 0 50%); background-size: calc(2 * var(--hb-px)) calc(2 * var(--hb-px)); }
+dialog:is(.hb-dialog, .hb-sheet) > h2:first-child { margin-top: 0; }
+/* list row: a grid, the app sets grid-template-columns; selected is the one place the accent fills */
+.hb-row { display: grid; align-items: center; gap: 8px; box-sizing: border-box; min-height: 28px; padding: 2px 8px; border-bottom: 1px dotted var(--hb-ink); cursor: default; }
+.hb-row:hover { box-shadow: inset 0 0 0 1px var(--hb-ink); }
+.hb-row[aria-selected="true"] { background: var(--hb-accent); color: var(--hb-paper); border-bottom-color: var(--hb-paper); }
+.hb-row:focus-visible { outline: 2px solid var(--hb-ink); outline-offset: -2px; }
+.hb-row[aria-selected="true"]:focus-visible { outline-color: var(--hb-paper); }
+/* progress: <progress class="hb-progress">, the accent fills */
+progress.hb-progress { appearance: none; display: block; box-sizing: border-box; width: 100%; height: 8px; border: 1px solid var(--hb-ink); border-radius: 0; background: var(--hb-paper); color: var(--hb-accent); }
+progress.hb-progress::-webkit-progress-bar { background: var(--hb-paper); }
+progress.hb-progress::-webkit-progress-value { background: var(--hb-accent); }
+/* avatar: square initials; .hb-avatars piles them */
+.hb-avatar { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 24px; height: 24px; flex: none; border: 1px solid var(--hb-ink); background: var(--hb-paper); color: var(--hb-ink); font-weight: 700; text-transform: uppercase; overflow: hidden; }
+.hb-avatars { display: inline-flex; }
+.hb-avatars > .hb-avatar + .hb-avatar { margin-left: -6px; }
+.hb-badge { display: inline-block; padding: 0 6px; border: 1px solid var(--hb-ink); }
+.hb-badge.is-on { background: var(--hb-ink); color: var(--hb-paper); }
+/* switch: <input type="checkbox" class="hb-switch" role="switch"> */
+input.hb-switch { appearance: none; position: relative; box-sizing: border-box; flex: none; width: 32px; height: 16px; margin: 0; border: 1px solid var(--hb-ink); border-radius: 0; background: var(--hb-paper); cursor: pointer; }
+input.hb-switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; background: var(--hb-ink); }
+input.hb-switch:checked { background: var(--hb-ink); }
+input.hb-switch:checked::before { left: 18px; background: var(--hb-paper); }
+.hb-empty { margin: 20px auto; padding: 20px; max-width: 360px; text-align: center; border: 1px dashed var(--hb-ink); }
+.hb-empty > :last-child { margin-bottom: 0; }
+/* panel layout: .hb-panels > .hb-sidebar, .hb-content, .hb-side, .hb-nav. Wide (>= 1100px): three columns.
+   Medium: the side panel slides over the content. Narrow (< 700px): the sidebar is a drawer, the nav sits at
+   the bottom. The app opens a drawer or slide-over with .is-open. */
+.hb-panels { display: grid; grid-template-columns: 240px minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr) auto; position: relative; }
+.hb-panels > :is(.hb-sidebar, .hb-content, .hb-side) { width: auto; margin: 0; border: 0; box-shadow: none; min-width: 0; min-height: 0; overflow: auto; box-sizing: border-box; background: var(--hb-paper); }
+.hb-panels > .hb-sidebar { grid-column: 1; padding: 8px; border-right: 1px solid var(--hb-ink); }
+.hb-panels > .hb-content { grid-column: 2; padding: 8px 12px; }
+.hb-panels > .hb-side { grid-column: 3; padding: 8px 12px; border-left: 1px solid var(--hb-ink); }
+.hb-panels > .hb-nav { grid-column: 1 / -1; display: none; }
+.hb-nav > button { flex: 1 1 0; margin: 0; padding: 4px 8px; border: 0; border-left: 1px solid var(--hb-ink); box-shadow: none; font-weight: 400; transform: none; }
+.hb-nav > button:first-child { border-left: 0; }
+@media (width < 1100px) {
+  .hb-panels { grid-template-columns: 200px minmax(0, 1fr); }
+  .hb-panels > .hb-side { display: none; position: absolute; z-index: 10; grid-column: auto; top: 0; right: 0; bottom: 0; width: min(320px, 100%); box-shadow: -2px 0 0 var(--hb-ink); }
+  .hb-panels > .hb-side.is-open { display: block; }
+}
+@media (width < 700px) {
+  .hb-panels { grid-template-columns: minmax(0, 1fr); }
+  .hb-panels > .hb-content { grid-column: 1; }
+  .hb-panels > .hb-sidebar { display: none; position: absolute; z-index: 10; grid-column: auto; top: 0; left: 0; bottom: 0; width: min(280px, 85%); box-shadow: 2px 0 0 var(--hb-ink); }
+  .hb-panels > .hb-sidebar.is-open { display: block; }
+  .hb-panels > .hb-side { width: 100%; box-shadow: none; }
+  .hb-panels > .hb-nav { display: flex; border-top: 1px solid var(--hb-ink); }
+  /* touch targets */
+  :is(.hb-panels, .hb-menu, .hb-dialog, .hb-sheet) :is(button, input:not([type]), input[type="text"], select, .hb-row) { min-height: 40px; }
+  input.hb-switch { width: 48px; height: 40px; }
+  input.hb-switch::before { top: 13px; width: 12px; height: 12px; }
+  input.hb-switch:checked::before { left: 34px; }
 }

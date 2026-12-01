@@ -83,6 +83,26 @@ The default theme:
 - A page is at most 1140px wide.
 - **An app** fits the window instead: `<body class="hb-app">`. The page never scrolls as a whole; the body's
   child is a column that fills it. Give the parts that should scroll `overflow: auto` and `min-height: 0`.
+- **App components**: opt-in `.hb-*` classes, for any page, with or without a stylesheet of its own (your CSS
+  wins over them; they use their own `--hb-ink`, `--hb-paper`, `--hb-accent` tokens). A page that doesn't use
+  the classes looks the same. Square, whole pixels, hard shadows; dark mode follows `prefers-color-scheme`.
+  `.hb-panels` fills what its parent gives it: with `<body class="hb-app">` and no stylesheet that is the
+  window, otherwise size it yourself (a flex column or `height: 100vh`).
+  - `.hb-chips` of `.hb-chip` buttons: toggles, on with `aria-pressed="true"`. `.hb-seg` of buttons: one choice
+    (`aria-pressed`). `.hb-tabs` (`role="tablist"`) of `role="tab"` buttons (`aria-selected`).
+  - `.hb-menu` of buttons, `hr` between groups: a menu or context menu you place (`position: fixed; left; top`).
+    `.hb-popover`: the same box for free content. `<dialog class="hb-dialog">` (`showModal()`) and
+    `<dialog class="hb-sheet">`, a dialog at the bottom edge for phones.
+  - `.hb-row`: a list row, a grid (set its `grid-template-columns`); hover, `aria-selected="true"` (the accent),
+    a focus ring (give it `tabindex`). `progress.hb-progress`, `.hb-avatar` (initials; `.hb-avatars` piles them),
+    `.hb-badge` (`.is-on` inverts), `input.hb-switch` (a checkbox), `.hb-empty`.
+  - `.hb-panels` with `.hb-sidebar`, `.hb-content`, `.hb-side` and `.hb-nav`. Wide (≥ 1100px): sidebar, content
+    and side panel. Medium: the side panel becomes a slide-over. Narrow (< 700px): the sidebar becomes a
+    drawer, the nav shows at the bottom, buttons, inputs and rows are 40px high. Add `.is-open` to a
+    `.hb-sidebar` or `.hb-side` to show it over the content; close it yourself (a button, Escape).
+  - Keys: the theme is CSS, so `sites/menu.js` (copy it into your app) has `onContextMenu(el, open)` (right
+    click, the Menu key, Shift+F10) and `menuKeys(menu, close)` (arrows, Home, End, Escape, Tab).
+  - Checked by `shell/selftest/layout.cjs` (`npm run test:sandbox`): three widths, light and dark, no page scroll.
 - Scrollbars are a dithered track and a white box.
 - Buttons keep 2px free on their right and below for their shadow, so a pressed button never covers its
   neighbour.
