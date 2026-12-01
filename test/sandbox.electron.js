@@ -103,6 +103,13 @@ test('the textures: whole device pixels at 100, 125, 150 %, still when the page 
   }
 })
 
+test('the theme app components: three breakpoints, light and dark, menu keys, other apps unchanged', { timeout: 150000 }, async (t) => {
+  const { code, out } = await run(['shell/selftest/layout.cjs'])
+  t.is(fails(out).length, 0, fails(out).join('; '))
+  t.ok(out.includes('LAYOUT PASS'))
+  t.is(code, 0)
+})
+
 test('the tray: closing keeps it running, a second launch shows it, Quit ends it; turned off, closing quits', { timeout: 300000 }, async (t) => {
   const tmp = process.env.HG_TEST_TMP || os.tmpdir()
   fs.mkdirSync(tmp, { recursive: true })
