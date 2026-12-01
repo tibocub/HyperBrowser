@@ -88,6 +88,7 @@ The default theme:
   the classes looks the same. Square, whole pixels, hard shadows; dark mode follows `prefers-color-scheme`.
   `.hb-panels` fills what its parent gives it: with `<body class="hb-app">` and no stylesheet that is the
   window, otherwise size it yourself (a flex column or `height: 100vh`).
+  - The components are roomy by default (rows 36px, chips, menus and dialogs with generous padding); fit them to a denser app with your own CSS.
   - `.hb-chips` of `.hb-chip` buttons: toggles, on with `aria-pressed="true"`. `.hb-seg` of buttons: one choice
     (`aria-pressed`). `.hb-tabs` (`role="tablist"`) of `role="tab"` buttons (`aria-selected`).
   - `.hb-menu` of buttons, `hr` between groups: a menu or context menu you place (`position: fixed; left; top`).
