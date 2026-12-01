@@ -22,9 +22,10 @@ import { ask, confirmBox, modal, actions, popMenu, menuUnder, onContextMenu, toa
  * @property {(space: string, folder: string) => void} onFolder the folder shown changed
  */
 
-const ROW = 56
-const TILE_W = 164
-const TILE_H = 164
+// a phone keeps its rows shorter: the room is the screen's
+const rowPx = () => (narrow() ? 64 : 72)
+const TILE_W = 196
+const TILE_H = 212
 const NOT_EDITOR = 'You can read this space but not change it.'
 
 /** @param {string} key @param {string} fallback */
@@ -333,7 +334,7 @@ export function createFiles (ctx) {
     if (scroller.hidden) return
     const grid = view === 'grid'
     perRow = grid ? Math.max(1, Math.floor((scroller.clientWidth - 8) / TILE_W)) : 1
-    const rowH = grid ? TILE_H : ROW
+    const rowH = grid ? TILE_H : rowPx()
     const w = windowRows(shown.length, perRow, rowH, scroller.scrollTop, scroller.clientHeight || 600)
     const key = [w.start, w.end, view, perRow].join()
     if (!force && key === paint.last) return
@@ -359,7 +360,7 @@ export function createFiles (ctx) {
   function scrollTo (id) {
     const i = index.get(id)
     if (i === undefined) return
-    const rowH = view === 'grid' ? TILE_H : ROW
+    const rowH = view === 'grid' ? TILE_H : rowPx()
     const top = Math.floor(i / perRow) * rowH
     if (top < scroller.scrollTop) scroller.scrollTop = top
     else if (top + rowH > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = top + rowH - scroller.clientHeight
@@ -414,8 +415,8 @@ export function createFiles (ctx) {
     if (step) to(at + step)
     else if (ev.key === 'Home') to(0)
     else if (ev.key === 'End') to(shown.length - 1)
-    else if (ev.key === 'PageDown') to(at + perRow * Math.floor(scroller.clientHeight / ROW))
-    else if (ev.key === 'PageUp') to(at - perRow * Math.floor(scroller.clientHeight / ROW))
+    else if (ev.key === 'PageDown') to(at + perRow * Math.floor(scroller.clientHeight / rowPx()))
+    else if (ev.key === 'PageUp') to(at - perRow * Math.floor(scroller.clientHeight / rowPx()))
     else if (ev.key === 'Enter' && cursor) openEntry(shown[index.get(cursor) ?? 0])
     else if (ev.key === ' ' && cursor) pick(cursor, { ctrl: true })
     else if ((ev.key === 'a' || ev.key === 'A') && (ev.ctrlKey || ev.metaKey)) { sel = new Set(shown.map((e) => e.id)); paint(true) }

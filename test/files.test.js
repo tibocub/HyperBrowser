@@ -37,9 +37,9 @@ test('filters: on this device, unavailable; folders stay', (t) => {
 })
 
 test('virtual window: only the rows in view, and spacers for the rest', (t) => {
-  const w = windowRows(10000, 1, 56, 5600, 560, 4)
+  const w = windowRows(10000, 1, 72, 7200, 720, 4)
   t.is(w.start, 96); t.is(w.end, 114)
-  t.is(w.before, 96 * 56); t.is(w.after, (10000 - 114) * 56)
+  t.is(w.before, 96 * 72); t.is(w.after, (10000 - 114) * 72)
   t.alike(windowRows(0, 1, 56, 0, 500), { start: 0, end: 0, before: 0, after: 0 })
   const g = windowRows(95, 4, 148, 0, 500, 1)
   t.is(g.start, 0); t.is(g.end, 20, 'a grid window is whole rows of 4')
