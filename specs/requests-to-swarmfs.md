@@ -96,3 +96,18 @@ What HyperBrowser needs from SwarmFS and doesn't work around (constitution IV). 
 
 - Not a request yet: spec 001's tests use inline files only (≤ 60 KB). To check when the official site has big
   images: how long a page waits for a file no online member holds (fetch timeout 30 s by default).
+
+## F11. Modified time and author on `Entry` (2026-12-01, spec 037)
+
+- **Need**: the file manager's Modified column, sort, Home's recent files and the activity feed.
+- **Ask**: `mtime` and `by` on `Entry`. **Plan**: SwarmFS spec 010 FR-001.
+
+## F12. Byte progress and cancel for fetches (2026-12-01, spec 037)
+
+- **Need**: a progress bar per file, a cancel button.
+- **Ask**: `fetching` events with bytes done and total; `fetch(..., { signal })`. **Plan**: SwarmFS spec 010 FR-002.
+
+## F13. `mkdir` (2026-12-01, spec 037)
+
+- **Need**: "New folder" in a space; folders exist today only when a file is added.
+- **Ask**: `drive.mkdir(name, { parent })`. **Plan**: SwarmFS spec 010 FR-003.
