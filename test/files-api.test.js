@@ -2,7 +2,7 @@
 import test from 'brittle'
 import fs from 'fs'
 import path from 'path'
-import { engine, siteFolder, tmpDir, eventually, codeOf, bootstrap } from './helpers.js'
+import { engine, siteFolder, tmpDir, eventually, codeOf, bootstrap, sleep } from './helpers.js'
 
 const FILES = { title: 'Files', permissions: ['space', 'files'] }
 
@@ -113,6 +113,16 @@ test('two devices: invite, join, roles, fetch with progress, bin and restore', a
   await eventually(() => got.some((p) => p.id === added.id && p.size === size), 10000, 100)
   t.ok(got.some((p) => p.id === added.id && p.size === size), 'progress events')
   t.ok((await a.f('get', s.key, added.id)).holders.length >= 1, 'holders')
+
+  // cancel: a big file, stopped as soon as the fetch has started (the call retries until it has)
+  const [huge] = await a.f('drop', s.key, s.key, [write(t, 'huge.bin', Buffer.alloc(150 * 1024 * 1024, 3))])
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.find((e) => e.name === 'huge.bin'), 60000, 200)
+  const opening = b.f('open', s.key, huge.id)
+  let settled = false
+  opening.then(() => { settled = true }, () => { settled = true })
+  while (!settled) { await b.f('cancel', huge.id); await sleep(10) }
+  t.is(await codeOf(opening), 'CANCELLED', 'cancel stops the fetch')
+  t.absent(fs.existsSync(path.join(b.dir, 'app-storage', huge.hash + '.bin')), 'and leaves nothing')
 
   await b.f('remove', s.key, added.id)
   const bin = await eventually(async () => { const x = await a.f('bin', s.key); return x.length ? x : null }, 60000, 200)

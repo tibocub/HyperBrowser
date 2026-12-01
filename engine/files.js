@@ -21,6 +21,16 @@ const error = (code, message) => Object.assign(new Error(message), { code })
 /** @param {unknown} v @returns {v is string} */
 const str = (v) => typeof v === 'string' && v.length > 0
 
+// Bare has no AbortController, and SwarmFS's fetch reads only `aborted`, `addEventListener` and `removeEventListener` of its signal.
+/** @typedef {{ signal: { aborted: boolean, addEventListener: (type: string, fn: () => void) => void, removeEventListener: (type: string, fn: () => void) => void }, abort: () => void }} Stop */
+/** @returns {Stop} */
+function stopper () {
+  /** @type {Array<() => void>} */
+  const fns = []
+  const signal = { aborted: false, addEventListener: (/** @type {string} */ _, /** @type {() => void} */ fn) => { fns.push(fn) }, removeEventListener: (/** @type {string} */ _, /** @type {() => void} */ fn) => { const i = fns.indexOf(fn); if (i >= 0) fns.splice(i, 1) } }
+  return { signal, abort () { if (!signal.aborted) { signal.aborted = true; for (const fn of fns) fn() } } }
+}
+
 /**
  * @param {object} opts
  * @param {import('./types.js').SwarmFS} opts.sfs
@@ -35,7 +45,7 @@ export function files ({ sfs, dir, seed }) {
   let mine = {}
   /** @type {Set<string>} files spaces already known to be one */
   const known = new Set()
-  /** @type {Map<string, { stop: AbortController, done: Promise<{ path: string }> }>} */
+  /** @type {Map<string, { stop: Stop, done: Promise<{ path: string }> }>} */
   const fetching = new Map()
   let copies = 0
 
@@ -184,11 +194,11 @@ export function files ({ sfs, dir, seed }) {
     if (running) return running.done
     const ext = /^\.[A-Za-z0-9]{1,12}$/.test(path.extname(e.name)) ? path.extname(e.name) : ''
     const full = path.join(sfs.appStorage, e.hash + ext)
-    const stop = new AbortController()
+    const stop = stopper()
     const done = (async () => {
       await fs.promises.mkdir(sfs.appStorage, { recursive: true })
       try {
-        return { path: (await d.fetch(e.id, full, { signal: stop.signal })).path }
+        return { path: (await d.fetch(e.id, full, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) })).path }
       } catch (err) {
         if (/** @type {{ code?: string }} */ (err).code === 'EXISTS') return { path: full } // named by its hash: the same bytes
         throw err
