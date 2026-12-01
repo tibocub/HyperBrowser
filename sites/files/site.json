@@ -1,0 +1,7 @@
+{
+  "title": "Hyper Files",
+  "description": "Browse and share the files of your spaces. Bytes move between the people who hold them.",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "permissions": []
+}

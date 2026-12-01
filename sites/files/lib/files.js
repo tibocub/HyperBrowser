@@ -1,0 +1,655 @@
+// The Files screen: breadcrumbs, filters, list and grid with virtual scrolling (a window of rows of the pages
+// `list` gave so far), selection, menus, drag to move, drop to upload, fetch progress with cancel.
+
+import { h, fill } from './dom.js'
+import { icon } from './icon.js'
+import { availability, filterEntries, sortEntries, windowRows, sizeText, timeText, initials, fileKind, nameError, errorText, PAGE } from './logic.js'
+import { ask, confirmBox, modal, actions, popMenu, menuUnder, onContextMenu, toast, narrow, note, doButton } from './ui.js'
+
+/** @typedef {import('./logic.js').Entry} Entry */
+/** @typedef {import('./logic.js').Filter} Filter */
+/** @typedef {import('./logic.js').SortKey} SortKey */
+/** @typedef {import('./api.js').Space} Space */
+/** @typedef {import('./api.js').Api} Api */
+/**
+ * @typedef {object} FilesCtx
+ * @property {Api} api
+ * @property {(text: string) => void} say a line for the activity log
+ * @property {(identity: string) => string} nameOf
+ * @property {() => void} invite
+ * @property {() => void} help
+ * @property {(trail: Array<{ id: string, name: string }>, children: Array<{ id: string, name: string }>) => void} onFolders the sidebar tree hears the folders seen
+ * @property {(space: string, folder: string) => void} onFolder the folder shown changed
+ */
+
+// a phone keeps its rows shorter: the room is the screen's
+const rowPx = () => (narrow() ? 64 : 72)
+const TILE_W = 196
+const TILE_H = 212
+const NOT_EDITOR = 'You can read this space but not change it.'
+
+/** @param {string} key @param {string} fallback */
+const saved = (key, fallback) => { try { return localStorage.getItem('files.' + key) ?? fallback } catch { return fallback } }
+/** @param {string} key @param {string} v */
+const save = (key, v) => { try { localStorage.setItem('files.' + key, v) } catch { /* private window */ } }
+
+/** @param {FilesCtx} ctx */
+export function createFiles (ctx) {
+  const { api } = ctx
+  /** @type {Space} */
+  let space = /** @type {Space} */ ({})
+  let folder = ''
+  /** @type {Array<{ id: string, name: string }>} */
+  let trail = []
+  /** @type {Entry[]} */
+  let items = []
+  let complete = true
+  let loading = true
+  /** @type {unknown} */
+  let error = null
+  let hasMore = true
+  let token = 0 // a new folder makes the pages still on their way stale
+  /** @type {Filter} */
+  let filter = /** @type {Filter} */ (saved('filter', 'all'))
+  /** @type {{ key: SortKey, dir: 1 | -1 }} */
+  let sort = JSON.parse(saved('sort', '{"key":"name","dir":1}'))
+  let view = saved('view', 'list')
+  /** @type {Entry[]} */
+  let shown = []
+  /** @type {Map<string, number>} */
+  let index = new Map()
+  /** @type {Set<string>} */
+  let sel = new Set()
+  /** @type {string | null} */
+  let cursor = null
+  /** @type {string | null} */
+  let anchor = null
+  /** @type {Map<string, { done: number, size: number }>} */
+  const progress = new Map()
+  let perRow = 1
+
+  const canEdit = () => space.role !== 'reader'
+
+  // ---- the parts of the screen
+  const crumbs = h('nav', { class: 'crumbs', 'aria-label': 'Folder path' })
+  const title = h('h1')
+  const sub = h('p', { class: 'sub' })
+  const shareBtn = h('button', { type: 'button', onclick: () => ctx.invite() }, icon('share'), h('span', null, 'Share'))
+  const newBtn = h('button', { type: 'button', class: 'primary', 'aria-haspopup': 'menu', onclick: () => newMenu(newBtn) }, icon('plus'), h('span', null, 'New'))
+  const chipBtns = /** @type {Array<[Filter, string]>} */ ([['all', 'All'], ['device', 'On this device'], ['unavailable', 'Unavailable']]).map(([f, label]) =>
+    h('button', { type: 'button', class: 'hb-chip', 'aria-pressed': String(f === filter), onclick: () => setFilter(f) }, label))
+  const sortBtn = h('button', { type: 'button', class: 'sortbtn', 'aria-haspopup': 'menu', onclick: () => sortMenu() })
+  const segBtns = ['list', 'grid'].map((v) => h('button', { type: 'button', 'aria-pressed': String(v === view), 'aria-label': v === 'list' ? 'List view' : 'Grid view', title: v === 'list' ? 'List view' : 'Grid view', onclick: () => setView(v) }, icon(v)))
+  const selbar = h('div', { class: 'selbar', hidden: true, role: 'toolbar', 'aria-label': 'Selected items' })
+  const banner = h('div', { class: 'banner', hidden: true, role: 'status' })
+  const thead = h('div', { class: 'thead hb-row', role: 'presentation' })
+  const win = h('div', { class: 'win' })
+  const inner = h('div', { class: 'inner' }, win)
+  const scroller = h('div', { class: 'scroller', role: 'listbox', tabindex: 0, 'aria-label': 'Files', 'aria-multiselectable': 'true' }, inner)
+  const state = h('div', { class: 'state' })
+  const drop = h('div', { class: 'dropzone', hidden: true }, icon('upload', 4), h('p', null, 'Drop to add to this folder'))
+  const table = h('div', { class: 'table' }, thead, scroller, state, drop)
+  const foot = h('p', { class: 'footnote' }, icon('swarm'), h('span', null, 'File records stay in the space. Bytes move directly between people who hold them.'),
+    h('button', { type: 'button', class: 'linkish', onclick: () => ctx.help() }, 'How it works'))
+  const el = h('section', { class: 'files', 'aria-label': 'Files' },
+    h('div', { class: 'f-head' }, h('div', { class: 'f-titles' }, crumbs, title, sub), h('div', { class: 'f-actions' }, shareBtn, newBtn)),
+    h('div', { class: 'viewbar' }, h('div', { class: 'hb-chips', role: 'group', 'aria-label': 'Show' }, ...chipBtns), h('div', { class: 'viewopts' }, sortBtn, h('div', { class: 'hb-seg', role: 'group', 'aria-label': 'View' }, ...segBtns))),
+    selbar, banner, table, foot)
+
+  // ---- data
+  /** @param {Entry[]} list */
+  const note2 = (list) => ctx.onFolders(trail, list.filter((e) => e.kind === 'folder'))
+
+  async function loadPage () {
+    if (!hasMore) return
+    const my = token
+    const after = items[items.length - 1]?.id
+    hasMore = false // one page on its way at a time
+    try {
+      const page = await api.list(space.key, folder, { after, limit: PAGE })
+      if (my !== token) return
+      items = items.concat(page.items)
+      complete = page.complete
+      hasMore = page.items.length === PAGE
+      error = null
+      note2(page.items)
+    } catch (err) {
+      if (my !== token) return
+      error = err
+      hasMore = false
+    }
+    loading = false
+    // while pages follow at once, sorting everything after each would cost more than the loading: every tenth
+    if (!(eagerNow() && hasMore && items.length > PAGE && (items.length / PAGE) % 10)) { derive(); paint(true) }
+    pump()
+  }
+
+  /** Name order comes from the server, a page at a time, when asked for; any other order needs them all. */
+  const eagerNow = () => sort.key !== 'name' || sort.dir !== 1 || filter !== 'all'
+
+  function pump () {
+    if (!hasMore || error) return
+    if (eagerNow() || scroller.scrollTop + scroller.clientHeight * 3 > inner.offsetHeight) loadPage()
+  }
+
+  function derive () {
+    shown = sortEntries(filterEntries(items, filter), sort.key, sort.dir)
+    index = new Map(shown.map((e, i) => [e.id, i]))
+    for (const id of [...sel]) if (!index.has(id)) sel.delete(id)
+  }
+
+  /** Reload quietly: what's shown stays until the new pages arrive. */
+  async function refresh () {
+    const my = ++token
+    const keep = Math.max(PAGE, Math.min(items.length, 500))
+    try {
+      /** @type {Entry[]} */
+      let all = []
+      /** @type {boolean} */
+      let more = true
+      let comp = true
+      while (more && all.length < keep) {
+        const page = await api.list(space.key, folder, { after: all[all.length - 1]?.id, limit: PAGE })
+        if (my !== token) return
+        all = all.concat(page.items)
+        more = page.items.length === PAGE
+        comp = page.complete
+      }
+      items = all; hasMore = more; complete = comp; error = null
+      note2(all)
+    } catch (err) { if (my === token) error = err }
+    if (my !== token) return
+    derive()
+    paint(true)
+    pump()
+  }
+
+  /** @param {Space} s @param {string} [id] @param {string} [selectId] */
+  async function show (s, id = s.key, selectId) {
+    space = s
+    folder = id
+    token++
+    items = []; shown = []; index = new Map(); sel = new Set(); cursor = null; anchor = null
+    complete = true; loading = true; error = null; hasMore = true
+    progress.clear()
+    scroller.scrollTop = 0
+    ctx.onFolder(s.key, id)
+    trail = await ancestors(s.key, id)
+    drawHead()
+    drawState()
+    await loadPage()
+    if (selectId) {
+      // it may be on a page not loaded yet: load them until it is
+      while (hasMore && !items.some((e) => e.id === selectId)) await loadPage()
+      if (index.has(selectId)) { sel = new Set([selectId]); cursor = anchor = selectId; scrollTo(selectId) }
+      paint(true)
+    }
+  }
+
+  /** @param {string} s @param {string} id */
+  async function ancestors (s, id) {
+    /** @type {Array<{ id: string, name: string }>} */
+    const out = []
+    try { for (let at = id; at && at !== s; ) { const e = await api.get(s, at); out.unshift({ id: e.id, name: e.name }); at = e.parent } } catch { /* the folder is gone: show what we have */ }
+    return out
+  }
+
+  // ---- the header
+  function drawHead () {
+    const go = (/** @type {string} */ id) => show(space, id)
+    fill(crumbs, h('button', { type: 'button', class: 'crumb', 'data-folder': space.key, onclick: () => go(space.key) }, space.name),
+      ...trail.flatMap((t, i) => [icon('right'), i === trail.length - 1
+        ? h('span', { class: 'crumb', 'aria-current': 'page' }, t.name)
+        : h('button', { type: 'button', class: 'crumb', 'data-folder': t.id, onclick: () => go(t.id) }, t.name)]))
+    for (const c of crumbs.querySelectorAll('[data-folder]')) dropTarget(/** @type {HTMLElement} */ (c), /** @type {string} */ (/** @type {HTMLElement} */ (c).dataset.folder))
+    title.textContent = trail.length ? trail[trail.length - 1].name : space.name
+    drawSub()
+    newBtn.disabled = !canEdit()
+    newBtn.title = canEdit() ? '' : NOT_EDITOR
+    const label = { name: 'Name', size: 'Size', mtime: 'Last modified' }[sort.key]
+    fill(sortBtn, h('span', { class: 'sortname' }, label), icon(sort.dir === 1 ? 'down' : 'up'))
+    sortBtn.setAttribute('aria-label', `Sort by ${label}, ${sort.dir === 1 ? 'ascending' : 'descending'}`)
+    drawThead()
+  }
+
+  function drawSub () {
+    const devices = new Set()
+    for (const e of items) for (const hd of e.holders) devices.add(hd.device)
+    const n = items.length
+    sub.textContent = loading ? 'Loading…' : `${n.toLocaleString('en')}${hasMore ? '+' : ''} item${n === 1 ? '' : 's'}${devices.size ? ` · held on ${devices.size} device${devices.size === 1 ? '' : 's'}` : ''}`
+  }
+
+  function drawThead () {
+    thead.hidden = view !== 'list'
+    /** @param {SortKey} key @param {string} label */
+    const col = (key, label) => h('button', { type: 'button', class: 'th', 'aria-sort': sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none', onclick: () => setSort(key) },
+      label, sort.key === key && icon(sort.dir === 1 ? 'down' : 'up'))
+    fill(thead, col('name', 'Name'), col('size', 'Size'), col('mtime', 'Modified'), h('span', { class: 'th' }, 'Available from'), h('span'))
+  }
+
+  /** @param {Filter} f */
+  function setFilter (f) {
+    filter = f
+    save('filter', f)
+    chipBtns.forEach((b, i) => b.setAttribute('aria-pressed', String((['all', 'device', 'unavailable'])[i] === f)))
+    derive(); drawState(); paint(true); pump()
+  }
+  /** @param {SortKey} key */
+  function setSort (key) {
+    sort = sort.key === key ? { key, dir: /** @type {1 | -1} */ (-sort.dir) } : { key, dir: /** @type {1 | -1} */ (key === 'mtime' ? -1 : 1) }
+    save('sort', JSON.stringify(sort))
+    drawHead(); derive(); paint(true); pump()
+  }
+  /** @param {string} v */
+  function setView (v) {
+    view = v
+    save('view', v)
+    segBtns.forEach((b, i) => b.setAttribute('aria-pressed', String((['list', 'grid'])[i] === v)))
+    drawThead(); paint(true)
+  }
+
+  function sortMenu () {
+    /** @type {Array<[SortKey, string]>} */
+    const keys = [['name', 'Name'], ['size', 'Size'], ['mtime', 'Last modified']]
+    menuUnder(sortBtn, keys.map(([k, label]) => ({ label: (sort.key === k ? (sort.dir === 1 ? '▲ ' : '▼ ') : '   ') + label, run: () => setSort(k) })), 'Sort by')
+  }
+
+  // ---- the states in place of rows
+  function drawState () {
+    const names = filterEntries(items, filter)
+    state.hidden = true
+    banner.hidden = true
+    scroller.hidden = false
+    if (loading) { state.hidden = false; fill(state, h('p', { class: 'hb-empty', role: 'status' }, 'Loading files…')); scroller.hidden = true } else if (error) {
+      scroller.hidden = true
+      state.hidden = false
+      const offline = error instanceof Error && 'code' in error && error.code === 'NOT_AVAILABLE'
+      fill(state, h('div', { class: 'hb-empty', role: 'alert' }, icon(offline ? 'swarm' : 'warning', 3),
+        h('h3', null, offline ? 'Nobody is online' : 'Couldn\'t read this folder'),
+        h('p', null, offline ? `Everyone who holds ${space.name} is offline. Its files show up here when one of them comes back.` : errorText(error)),
+        h('button', { type: 'button', onclick: () => { loading = true; hasMore = true; items = []; token++; drawState(); loadPage() } }, 'Try again')))
+    } else if (!names.length) {
+      scroller.hidden = true
+      state.hidden = false
+      fill(state, filter !== 'all' && items.length
+        ? h('div', { class: 'hb-empty' }, h('h3', null, filter === 'device' ? 'Nothing here is on this device' : 'Everything here is reachable'), h('p', null, filter === 'device' ? 'Open a file to bring it onto this device.' : 'Every file has a copy on a device that is online.'), h('button', { type: 'button', onclick: () => setFilter('all') }, 'Show all'))
+        : h('div', { class: 'hb-empty' }, icon('folder', 3), h('h3', null, 'This folder is empty'), h('p', null, canEdit() ? 'Drop files here, or use New to add some.' : NOT_EDITOR)))
+    }
+    if (!loading && !error && !complete) {
+      banner.hidden = false
+      fill(banner, icon('warning'), h('span', null, 'Some files may be missing: devices that hold more of this folder are offline.'))
+    } else if (!loading && !error && !canEdit()) {
+      banner.hidden = false
+      fill(banner, icon('lock'), h('span', null, NOT_EDITOR))
+    }
+  }
+
+  // ---- rows
+  const you = () => ctx.nameOf('me')
+
+  /** @param {Entry} e */
+  function pile (e) {
+    if (e.kind === 'folder') return h('span')
+    const av = availability(e)
+    if (av === 'unavailable') return h('span', { class: 'hb-badge unavail', title: 'No device that holds this is online' }, icon('warning'), 'Unavailable')
+    const ids = [...new Map(e.holders.map((x) => [x.identity ?? x.device, x])).values()]
+    const label = 'Available from ' + ids.map((x) => (x.path ? 'this device' : ctx.nameOf(x.identity ?? '') || x.name) + (x.online ? '' : ' (offline)')).join(', ')
+    return h('span', { class: 'hb-avatars', role: 'img', 'aria-label': label, title: label },
+      ...ids.slice(0, 3).map((x) => h('span', { class: 'hb-avatar' + (x.online ? '' : ' off') }, x.path ? icon('device') : initials(ctx.nameOf(x.identity ?? '') || x.name))),
+      ids.length > 3 && h('span', { class: 'hb-avatar more' }, '+' + (ids.length - 3)))
+  }
+
+  /** @param {string} id */
+  function bar (id) {
+    const p = progress.get(id)
+    if (!p) return null
+    const pct = p.size ? Math.floor(100 * p.done / p.size) : 0
+    return h('span', { class: 'fetch' }, h('progress', { class: 'hb-progress', max: 100, value: pct, 'aria-label': `Downloading, ${pct}%` }), h('span', { class: 'pct' }, pct + '%'),
+      h('button', { type: 'button', class: 'cancel', 'aria-label': 'Cancel download', title: 'Cancel download', onclick: (/** @type {Event} */ ev) => { ev.stopPropagation(); api.cancel(id) } }, icon('close')))
+  }
+
+  /** @param {Entry} e @param {number} i */
+  function rowFor (e, i) {
+    const on = sel.has(e.id)
+    const grid = view === 'grid'
+    const meta = e.kind === 'folder' ? timeText(e.mtime) : [sizeText(e.size), timeText(e.mtime)].filter(Boolean).join(' · ')
+    const more = h('button', { type: 'button', class: 'more', tabindex: -1, 'aria-label': 'Actions for ' + e.name, 'aria-haspopup': 'menu',
+      onclick: (/** @type {MouseEvent} */ ev) => { ev.stopPropagation(); const r = more.getBoundingClientRect(); selectOnly(e.id); entryMenu(r.left, r.bottom + 2, e) } }, icon('more'))
+    const name = h('div', { class: 'name' }, icon(e.kind === 'folder' ? 'folder' : fileKind(e.name), grid ? 4 : 2),
+      h('div', { class: 'copy' }, h('span', { class: 'title' }, e.name), h('span', { class: 'meta' }, meta), bar(e.id)))
+    const row = h('div', {
+      class: (grid ? 'tile' : 'frow hb-row') + (e.id === cursor ? ' is-cursor' : ''), id: 'e-' + CSS.escape(e.id), role: 'option', 'aria-selected': String(on), 'data-id': e.id, 'data-i': i, draggable: canEdit(),
+      'aria-label': e.name + (e.kind === 'folder' ? ', folder' : ', ' + sizeText(e.size)) + (availability(e) === 'unavailable' ? ', unavailable' : '')
+    }, ...(grid ? [name, h('div', { class: 'tile-foot' }, pile(e)), more]
+      : [name, h('span', { class: 'size' }, e.kind === 'folder' ? '' : sizeText(e.size)), h('span', { class: 'mod' }, timeText(e.mtime)), pile(e), more]))
+    if (e.kind === 'folder') dropTarget(row, e.id)
+    return row
+  }
+
+  /** @param {boolean} [force] */
+  function paint (force = false) {
+    drawSub()
+    drawSelbar()
+    if (force) drawState()
+    if (scroller.hidden) return
+    const grid = view === 'grid'
+    perRow = grid ? Math.max(1, Math.floor((scroller.clientWidth - 8) / TILE_W)) : 1
+    const rowH = grid ? TILE_H : rowPx()
+    const w = windowRows(shown.length, perRow, rowH, scroller.scrollTop, scroller.clientHeight || 600)
+    const key = [w.start, w.end, view, perRow].join()
+    if (!force && key === paint.last) return
+    paint.last = key
+    inner.style.height = Math.ceil(shown.length / perRow) * rowH + 'px'
+    win.style.top = w.before + 'px'
+    win.className = 'win' + (grid ? ' is-grid' : '')
+    win.style.setProperty('--per', String(perRow))
+    win.style.setProperty('--rowh', rowH + 'px')
+    win.replaceChildren(...shown.slice(w.start, w.end).map((e, i) => rowFor(e, w.start + i)))
+    if (cursor) scroller.setAttribute('aria-activedescendant', 'e-' + CSS.escape(cursor))
+    else scroller.removeAttribute('aria-activedescendant')
+    // the end of what's loaded is near: ask for more
+    if (hasMore && w.end >= shown.length - perRow * 12) pump()
+  }
+  /** @type {string} */
+  paint.last = ''
+
+  scroller.addEventListener('scroll', () => requestAnimationFrame(() => paint()), { passive: true })
+  new ResizeObserver(() => paint(true)).observe(scroller)
+
+  /** @param {string} id */
+  function scrollTo (id) {
+    const i = index.get(id)
+    if (i === undefined) return
+    const rowH = view === 'grid' ? TILE_H : rowPx()
+    const top = Math.floor(i / perRow) * rowH
+    if (top < scroller.scrollTop) scroller.scrollTop = top
+    else if (top + rowH > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = top + rowH - scroller.clientHeight
+  }
+
+  // ---- selection
+  /** @param {string} id */
+  function selectOnly (id) { sel = new Set([id]); cursor = anchor = id; paint(true) }
+  /** @param {string} id @param {{ ctrl?: boolean, shift?: boolean }} how */
+  function pick (id, { ctrl, shift }) {
+    if (shift && anchor && index.has(anchor)) {
+      const [a, b] = [index.get(anchor) ?? 0, index.get(id) ?? 0].sort((x, y) => x - y)
+      sel = new Set(shown.slice(a, b + 1).map((e) => e.id))
+    } else if (ctrl || sel.size > 0 && narrow()) {
+      if (sel.has(id)) sel.delete(id)
+      else sel.add(id)
+      anchor = id
+    } else { sel = new Set([id]); anchor = id }
+    cursor = id
+    paint(true)
+  }
+  const selected = () => shown.filter((e) => sel.has(e.id))
+
+  function drawSelbar () {
+    selbar.hidden = sel.size === 0
+    if (!sel.size) return
+    const list = selected()
+    fill(selbar, h('span', { class: 'count' }, `${sel.size} selected`),
+      h('button', { type: 'button', disabled: !canEdit(), title: canEdit() ? '' : NOT_EDITOR, onclick: () => moveDialog(list) }, 'Move'),
+      h('button', { type: 'button', disabled: !canEdit(), title: canEdit() ? '' : NOT_EDITOR, onclick: () => removeDialog(list) }, 'Delete'),
+      h('button', { type: 'button', onclick: () => { sel.clear(); paint(true) } }, 'Clear'))
+  }
+
+  scroller.addEventListener('click', (ev) => {
+    const row = /** @type {HTMLElement | null} */ (/** @type {Element} */ (ev.target).closest('[data-id]'))
+    if (!row) { if (!ev.ctrlKey && !ev.shiftKey) { sel.clear(); paint(true) } return }
+    const e = shown[Number(row.dataset.i)]
+    // on a phone or a tablet a tap opens; once something is selected a tap selects
+    if ((narrow() || matchMedia('(pointer: coarse)').matches) && sel.size === 0 && !ev.ctrlKey && !ev.shiftKey) { openEntry(e); return }
+    pick(e.id, { ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey })
+  })
+  scroller.addEventListener('dblclick', (ev) => {
+    const row = /** @type {HTMLElement | null} */ (/** @type {Element} */ (ev.target).closest('[data-id]'))
+    if (row) openEntry(shown[Number(row.dataset.i)])
+  })
+  scroller.addEventListener('keydown', (ev) => {
+    if (ev.target !== scroller || !shown.length) return
+    const at = cursor ? (index.get(cursor) ?? 0) : -1
+    const step = ev.key === 'ArrowDown' ? perRow : ev.key === 'ArrowUp' ? -perRow : ev.key === 'ArrowRight' && perRow > 1 ? 1 : ev.key === 'ArrowLeft' && perRow > 1 ? -1 : 0
+    /** @param {number} i */
+    const to = (i) => { const j = Math.max(0, Math.min(shown.length - 1, i)); const id = shown[j].id; cursor = id; if (ev.shiftKey) pick(id, { shift: true }); else if (!ev.ctrlKey) { sel = new Set([id]); anchor = id } scrollTo(id); paint(true) }
+    if (step) to(at + step)
+    else if (ev.key === 'Home') to(0)
+    else if (ev.key === 'End') to(shown.length - 1)
+    else if (ev.key === 'PageDown') to(at + perRow * Math.floor(scroller.clientHeight / rowPx()))
+    else if (ev.key === 'PageUp') to(at - perRow * Math.floor(scroller.clientHeight / rowPx()))
+    else if (ev.key === 'Enter' && cursor) openEntry(shown[index.get(cursor) ?? 0])
+    else if (ev.key === ' ' && cursor) pick(cursor, { ctrl: true })
+    else if ((ev.key === 'a' || ev.key === 'A') && (ev.ctrlKey || ev.metaKey)) { sel = new Set(shown.map((e) => e.id)); paint(true) }
+    else if (ev.key === 'Escape') { sel.clear(); paint(true) }
+    else if (ev.key === 'Delete' && sel.size && canEdit()) removeDialog(selected())
+    else if (ev.key === 'F2' && cursor && canEdit()) renameDialog(shown[index.get(cursor) ?? 0])
+    else return
+    ev.preventDefault()
+  })
+  onContextMenu(scroller, (x, y, target) => {
+    const row = /** @type {HTMLElement | null} */ (target.closest('[data-id]'))
+    const e = row ? shown[Number(row.dataset.i)] : (cursor ? shown[index.get(cursor) ?? 0] : undefined)
+    if (!e) { popMenu(newItems(), { x, y, label: 'New' }); return }
+    if (!sel.has(e.id)) selectOnly(e.id)
+    entryMenu(x, y, e)
+  })
+
+  // ---- menus
+  function newItems () {
+    const why = canEdit() ? undefined : NOT_EDITOR
+    return [
+      { label: 'Upload files', icon: 'upload', disabled: !canEdit(), why, run: () => add('files') },
+      { label: 'Upload folder', icon: 'upload', disabled: !canEdit(), why, run: () => add('folder') },
+      { label: 'New folder', icon: 'newFolder', disabled: !canEdit(), why, run: () => newFolder() }
+    ]
+  }
+  /** @param {HTMLElement} btn */
+  const newMenu = (btn) => menuUnder(btn, newItems(), 'New')
+
+  /** @param {number} x @param {number} y @param {Entry} e */
+  function entryMenu (x, y, e) {
+    const list = sel.has(e.id) && sel.size > 1 ? selected() : [e]
+    const many = list.length > 1
+    const why = canEdit() ? undefined : NOT_EDITOR
+    const here = e.holders.some((hd) => hd.path)
+    popMenu([
+      { label: 'Open', disabled: many, run: () => openEntry(e) },
+      { label: 'Show in folder', disabled: many || e.kind === 'folder' || !here, why: here || many || e.kind === 'folder' ? undefined : 'Not on this device', run: () => reveal(e) },
+      null,
+      { label: 'Rename', disabled: many || !canEdit(), why, run: () => renameDialog(e) },
+      { label: many ? `Move ${list.length} items` : 'Move', disabled: !canEdit(), why, run: () => moveDialog(list) },
+      { label: many ? `Delete ${list.length} items` : 'Delete', disabled: !canEdit(), why, run: () => removeDialog(list) },
+      null,
+      { label: 'Details', disabled: many, run: () => details(e) }
+    ], { x, y, label: 'Actions for ' + (many ? list.length + ' items' : e.name) })
+  }
+
+  // ---- actions
+  /** @param {Entry} e */
+  async function openEntry (e) {
+    if (e.kind === 'folder') { show(space, e.id); return }
+    if (progress.has(e.id)) return
+    try {
+      await api.open(space.key, e.id)
+      ctx.say(`Opened ${e.name}`)
+    } catch (err) {
+      progress.delete(e.id)
+      updateBar(e.id)
+      if (!(err instanceof Error && 'code' in err && err.code === 'CANCELLED')) toast(`${e.name}: ${errorText(err)}`, { error: true })
+    }
+  }
+  /** @param {Entry} e */
+  async function reveal (e) { try { await api.reveal(space.key, e.id) } catch (err) { toast(errorText(err), { error: true }) } }
+
+  /** @param {Entry} e */
+  const renameDialog = (e) => ask({
+    title: 'Rename', label: 'New name', value: e.name, ok: 'Rename', select: e.kind === 'file',
+    run: async (v) => { const bad = nameError(v); if (bad) throw new Error(bad); await api.rename(space.key, e.id, v.trim()); ctx.say(`Renamed ${e.name} to ${v.trim()}`); await refresh() }
+  })
+
+  function newFolder () {
+    return ask({ title: 'New folder', label: 'Name', ok: 'Create', run: async (v) => { const bad = nameError(v); if (bad) throw new Error(bad); await api.mkdir(space.key, folder, v.trim()); await refresh() } })
+  }
+
+  /** @param {'files' | 'folder'} what */
+  async function add (what) {
+    try {
+      const got = what === 'files' ? await api.addFiles(space.key, folder) : await api.addFolder(space.key, folder)
+      if (got.length) toast(`Added ${got.length === 1 ? got[0].name : got.length + ' items'}`)
+      await refresh()
+    } catch (err) { toast(errorText(err), { error: true }) }
+  }
+
+  /** @param {Entry[]} list */
+  function removeDialog (list) {
+    const shared = space.members > 1
+    const what = list.length === 1 ? `“${list[0].name}”` : `${list.length} items`
+    return confirmBox({
+      title: 'Delete ' + (list.length === 1 ? list[0].name : list.length + ' items') + '?',
+      text: shared ? `${what} goes to ${space.name}'s bin. Everyone in the space sees it gone; you or an admin can restore it from Bin. Files on your devices are not touched.` : `${what} is removed from this space. Files on your devices are not touched.`,
+      ok: 'Delete',
+      run: async () => { for (const e of list) await api.remove(space.key, e.id); ctx.say(`Deleted ${what}`); sel.clear(); await refresh() }
+    })
+  }
+
+  /** @param {string[]} ids @param {string} to */
+  async function moveInto (ids, to) {
+    if (!canEdit()) { toast(NOT_EDITOR, { error: true }); return }
+    try {
+      for (const id of ids) if (id !== to) await api.move(space.key, id, to)
+      toast(ids.length === 1 ? 'Moved' : `Moved ${ids.length} items`)
+      sel.clear()
+      await refresh()
+    } catch (err) { toast(errorText(err), { error: true }) }
+  }
+
+  /** @param {Entry[]} list */
+  function moveDialog (list) {
+    return modal('Move ' + (list.length === 1 ? list[0].name : list.length + ' items'), (close) => {
+      /** @type {Array<{ id: string, name: string }>} */
+      let at = []
+      const crumb = h('p', { class: 'hint' })
+      const box = h('div', { class: 'picker', role: 'listbox', 'aria-label': 'Folders' })
+      const err = note()
+      const here = () => (at.length ? at[at.length - 1].id : space.key)
+      async function load () {
+        fill(crumb, 'Into: ' + [space.name, ...at.map((a) => a.name)].join(' / '))
+        fill(box, h('p', { class: 'hint' }, 'Loading…'))
+        try {
+          /** @type {Entry[]} */
+          let all = []
+          for (let page; !page || page.items.length === PAGE; ) { page = await api.list(space.key, here(), { after: all[all.length - 1]?.id, limit: PAGE }); all = all.concat(page.items) }
+          const folders = all.filter((e) => e.kind === 'folder' && !list.some((m) => m.id === e.id))
+          fill(box, at.length ? h('button', { type: 'button', class: 'pick', onclick: () => { at.pop(); load() } }, icon('back'), '..') : null,
+            ...folders.map((f) => h('button', { type: 'button', class: 'pick', onclick: () => { at.push({ id: f.id, name: f.name }); load() } }, icon('folder'), f.name)),
+            !folders.length && h('p', { class: 'hint' }, 'No folders here.'))
+        } catch (e) { fill(box, h('p', { role: 'alert' }, errorText(e))) }
+      }
+      load()
+      return [crumb, box, err, actions(h('button', { type: 'button', onclick: () => close() }, 'Cancel'),
+        doButton('Move here', async () => { await moveInto(list.map((e) => e.id), here()) }, err, { close: () => close() }))]
+    })
+  }
+
+  /** @param {Entry} e */
+  function details (e) {
+    const here = e.holders.find((hd) => hd.path)
+    return modal(e.name, (close) => [
+      detailList(e, here),
+      e.kind === 'file' && h('h3', null, 'Held by'),
+      e.kind === 'file' && (e.holders.length
+        ? h('ul', { class: 'holders' }, ...e.holders.map((hd) => h('li', null, h('span', { class: 'dot' + (hd.online ? ' on' : '') }), `${hd.path ? 'This device' : hd.name}${hd.identity && hd.identity !== 'me' ? ' · ' + ctx.nameOf(hd.identity) : ''}`, h('small', null, hd.online ? ' online' : ' offline'))))
+        : h('p', null, 'No device holds the bytes. The record stays in the space.')),
+      actions(h('button', { type: 'button', class: 'primary', onclick: () => close() }, 'Close'))
+    ])
+  }
+
+  /** @param {Entry} e @param {import('./logic.js').Holder | undefined} here */
+  function detailList (e, here) {
+    /** @type {Array<[string, string]>} */
+    const rows = [['Kind', e.kind === 'folder' ? 'Folder' : (fileKind(e.name) === 'file' ? 'File' : fileKind(e.name))]]
+    if (e.size != null) rows.push(['Size', `${sizeText(e.size)} (${e.size.toLocaleString('en')} bytes)`])
+    if (e.mtime) rows.push(['Modified', new Date(e.mtime).toLocaleString()])
+    if (e.by) rows.push(['Changed by', e.by.identity === 'me' ? 'You' : e.by.name])
+    rows.push(['Where', [space.name, ...trail.map((t) => t.name), e.name].join(' / ')])
+    if (e.kind === 'file') rows.push(['On this device', here ? 'Yes' : 'No'])
+    return h('dl', { class: 'details' }, ...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]))
+  }
+
+  // ---- drag to move, drop to upload
+  /** @param {HTMLElement} target @param {string} id */
+  function dropTarget (target, id) {
+    target.addEventListener('dragover', (ev) => {
+      if (!ev.dataTransfer?.types.includes('application/x-hf-ids')) return
+      ev.preventDefault(); ev.stopPropagation()
+      target.classList.add('is-drop')
+    })
+    target.addEventListener('dragleave', () => target.classList.remove('is-drop'))
+    target.addEventListener('drop', (ev) => {
+      target.classList.remove('is-drop')
+      const ids = ev.dataTransfer?.getData('application/x-hf-ids')
+      if (!ids) return
+      ev.preventDefault(); ev.stopPropagation()
+      moveInto(JSON.parse(ids), id)
+    })
+  }
+  scroller.addEventListener('dragstart', (ev) => {
+    const row = /** @type {HTMLElement | null} */ (/** @type {Element} */ (ev.target).closest('[data-id]'))
+    if (!row || !ev.dataTransfer) return
+    const id = /** @type {string} */ (row.dataset.id)
+    if (!sel.has(id)) selectOnly(id)
+    ev.dataTransfer.setData('application/x-hf-ids', JSON.stringify([...sel]))
+    ev.dataTransfer.effectAllowed = 'move'
+  })
+  let depth = 0
+  const files = (/** @type {DragEvent} */ ev) => !!ev.dataTransfer?.types.includes('Files')
+  el.addEventListener('dragenter', (ev) => { if (files(ev) && canEdit()) { depth++; drop.hidden = false } })
+  el.addEventListener('dragover', (ev) => { if (files(ev)) ev.preventDefault() })
+  el.addEventListener('dragleave', (ev) => { if (files(ev) && --depth <= 0) { depth = 0; drop.hidden = true } })
+  el.addEventListener('drop', async (ev) => {
+    if (!files(ev)) return
+    ev.preventDefault()
+    depth = 0; drop.hidden = true
+    if (!canEdit()) { toast(NOT_EDITOR, { error: true }); return }
+    try {
+      const got = await api.drop(space.key, folder, [...(ev.dataTransfer?.files ?? [])])
+      toast(`Added ${got.length === 1 ? got[0].name : got.length + ' files'}`)
+      await refresh()
+    } catch (err) { toast(errorText(err), { error: true }) }
+  })
+
+  // ---- live
+  /** @param {string} id */
+  function updateBar (id) {
+    const row = win.querySelector(`[data-id="${CSS.escape(id)}"]`)
+    const e = shown[index.get(id) ?? -1]
+    if (row && e) row.replaceWith(rowFor(e, index.get(id) ?? 0))
+  }
+  api.on('progress', (p) => {
+    if (p.space !== space.key) return
+    const had = progress.has(p.id)
+    progress.set(p.id, { done: p.done, size: p.size })
+    if (p.done >= p.size) progress.delete(p.id)
+    const row = win.querySelector(`[data-id="${CSS.escape(p.id)}"]`)
+    const pg = row?.querySelector('progress')
+    if (had && pg && p.done < p.size) {
+      const pct = p.size ? Math.floor(100 * p.done / p.size) : 0
+      pg.value = pct
+      pg.setAttribute('aria-label', `Downloading, ${pct}%`)
+      const t = row?.querySelector('.pct')
+      if (t) t.textContent = pct + '%'
+    } else updateBar(p.id)
+  })
+  api.on('sync', (e) => { if (e.action === 'cancelled' && e.space === space.key && e.id) { progress.delete(e.id); updateBar(e.id) } })
+  api.on('change', (e) => { if (e.space === space.key) refresh() })
+  api.on('members', (e) => { if (e.space === space.key) refresh() })
+
+  return {
+    el, show, refresh, moveInto, newFolder,
+    /** @returns {string} */
+    get folder () { return folder },
+    focus () { scroller.focus() },
+    /** @param {Space} s */
+    setSpace (s) { space = s }
+  }
+}

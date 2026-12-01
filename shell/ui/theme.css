@@ -124,28 +124,28 @@
 :is(.hb-chip, .hb-seg > button, .hb-tabs > [role="tab"], .hb-menu > button, .hb-nav > button, .hb-badge, .hb-avatar, .hb-row) { font: 13px/1.6 'HB Cozette', ui-monospace, monospace; }
 /* toggle chips: aria-pressed="true" is on (a group is one choice or many) */
 .hb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.hb-chip { margin: 0; padding: 2px 10px; box-shadow: none; font-weight: 400; }
+.hb-chip { margin: 0; padding: 4px 14px; box-shadow: none; font-weight: 400; }
 .hb-chip[aria-pressed="true"], .hb-seg > [aria-pressed="true"], .hb-tabs > [aria-selected="true"],
 .hb-nav > [aria-current="page"] { background: var(--hb-ink); color: var(--hb-paper); }
 :is(.hb-chip, .hb-seg > button, .hb-tabs > button):active { transform: none; }
 /* segmented control: one box, one choice */
 .hb-seg { display: inline-flex; margin: 0 2px 2px 0; box-shadow: 2px 2px 0 var(--hb-ink); }
-.hb-seg > button { margin: 0; padding: 2px 10px; box-shadow: none; font-weight: 400; }
+.hb-seg > button { margin: 0; padding: 4px 12px; box-shadow: none; font-weight: 400; }
 .hb-seg > button + button { border-left-width: 0; }
 /* tabs: <div class="hb-tabs" role="tablist"> of role="tab" buttons, aria-selected for the open one */
 .hb-tabs { display: flex; gap: 4px; margin: 0; padding: 0 4px; border-bottom: 1px solid var(--hb-ink); overflow-x: auto; }
-.hb-tabs > button { margin: 0; padding: 2px 12px; box-shadow: none; font-weight: 400; }
+.hb-tabs > button { margin: 0; padding: 4px 16px; box-shadow: none; font-weight: 400; }
 .hb-tabs > [aria-selected="true"] { font-weight: 700; }
 /* menu, context menu, popover: placed by the app (position fixed or absolute, left and top); keys: sites/menu.js */
-:is(.hb-menu, .hb-popover) { box-sizing: border-box; min-width: 180px; max-width: calc(100vw - 16px); margin: 0; padding: 2px;
+:is(.hb-menu, .hb-popover) { box-sizing: border-box; min-width: 180px; max-width: calc(100vw - 16px); margin: 0; padding: 4px;
   background: var(--hb-paper); color: var(--hb-ink); border: 1px solid var(--hb-ink); box-shadow: 2px 2px 0 var(--hb-ink); z-index: 20; }
-.hb-popover { padding: 8px 12px; }
-.hb-menu > button { display: block; width: 100%; margin: 0; padding: 2px 10px; border: 0; box-shadow: none; text-align: left; font-weight: 400; white-space: nowrap; transform: none; }
+.hb-popover { padding: 12px 16px; }
+.hb-menu > button { display: block; width: 100%; margin: 0; padding: 5px 14px; border: 0; box-shadow: none; text-align: left; font-weight: 400; white-space: nowrap; transform: none; }
 .hb-menu > button:is(:hover, :focus-visible) { background: var(--hb-ink); color: var(--hb-paper); outline: 0; }
 .hb-menu > button:disabled { background: var(--hb-paper); color: var(--hb-ink); text-decoration: line-through; cursor: default; }
-.hb-menu > hr { margin: 2px 0; border-top: 1px dotted var(--hb-ink); }
+.hb-menu > hr { margin: 4px 0; border-top: 1px dotted var(--hb-ink); }
 /* dialog (<dialog class="hb-dialog">, showModal) and bottom sheet (<dialog class="hb-sheet">: at the bottom edge) */
-dialog:is(.hb-dialog, .hb-sheet) { box-sizing: border-box; padding: 12px 16px; background: var(--hb-paper); color: var(--hb-ink);
+dialog:is(.hb-dialog, .hb-sheet) { box-sizing: border-box; padding: 20px 24px; background: var(--hb-paper); color: var(--hb-ink);
   border: 1px solid var(--hb-ink); border-radius: 0; box-shadow: 4px 4px 0 var(--hb-ink); font: 14px/1.6 'HB Plex Mono', ui-monospace, monospace; }
 dialog.hb-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
 dialog.hb-sheet { width: 100%; max-width: none; margin: auto 0 0; max-height: 80vh; overflow: auto; box-shadow: none; border-width: 1px 0 0; }
@@ -154,7 +154,7 @@ dialog:is(.hb-dialog, .hb-sheet)[open] { display: block; flex: none; }
 dialog:is(.hb-dialog, .hb-sheet)::backdrop { background-image: repeating-conic-gradient(var(--hb-paper) 0 25%, transparent 0 50%); background-size: calc(2 * var(--hb-px)) calc(2 * var(--hb-px)); }
 dialog:is(.hb-dialog, .hb-sheet) > h2:first-child { margin-top: 0; }
 /* list row: a grid, the app sets grid-template-columns; selected is the one place the accent fills */
-.hb-row { display: grid; align-items: center; gap: 8px; box-sizing: border-box; min-height: 28px; padding: 2px 8px; border-bottom: 1px dotted var(--hb-ink); cursor: default; }
+.hb-row { display: grid; align-items: center; gap: 8px; box-sizing: border-box; min-height: 36px; padding: 4px 12px; border-bottom: 1px dotted var(--hb-ink); cursor: default; }
 .hb-row:hover { box-shadow: inset 0 0 0 1px var(--hb-ink); }
 .hb-row[aria-selected="true"] { background: var(--hb-accent); color: var(--hb-paper); border-bottom-color: var(--hb-paper); }
 .hb-row:focus-visible { outline: 2px solid var(--hb-ink); outline-offset: -2px; }
@@ -174,16 +174,16 @@ input.hb-switch { appearance: none; position: relative; box-sizing: border-box; 
 input.hb-switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; background: var(--hb-ink); }
 input.hb-switch:checked { background: var(--hb-ink); }
 input.hb-switch:checked::before { left: 18px; background: var(--hb-paper); }
-.hb-empty { margin: 20px auto; padding: 20px; max-width: 360px; text-align: center; border: 1px dashed var(--hb-ink); }
+.hb-empty { margin: 24px auto; padding: 28px; max-width: 360px; text-align: center; border: 1px dashed var(--hb-ink); }
 .hb-empty > :last-child { margin-bottom: 0; }
 /* panel layout: .hb-panels > .hb-sidebar, .hb-content, .hb-side, .hb-nav. Wide (>= 1100px): three columns.
    Medium: the side panel slides over the content. Narrow (< 700px): the sidebar is a drawer, the nav sits at
    the bottom. The app opens a drawer or slide-over with .is-open. */
 .hb-panels { display: grid; grid-template-columns: 240px minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr) auto; position: relative; }
 .hb-panels > :is(.hb-sidebar, .hb-content, .hb-side) { width: auto; margin: 0; border: 0; box-shadow: none; min-width: 0; min-height: 0; overflow: auto; box-sizing: border-box; background: var(--hb-paper); }
-.hb-panels > .hb-sidebar { grid-column: 1; padding: 8px; border-right: 1px solid var(--hb-ink); }
-.hb-panels > .hb-content { grid-column: 2; padding: 8px 12px; }
-.hb-panels > .hb-side { grid-column: 3; padding: 8px 12px; border-left: 1px solid var(--hb-ink); }
+.hb-panels > .hb-sidebar { grid-column: 1; padding: 12px; border-right: 1px solid var(--hb-ink); }
+.hb-panels > .hb-content { grid-column: 2; padding: 12px 16px; }
+.hb-panels > .hb-side { grid-column: 3; padding: 12px 16px; border-left: 1px solid var(--hb-ink); }
 .hb-panels > .hb-nav { grid-column: 1 / -1; display: none; }
 .hb-nav > button { flex: 1 1 0; margin: 0; padding: 4px 8px; border: 0; border-left: 1px solid var(--hb-ink); box-shadow: none; font-weight: 400; transform: none; }
 .hb-nav > button:first-child { border-left: 0; }

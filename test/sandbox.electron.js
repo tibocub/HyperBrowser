@@ -110,6 +110,13 @@ test('the theme app components: three breakpoints, light and dark, menu keys, ot
   t.is(code, 0)
 })
 
+test('the Files app on its mock: every screen at phone, tablet and desktop widths, light and dark, 10 000 entries', { timeout: 600000 }, async (t) => {
+  const { code, out } = await run(['shell/selftest/files.cjs'])
+  t.is(fails(out).length, 0, fails(out).join('; '))
+  t.ok(out.includes('FILES PASS'))
+  t.is(code, 0)
+})
+
 test('the tray: closing keeps it running, a second launch shows it, Quit ends it; turned off, closing quits', { timeout: 300000 }, async (t) => {
   const tmp = process.env.HG_TEST_TMP || os.tmpdir()
   fs.mkdirSync(tmp, { recursive: true })
