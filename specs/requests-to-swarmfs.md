@@ -111,3 +111,32 @@ What HyperBrowser needs from SwarmFS and doesn't work around (constitution IV). 
 
 - **Need**: "New folder" in a space; folders exist today only when a file is added.
 - **Ask**: `drive.mkdir(name, { parent })`. **Plan**: SwarmFS spec 010 FR-003.
+
+## F14. Seed policy: modes, caps, pins, `status()` (2026-12-01, spec 032)
+
+- **Need**: the Files app shows and controls what this device holds for others and why.
+- **Ask**: per space a mode (`mirror`, `rare`, `browse`), an optional cap in bytes, a wanted-seeders number; per
+  file `pin`/`unpin` (local); `seed.status()` (per space: bytes pinned, requested, helping others, cache; health;
+  at-risk list; fetch queue with progress; per file `pinned`, `held`, `partial`, `seeders`, `priority`), with events.
+  Fetching and eviction follow spec 032 (priority, rarest first; most seeders evicted first; last copy kept).
+
+## F15. Priority record (2026-12-01, spec 032)
+
+- **Ask**: a record type in the space, `critical | normal | low` on a space, folder or file, written by editors and
+  above; the closest wins. A hint: each device weighs it under its own caps.
+
+## F16. Rarity from bitmaps, per group (2026-12-01, spec 032)
+
+- **Ask**: on connect and on change, each device sends the members connected in a space a bitmap of the groups
+  (16 KiB) it holds per file; each device keeps locally when it last saw a peer holding a file; a seeder is seen in the
+  last 7 days; never written to the space. `drive.list()` entries carry `seeders`.
+
+## F17. Link mode `chosen` (2026-12-01, spec 032)
+
+- **Ask**: `drive.link(top, path, { mode: 'all' | 'chosen' })`. `chosen`: only pinned and opened files are placed in
+  the folder; `all` is today's behaviour.
+
+## F18. Partial holding of big files, phase 2 (2026-12-01, spec 032)
+
+- **Ask**: in `rare` mode a device may hold only the rarest groups of a file above a threshold (256 MB to start), kept
+  as a seeder and not completed. Needs a swarmwire partial store that stays a seeder without finishing. After F14-F16.
