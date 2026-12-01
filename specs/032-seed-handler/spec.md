@@ -179,8 +179,10 @@ change; time for a newcomer to take a file from 1 to 3 seeders; phase 2: bitmap 
 
 The helper's real memory per tracked file (a model gives about 320 bytes per file with 5 devices, 675 with 50, as
 a Map of arrays; dense arrays would be 2 bytes per file per device; see SwarmFS 011), whether a restarted partial download is served again (swarmwire keeps a
-resume record beside the part file, but nothing reopens it as a seeder), and the cost of swarmwire's per-root `want`
-for many files. Checked in code: swarmwire's per-group `have` and `holds`; SwarmFS's `held` record, `_evict` and
+resume record beside the part file, but nothing reopens it as a seeder). Measured with swarmwire's own `Holdings` class: about **330 bytes per file and
+peer** plus the bitfield (8 KB for a 1 GB file): 159 MB for 100,000 files and 5 peers, 1.5 GB with 50 peers. So per-file
+`want` for every file is not viable on a helper, which is why phase 1 uses one bitmap per space and swarmwire's
+per-group state only for big files. Checked in code: swarmwire's per-group `have` and `holds`; SwarmFS's `held` record, `_evict` and
 `transfer.js`; hypergraph's announce ranking (`rank`, `seedRank`: pinned, own, then recent, cap 32, no input for a
 mode or rarity, so the hypergraph request in "Who does what" is needed). The 3, 7-day
 and 256 MB numbers are starting points to measure, not measured.
