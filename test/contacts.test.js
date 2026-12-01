@@ -132,7 +132,7 @@ test('the contacts permission: declared, asked once, refused after a no; none fo
   await e.rpc.request('site.consent', { key: forum, allow: true })
   t.is(await codeOf(e.rpc.request('site.call', { key: forum, method: 'contacts.list', args: [] })), 'NOT_ALLOWED', 'a site that doesn\'t declare it')
   t.is(await codeOf(e.rpc.request('site.permit', { key: forum, permission: 'contacts', allow: true })), 'NOT_ALLOWED', 'and can\'t be given it')
-  t.is(await codeOf(e.rpc.request('site.permit', { key, permission: 'files', allow: true })), 'INVALID_PARAMS')
+  t.is(await codeOf(e.rpc.request('site.permit', { key, permission: 'camera', allow: true })), 'INVALID_PARAMS')
 
   const { identity: other } = await (await engine(t)).rpc.request('contacts.me')
   const sent = await e.rpc.request('contacts.request', { identity: other, name: 'Someone' })
