@@ -177,7 +177,8 @@ change; time for a newcomer to take a file from 1 to 3 seeders; phase 2: bitmap 
 
 ## Not checked
 
-The helper's real memory per tracked file, whether a restarted partial download is served again (swarmwire keeps a
+The helper's real memory per tracked file (a model gives about 320 bytes per file with 5 devices, 675 with 50, as
+a Map of arrays; dense arrays would be 2 bytes per file per device; see SwarmFS 011), whether a restarted partial download is served again (swarmwire keeps a
 resume record beside the part file, but nothing reopens it as a seeder), and the cost of swarmwire's per-root `want`
 for many files. Checked in code: swarmwire's per-group `have` and `holds`; SwarmFS's `held` record, `_evict` and
 `transfer.js`; hypergraph's announce ranking (`rank`, `seedRank`: pinned, own, then recent, cap 32, no input for a
