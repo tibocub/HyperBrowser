@@ -2,6 +2,19 @@
 
 What HyperBrowser needs from hypergraph and doesn't work around (constitution IV). Newest first.
 
+## B8. Announce slots for every space, by mode and rarity (2026-12-01, spec 032)
+
+- **Need**: a device in many spaces (files spaces, sites, circles) can announce about 32 topics. The seed handler
+  decides which spaces deserve a slot: those on `mirror` and pinned first, then `rare` spaces by how few seeders
+  they have, never a `browse` space.
+- **Today**: `rank` (`lib/network.js`) and `seedRank` (`lib/index.js`) order spaces as pinned, own, then most
+  recently used. Nothing takes a mode or a rarity. Hypergraph's own spec 032 adds a seeder count and an app-kept flag
+  for sites only.
+- **Ask**: a way for the app to give each top space a rank input (a mode or a number, e.g. `hg.setSeedRank(key,
+  rank)`), used before recency and consistent in both rankings, sub-spaces riding with their top space; and the
+  seeder count of hypergraph 032 reachable for any space. Re-ranking when it changes, as 032 FR-003 does. A space
+  with no input behaves as today.
+
 ## B7. What's new since I last looked (2026-11-11, spec 016) — done: hypergraph 021 `space.since()` (2777971)
 
 - **Need**: notifications and unread marks must find every record received since the last check, in a space that was
