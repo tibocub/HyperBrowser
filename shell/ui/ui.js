@@ -331,6 +331,22 @@ function openConfig () {
   drawConfig()
   drawHolding()
   drawI2PConfig()
+  drawFolders()
+}
+
+/** @param {{ key: string, title: string, dir: string, writable: boolean }[]} [got] */
+async function drawFolders (got) {
+  const list = got || (await frame.send('folders.list', {}))?.result || []
+  $('cf-folders').hidden = !list.length
+  $('cf-folder-list').replaceChildren(...list.map((f) => {
+    const div = el('div', 'app')
+    div.append(el('div', '', `${f.title} (${f.key.slice(0, 8)}…) ${f.writable ? 'reads and changes' : 'reads'}`), el('div', 'hint', f.dir))
+    const remove = el('button', 'choice', 'Remove')
+    remove.setAttribute('aria-label', 'Remove ' + f.title + "'s access to " + f.dir)
+    remove.onclick = async () => drawFolders((await frame.send('folders.forget', { key: f.key, dir: f.dir }))?.result || [])
+    div.append(remove)
+    return div
+  }))
 }
 
 /** @param {{ relay: boolean, upnp: boolean, strict: string | null } | null} [got] */

@@ -118,9 +118,10 @@ export function readGlyphs (dir = path.join(HERE, 'icons')) {
  * @param {(wc: WebContents) => Promise<string | null>} [opts.readViewed] marks the place the page shows read
  * @param {string | null} [opts.contacts] the Contacts app's key
  * @param {Identities} [opts.identities] this computer's identities (main.js, identities.js)
+ * @param {{ list (): { key: string, title: string, dir: string, writable: boolean }[], forget (key: unknown, dir: unknown): void } | null} [opts.folderGrants] the folders sites may use (folders.js)
  * @param {{ get (): { relay: boolean, upnp: boolean, strict: string | null }, set (next: { relay?: boolean, upnp?: boolean }): Promise<void> } | null} [opts.i2pSettings] the router's relaying settings (shell/i2p.js); none in the self-tests
  */
-export function startFrame ({ rpc, openSite, readIcon, identity, note = null, file, open = null, update = () => null, restart = null, join = null, readViewed = async () => null, contacts = null, identities = NO_IDENTITIES, i2pSettings = null }) {
+export function startFrame ({ rpc, openSite, readIcon, identity, note = null, file, open = null, update = () => null, restart = null, join = null, readViewed = async () => null, contacts = null, identities = NO_IDENTITIES, i2pSettings = null, folderGrants = null }) {
   /** @type {FrameState['joined']} */
   let joined = null
   /** @type {FrameState['i2p']} */
@@ -774,6 +775,10 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
         if (a.open) identities.open(id)
         return { result: id }
       }
+      case 'folders.list': return { result: folderGrants ? folderGrants.list() : [] }
+      case 'folders.forget':
+        folderGrants?.forget(a.key, a.dir)
+        return { result: folderGrants ? folderGrants.list() : [] }
       case 'i2p.settings': return { result: i2pSettings ? i2pSettings.get() : null }
       case 'i2p.set':
         if (!i2pSettings) return { result: null }

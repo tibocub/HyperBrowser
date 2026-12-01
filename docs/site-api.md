@@ -52,6 +52,14 @@ room.leave()                    // leaving the page does too
 - Anyone who has a public site's key can join its rooms: treat what arrives as untrusted. `identity` is proved by
   hypergraph and is null for a moment after a peer connects.
 
+## A folder on the person's computer
+
+The web's `showDirectoryPicker()` (from a click) works: the person picks a folder, then HyperBrowser asks whether
+your site may read it (or read and change it, with `{ mode: 'readwrite' }`). Keep the handle in IndexedDB: it works
+after a restart without picking again, until the person removes it in Configuration (then you get
+`NotAllowedError`: pick again). Refused, the picker throws `AbortError`. Links leading out of the folder are not
+followed, and single files (`showOpenFilePicker`) are refused: use `<input type="file">`.
+
 ## What a page can load
 
 Pages load from `hyper://<site key>/`: use relative links (`style.css`, `docs/a.html`). Nothing else loads: no
@@ -61,7 +69,7 @@ WebAssembly works (`WebAssembly.instantiateStreaming(fetch('app.wasm'))`), in th
 threads too (`SharedArrayBuffer`, workers from the site's own files). A game may lock the pointer
 (`canvas.requestPointerLock()` after a click). `requestFullscreen()` asks the person first; if refused, the promise
 never settles, so never wait on it to go on. Once full screen, `navigator.keyboard.lock(['Escape'])` gives your page
-the Escape key; holding it still leaves full screen. Every other permission is refused.
+the Escape key; holding it still leaves full screen. Folders are below; every other permission is refused.
 
 ## The look
 

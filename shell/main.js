@@ -7,6 +7,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import PearRuntime from 'pear-runtime'
 import { connect, pair } from '../engine/protocol.js'
+import { folders } from './folders.js'
 import { createSiteView, resolveNoNames } from './views.js'
 import { startFrame } from './frame.js'
 import { identities } from './identities.js'
@@ -225,6 +226,33 @@ function askFullscreen (key) {
   return answer
 }
 
+/** @type {Map<string, ReturnType<typeof folders>>} one per identity's file */
+const folderStores = new Map()
+
+/** The open identity's: the folders its sites may use. */
+function folderStore () {
+  const file = ids.current().shell.replace(/\.json$/, '-folders.json')
+  let store = folderStores.get(file)
+  if (!store) folderStores.set(file, store = folders(file, [HOME, app.getPath('userData'), ids.current().dir]))
+  return store
+}
+
+/** @param {string} key the site's */
+function siteFolders (key) {
+  const store = folderStore()
+  return {
+    has: (/** @type {string} */ dir, /** @type {boolean} */ writable) => store.has(key, dir, writable),
+    request (/** @type {string} */ dir, /** @type {boolean} */ writable) {
+      const title = /** @type {Opened} */ (sites.get(key)).manifest.title
+      return store.request(key, title, dir, writable, () => {
+        const options = { type: /** @type {const} */ ('warning'), buttons: ['Allow', 'Refuse'], defaultId: 1, cancelId: 1, message: `Let "${title}" ${writable ? 'read and change' : 'read'} this folder?`, detail: `${dir}\n\nEverything in it, now and later. The site can send what it reads to others. You can take this back in Configuration.` }
+        if (SELFTEST || FRAMECHECK) return Promise.resolve(false)
+        return (ui?.win ? dialog.showMessageBox(ui.win, options) : dialog.showMessageBox(options)).then((r) => r.response === 0)
+      })
+    }
+  }
+}
+
 /** @param {string} key */
 function askNotify (key) {
   if (!notifyAsks.has(key)) {
@@ -429,7 +457,7 @@ async function openSite (key, query = '') {
   sites.set(real, { manifest, dynamic })
   if (instance) query = '?instance=' + instance + (query.startsWith('#') ? query : '')
   if (rest.notify === 'ask') askNotify(real)
-  const v = createSiteView(real, { dynamic, serve, guards: GUARDS, persist: !SELFTEST, query, prefix: ids.current().prefix, allowFullscreen: () => askFullscreen(real) })
+  const v = createSiteView(real, { dynamic, serve, guards: GUARDS, persist: !SELFTEST, query, prefix: ids.current().prefix, allowFullscreen: () => askFullscreen(real), folders: siteFolders(real) })
   viewOf.set(v.webContents.id, real)
   v.webContents.on('destroyed', () => {
     stopAll(v.webContents)
@@ -1690,7 +1718,7 @@ function openFrame (identity, note = null) {
   const own = (f) => (...args) => mine === era && rpc ? f(...args) : Promise.reject(Object.assign(new Error('engine stopped'), { code: 'CLOSED' }))
   const engine = { request: own((/** @type {string} */ method, /** @type {object | undefined} */ params) => rpc.request(method, params)) }
   const people = { list: ids.list, create: ids.create, rename: ids.rename, open: switchTo, restore, remove: removeIdentity, phrase: own((/** @type {unknown} */ id, /** @type {string | undefined} */ password) => rpc.request('phrase.read', { dir: ids.get(id).dir, password })) }
-  ui = startFrame({ rpc: engine, openSite: own(openSite), readIcon: own(readIcon), readViewed: own(readViewed), contacts: APPS.contacts, identity, note, file: me.shell, open: switching ? null : arg('--open'), update: () => update, restart, identities: people, i2pSettings: I2P ? { get: () => /** @type {NonNullable<typeof I2P>} */ (I2P).settings(), set: (/** @type {{ relay?: boolean, upnp?: boolean }} */ n) => /** @type {NonNullable<typeof I2P>} */ (I2P).set(n) } : null, join: (code) => join(ids.current().dir, code).catch((/** @type {Error} */ err) => { log('join: ' + err.message); app.exit(1) }) })
+  ui = startFrame({ rpc: engine, openSite: own(openSite), readIcon: own(readIcon), readViewed: own(readViewed), contacts: APPS.contacts, identity, note, file: me.shell, open: switching ? null : arg('--open'), update: () => update, restart, identities: people, folderGrants: { list: () => folderStore().list(), forget: (key, dir) => folderStore().forget(key, dir) }, i2pSettings: I2P ? { get: () => /** @type {NonNullable<typeof I2P>} */ (I2P).settings(), set: (/** @type {{ relay?: boolean, upnp?: boolean }} */ n) => /** @type {NonNullable<typeof I2P>} */ (I2P).set(n) } : null, join: (code) => join(ids.current().dir, code).catch((/** @type {Error} */ err) => { log('join: ' + err.message); app.exit(1) }) })
   if (I2P) ui.i2p({ state: 'ready', reason: null, anonymous: ids.current().anonymous }) // its engine opened: I2P was ready
   closeWait()
 }

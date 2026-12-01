@@ -112,6 +112,7 @@ export function identities (home, main = path.join(home, 'engine')) {
       if (unsafe) throw fail('Not deleted: ' + gone.dir + ' (' + unsafe + ').', 'UNSAFE_FOLDER')
       fs.rmSync(gone.dir, { recursive: true, force: true, maxRetries: 10 })
       fs.rmSync(gone.shell, { force: true })
+      fs.rmSync(gone.shell.replace(/\.json$/, '-folders.json'), { force: true })
       data.list = data.list.filter((x) => x !== i)
       save()
       return gone

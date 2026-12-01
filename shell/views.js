@@ -31,8 +31,9 @@ export const resolveNoNames = () => app.commandLine.appendSwitch('host-resolver-
  * @param {string} [opts.query]
  * @param {string} [opts.prefix] the identity's: its own sessions (identities.js)
  * @param {() => Promise<boolean>} [opts.allowFullscreen] asks the person; none: refused
+ * @param {{ has (dir: string, writable: boolean): boolean, request (dir: string, writable: boolean): Promise<boolean> }} [opts.folders] the folders the person lets this site read or change; none: none
  */
-export function createSiteView (key, { dynamic, serve, guards = true, persist = true, query = '', prefix = '', allowFullscreen }) {
+export function createSiteView (key, { dynamic, serve, guards = true, persist = true, query = '', prefix = '', allowFullscreen, folders }) {
   const ses = session.fromPartition((persist ? 'persist:' : '') + prefix + 'site-' + key)
   const origin = 'hyper://' + key + '/'
   if (ses.protocol.isProtocolHandled('hyper')) ses.protocol.unhandle('hyper')
@@ -57,12 +58,18 @@ export function createSiteView (key, { dynamic, serve, guards = true, persist = 
   // a proxy nobody listens on, for WebRTC's TCP (below); <-loopback>: Chromium never proxies 127.0.0.1 otherwise
   const proxied = guards ? ses.setProxy({ proxyRules: 'http://127.0.0.1:1', proxyBypassRules: '<-loopback>' }) : Promise.resolve()
   // games: pointer lock (Chromium asks for a click first, and Escape gives the mouse back), full screen if the person says
-  ses.setPermissionRequestHandler((wc, perm, cb) => {
+  ses.setPermissionRequestHandler((wc, perm, cb, details) => {
     // keyboardLock: a full screen game keeps Escape for its menu; holding it still leaves (frame.js)
-    if ((perm === 'fullscreen' || perm === 'keyboardLock') && allowFullscreen) allowFullscreen().then(cb, () => cb(false))
-    else cb(perm === 'pointerLock')
+    if ((perm === 'fullscreen' || perm === 'keyboardLock') && allowFullscreen) return void allowFullscreen().then(cb, () => cb(false))
+    // a folder the person just picked (File System Access); single files stay refused
+    if (perm === 'fileSystem') {
+      const d = /** @type {import('electron').FilesystemPermissionRequest} */ (details)
+      if (!folders || !d.isDirectory || !d.filePath) return cb(false)
+      return void folders.request(d.filePath, d.fileAccessType === 'writable').then(cb, () => cb(false))
+    }
+    cb(perm === 'pointerLock')
   })
-  ses.setPermissionCheckHandler(() => false)
+  ses.setPermissionCheckHandler((wc, perm, origin, details) => perm === 'fileSystem' && !!folders && !!details.filePath && folders.has(details.filePath, details.fileAccessType === 'writable'))
 
   const view = new WebContentsView({
     webPreferences: {
