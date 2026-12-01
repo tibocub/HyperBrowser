@@ -1,0 +1,75 @@
+// The one place between the UI and the data. The app asks `connect()` for an adapter and never reaches for
+// anything else: today that is the mock (lib/mock.js); spec 038's `hyper.files` has this very shape, so it drops in.
+// Everything about holding, pinning and storage stays behind these calls (spec 032 changes what they mean).
+
+import { createMock } from './mock.js'
+
+/** @typedef {import('./logic.js').Entry} Entry */
+/** @typedef {import('./logic.js').Person} Person */
+/** @typedef {'owner' | 'admin' | 'trusted' | 'editor' | 'reader'} Role */
+/**
+ * @typedef {{ key: string, name: string, role: Role, members: number, online: number, state: 'ok' | 'offline' }} Space
+ *   `offline`: no device that holds the space is reachable, so its tree can't be read now
+ * @typedef {{ identity: string, name: string, role: Role, you: boolean, online: boolean, devices: number, seen?: number }} Member
+ * @typedef {{ id: string, name: string, current: boolean, online: boolean }} Device
+ * @typedef {{ path: string, space: string, folder: string, paused: null | 'missing' | 'mass-delete' | 'removed' | 'in-bin', count?: number }} Link
+ * @typedef {Entry & { from: string, binned: number, by: Person }} BinEntry
+ * @typedef {{ folder: string, path: string, size: number, trashed: number }} TrashEntry
+ * @typedef {{ done: number, size: number, id: string, space: string, path: string }} Progress
+ * @typedef {{ action: string, space?: string, path?: string, to?: string, reason?: string, count?: number, free?: number, floor?: number, id?: string, who?: string }} SyncEvent
+ * @typedef {{ deviceName: string, minFree: number }} Settings minFree: bytes a fetch leaves free
+ *
+ * @typedef {object} Api
+ * @property {() => Promise<Space[]>} spaces
+ * @property {(name: string) => Promise<Space>} create
+ * @property {(code: string) => Promise<Space>} join
+ * @property {(space: string) => Promise<void>} leave
+ * @property {(space: string, folder: string, o?: { after?: string, limit?: number }) => Promise<{ items: Entry[], complete: boolean }>} list folder: an id, or the space's key for the top
+ * @property {(space: string, id: string) => Promise<Entry>} get
+ * @property {(space: string, parent: string, name: string) => Promise<Entry>} mkdir
+ * @property {(space: string, id: string, name: string) => Promise<Entry>} rename
+ * @property {(space: string, id: string, folder: string) => Promise<Entry>} move
+ * @property {(space: string, id: string) => Promise<void>} remove to the bin in a shared space
+ * @property {(space: string) => Promise<BinEntry[]>} bin
+ * @property {(space: string, id: string) => Promise<Entry>} restore
+ * @property {(space: string) => Promise<{ removed: number, kept: number }>} emptyBin
+ * @property {() => Promise<TrashEntry[]>} trash this device's: what syncing replaced or removed
+ * @property {() => Promise<{ files: number, bytes: number }>} emptyTrash
+ * @property {(space: string, id: string, o?: { stop?: { aborted: boolean } }) => Promise<{ path: string }>} open fetches into the cache, then opens
+ * @property {(space: string, id: string) => Promise<void>} reveal show the file on this device in the system's file manager
+ * @property {(id: string) => Promise<void>} cancel a fetch in progress
+ * @property {(space: string, folder: string) => Promise<Entry[]>} addFiles the shell's picker
+ * @property {(space: string, folder: string) => Promise<Entry[]>} addFolder
+ * @property {(space: string, folder: string, files: File[]) => Promise<Entry[]>} drop
+ * @property {(space: string) => Promise<{ devices: number, online: number, available: number }>} swarm available: percent of the files with a reachable copy
+ * @property {(limit: number) => Promise<Array<{ space: string, spaceName: string, entry: Entry }>>} recent files across spaces, latest first
+ * @property {(space: string, folder?: string) => Promise<Member[]>} members folder: the optional scope for per-folder permissions
+ * @property {(space: string, o: { role: Role, uses: number, expires: number, folder?: string }) => Promise<string>} invite
+ * @property {(space: string, code: string) => Promise<void>} revokeInvite
+ * @property {(space: string, identity: string, role: Role, folder?: string) => Promise<void>} setRole
+ * @property {(space: string, identity: string, folder?: string) => Promise<void>} removeMember
+ * @property {() => Promise<Link[]>} links
+ * @property {(space: string, folder: string) => Promise<Link>} link the shell's folder dialog
+ * @property {(path: string) => Promise<void>} unlink
+ * @property {(path: string) => Promise<void>} confirm applies a mass delete a paused link waits for
+ * @property {(path: string) => Promise<string>} ignore the linked folder's rules, as text
+ * @property {(path: string, text: string) => Promise<void>} setIgnore
+ * @property {() => Promise<Settings>} settings
+ * @property {(patch: Partial<Settings>) => Promise<Settings>} setSettings
+ * @property {() => Promise<Device[]>} devices
+ * @property {() => Promise<{ free: number, total: number, held: number }>} storage
+ * @property {(event: 'change' | 'sync' | 'progress' | 'members' | 'spaces', fn: (e: any) => void) => () => void} on returns the off function
+ */
+
+export { ApiError, errorText } from './logic.js'
+
+/**
+ * The adapter: the real `hyper.files` when HyperBrowser gives one (038), else the mock.
+ * @param {{ mock?: import('./mock.js').MockOptions }} [o]
+ * @returns {Api}
+ */
+export function connect ({ mock } = {}) {
+  // any: hyper.d.ts has no `files` until 038 adds it
+  const real = /** @type {any} */ (globalThis).hyper?.files
+  return real ?? createMock(mock)
+}
