@@ -12,12 +12,17 @@ import { createMock } from './mock.js'
  *   `offline`: no device that holds the space is reachable, so its tree can't be read now
  * @typedef {{ identity: string, name: string, role: Role, you: boolean, online: boolean, devices: number, seen?: number }} Member
  * @typedef {{ id: string, name: string, current: boolean, online: boolean }} Device
- * @typedef {{ path: string, space: string, folder: string, paused: null | 'missing' | 'mass-delete' | 'removed' | 'in-bin', count?: number }} Link
+ * @typedef {{ path: string, space: string, folder: string, paused: null | 'missing' | 'mass-delete' | 'removed' | 'in-bin', mode?: 'all' | 'chosen', count?: number }} Link
  * @typedef {Entry & { from: string, binned: number, by: Person }} BinEntry
  * @typedef {{ folder: string, path: string, size: number, trashed: number }} TrashEntry
  * @typedef {{ done: number, size: number, id: string, space: string, path: string }} Progress
  * @typedef {{ action: string, space?: string, path?: string, to?: string, reason?: string, count?: number, free?: number, floor?: number, id?: string, who?: string }} SyncEvent
  * @typedef {{ deviceName: string, minFree: number }} Settings minFree: bytes a fetch leaves free
+ * @typedef {{ pinned: number, requested: number, helping: number, cache: number, total: number }} Used bytes held on this device, by why
+ * @typedef {{ id: string, name: string, path: string, size: number, pinned: boolean, held: boolean, partial: boolean, seeders: number | null, priority: 'critical' | 'normal' | 'low' }} SeedFile with `status({ files: true })`
+ * @typedef {{ key: string, name: string, kind: 'files' | 'site', mode: 'browse' | 'rare' | 'mirror', cap: number | null, used: Used, health: number | null, atRisk: unknown[], atRiskCount: number, queue: Array<{ id: string, done?: number }>, files?: SeedFile[] }} SeedSpace health: an estimate, null where unknown
+ * @typedef {{ cap: number | null, limit: number, used: Used, paused: boolean, spaces: SeedSpace[] }} SeedStatus SwarmFS's `seed.status()` (docs/api.md)
+ * @typedef {'browse' | 'rare' | 'mirror'} SeedMode
  *
  * @typedef {object} Api
  * @property {() => Promise<Space[]>} spaces
@@ -35,7 +40,7 @@ import { createMock } from './mock.js'
  * @property {(space: string) => Promise<{ removed: number, kept: number }>} emptyBin
  * @property {() => Promise<TrashEntry[]>} trash this device's: what syncing replaced or removed
  * @property {() => Promise<{ files: number, bytes: number }>} emptyTrash
- * @property {(space: string, id: string, o?: { stop?: { aborted: boolean } }) => Promise<{ path: string }>} open fetches into the cache, then opens
+ * @property {(space: string, id: string) => Promise<{ path: string, opened: boolean }>} open fetches into the cache, then opens (`opened: false`: an executable type, only shown in its folder); `cancel(id)` stops it
  * @property {(space: string, id: string) => Promise<void>} reveal show the file on this device in the system's file manager
  * @property {(id: string) => Promise<void>} cancel a fetch in progress
  * @property {(space: string, folder: string) => Promise<Entry[]>} addFiles the shell's picker
@@ -58,10 +63,11 @@ import { createMock } from './mock.js'
  * @property {(patch: Partial<Settings>) => Promise<Settings>} setSettings
  * @property {() => Promise<Device[]>} devices
  * @property {() => Promise<{ free: number, total: number, held: number }>} storage
- * @property {(event: 'change' | 'sync' | 'progress' | 'members' | 'spaces', fn: (e: any) => void) => () => void} on returns the off function
+ * @property {{ status: (o?: { files?: boolean }) => Promise<SeedStatus>, setMode: (space: string, mode: SeedMode) => Promise<boolean>, setCap: (space: string | null, bytes: number | null) => Promise<boolean>, setPriority: (space: string, id: string, level: 'critical' | 'normal' | 'low') => Promise<boolean>, pin: (space: string, id: string) => Promise<boolean>, unpin: (space: string, id: string) => Promise<boolean> }} seed what this device holds for others (spec 032): modes, caps, priority, pins, health; null space: the device
+ * @property {(event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed', fn: (e: any) => void) => () => void} on returns the off function
  */
 
-export { ApiError, errorText } from './logic.js'
+export { ApiError, errorText, codeOf } from './logic.js'
 
 /**
  * The adapter: the real `hyper.files` when HyperBrowser gives one (038), else the mock.

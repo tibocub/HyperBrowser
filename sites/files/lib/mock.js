@@ -57,6 +57,12 @@ export function createMock (opts = {}) {
   /** @type {Map<string, string>} */
   const ignores = new Map()
   let deviceName = 'Laptop'
+  /** @type {Map<string, 'browse' | 'rare' | 'mirror'>} */
+  const modes = new Map()
+  /** @type {Map<string, number>} a space's cap, or the device's under '' */
+  const caps = new Map()
+  /** @type {Set<string>} */
+  const pins = new Set()
   let minFree = 5e9
   /** @type {Array<{ id: string, name: string, current: boolean, online: boolean }>} */
   const devices = [{ id: 'd1', name: 'Laptop', current: true, online: true }, { id: 'd2', name: 'Phone', online: true, current: false }, { id: 'd3', name: 'Desktop', online: false, current: false }]
@@ -310,15 +316,15 @@ export function createMock (opts = {}) {
     async trash () { await tick(); return trash.map((t) => ({ ...t })) },
     async emptyTrash () { await tick(); const r = { files: trash.length, bytes: trash.reduce((n, t) => n + t.size, 0) }; trash.length = 0; return r },
 
-    async open (space, id, { stop } = {}) {
+    async open (space, id) {
       await tick()
       const s = sp(space)
       live(s)
       const e = entry(s, id)
       const path = e.holders.find((h) => h.path)?.path
-      if (path) return { path }
+      if (path) return { path, opened: true }
       if (!e.holders.some((h) => h.online)) throw new ApiError('NOT_AVAILABLE')
-      return fetchFile(s, e, stop, fetchMs)
+      return { ...(await fetchFile(s, e, undefined, fetchMs)), opened: true }
     },
     async reveal (space, id) { await tick(); if (!onDevice(entry(sp(space), id))) throw new ApiError('NOT_AVAILABLE', 'Not on this device.') },
     async cancel (id) { fetching.get(id)?.stop() },
@@ -413,6 +419,23 @@ export function createMock (opts = {}) {
       return { deviceName, minFree }
     },
     async devices () { await tick(); return devices.map((d) => ({ ...d })) },
+    seed: {
+      async status ({ files = false } = {}) {
+        await tick()
+        const used = (/** @type {number} */ pinned) => ({ pinned, requested: 0, helping: 0, cache: 0, total: pinned })
+        const spaces = sps.map((s) => {
+          const mine = [...s.entries.values()].filter((e) => pins.has(s.key + e.id))
+          return { key: s.key, name: s.name, kind: /** @type {const} */ ('files'), mode: modes.get(s.key) ?? 'browse', cap: caps.get(s.key) ?? null, used: used(mine.reduce((n, e) => n + (e.size ?? 0), 0)), health: null, atRisk: [], atRiskCount: 0, queue: [],
+            ...(files ? { files: mine.map((e) => ({ id: e.id, name: e.name, path: e.name, size: e.size ?? 0, pinned: true, held: true, partial: false, seeders: null, priority: /** @type {const} */ ('normal') })) } : {}) }
+        })
+        return { cap: caps.get('') ?? null, limit: 1073741824, used: used(spaces.reduce((n, s) => n + s.used.total, 0)), paused: false, spaces }
+      },
+      async setMode (space, mode) { await tick(); sp(space); modes.set(space, mode); return true },
+      async setCap (space, bytes) { await tick(); if (space !== null) sp(space); if (bytes === null) caps.delete(space ?? ''); else caps.set(space ?? '', bytes); return true },
+      async setPriority (space, id) { await tick(); entry(sp(space), id); return true },
+      async pin (space, id) { await tick(); entry(sp(space), id); pins.add(space + id); return true },
+      async unpin (space, id) { await tick(); entry(sp(space), id); pins.delete(space + id); return true }
+    },
     async storage () {
       await tick()
       const heldBytes = sps.reduce((n, s) => n + [...s.entries.values()].filter(onDevice).reduce((m, e) => m + (e.size ?? 0), 0), 0)

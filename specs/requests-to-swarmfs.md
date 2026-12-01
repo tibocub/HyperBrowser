@@ -2,6 +2,24 @@
 
 What HyperBrowser needs from SwarmFS and doesn't work around (constitution IV). Newest first.
 
+## F19. A readable name for a file fetched into the cache (2026-12-01, spec 038)
+
+- **Need**: the Files app opens a file by fetching it into `app-storage/` (counted and evicted by the seed policy) and
+  handing the path to the system's default app; "Show in folder" and the app's window title show the name.
+- **Today**: a cache file must sit directly in `app-storage/` to be counted and evicted, so the engine names it
+  `<hash><extension>` (the extension is what picks the app).
+- **Ask**: a fetch into the cache that keeps the entry's name, e.g. `app-storage/<root>/<name>` counted and evicted as one
+  file by `seed`.
+- **Here meanwhile**: `engine/files.js` `open`: `<hash><ext>`.
+
+## F20. Rename this device (2026-12-01, spec 038)
+
+- **Need**: the Files app's Settings has a device name.
+- **Today**: hypergraph keeps a device's name from `open` (`deviceName`) and has no way to change it.
+- **Ask**: `hg.setDeviceName(name)` (a record of the personal space, shown by `devices()` on every device).
+- **Here meanwhile**: the engine keeps a local label in `<engine dir>/files.json`, shown for the current device by
+  `hyper.files.devices()`; other devices don't see it.
+
 ## F10. `site()` says "not a site" when the site's records are only late (2026-11-18, specs/research/bare-crash.md)
 
 - **Seen**: under load (the Bare suite, 6 jobs), a site or instance reached but whose `site` record hadn't arrived

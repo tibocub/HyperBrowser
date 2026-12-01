@@ -183,9 +183,16 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The code of an error: the mock's `ApiError`, or the plain `{ name, code, message }` the real `hyper.files` throws
+ * (an Error crossing the context bridge keeps only its message).
+ * @param {unknown} err
+ */
+export const codeOf = (err) => (err && typeof err === 'object' && 'code' in err ? String(err.code) : '')
+
 /** What a person reads for an error. @param {unknown} err */
 export function errorText (err) {
-  const code = err instanceof Error && 'code' in err ? String(err.code) : ''
+  const code = codeOf(err)
   /** @type {Record<string, string>} */
   const text = {
     NOT_AVAILABLE: 'Nobody who holds this is online right now. It will come when they do.',
@@ -198,5 +205,5 @@ export function errorText (err) {
     INVITE_INVALID: 'That invite code doesn\'t work.',
     INVITE_EXPIRED: 'That invite has expired.'
   }
-  return text[code] ?? (err instanceof Error ? err.message : String(err))
+  return text[code] ?? (err && typeof err === 'object' && 'message' in err ? String(err.message) : String(err))
 }
