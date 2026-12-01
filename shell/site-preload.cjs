@@ -121,7 +121,7 @@ function api (sub, instance = null) {
       'removeMember', 'links', 'link', 'unlink', 'confirm', 'ignore', 'setIgnore', 'settings', 'setSettings', 'devices']) {
       o.files[m] = (/** @type {unknown[]} */ ...args) => invoke({ op: 'call', ...at, method: 'files.' + m, args })
     }
-    o.files.drop = (/** @type {unknown} */ space, /** @type {unknown} */ folder, /** @type {File[]} */ list) =>
+    o.files.drop = async (/** @type {unknown} */ space, /** @type {unknown} */ folder, /** @type {File[]} */ list) =>
       invoke({ op: 'call', ...at, method: 'files.drop', args: [space, folder, Array.from(list, (f) => webUtils.getPathForFile(f))] })
     for (const m of ['status', 'setMode', 'setCap', 'setPriority', 'pin', 'unpin']) {
       o.files.seed[m] = (/** @type {unknown[]} */ ...args) => invoke({ op: 'call', ...at, method: 'files.seed.' + m, args })
