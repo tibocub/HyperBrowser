@@ -14,9 +14,9 @@ function selftest (...args) {
   return run(['.', ...(args.includes('--framecheck') ? [] : ['--selftest']), ...args])
 }
 
-const run = (args) => launch(args).done
+const run = (args, ms) => launch(args, ms).done
 
-function launch (args) {
+function launch (args, ms = 120000) {
   const p = spawn(ELECTRON, args, { cwd: ROOT })
   let out = ''
   const waiters = []
@@ -26,7 +26,7 @@ function launch (args) {
   }
   p.stdout.on('data', add)
   p.stderr.on('data', add)
-  const timer = setTimeout(() => p.kill(), 120000)
+  const timer = setTimeout(() => p.kill(), ms)
   const done = new Promise((resolve) => p.on('exit', (code) => { clearTimeout(timer); resolve({ code, out }) }))
   const saw = (text) => Promise.race([done, new Promise((resolve) => { if (out.includes(text)) resolve(); else waiters.push({ text, resolve }) })])
   return { done, saw }
@@ -111,7 +111,7 @@ test('the theme app components: three breakpoints, light and dark, menu keys, ot
 })
 
 test('the Files app on its mock: every screen at phone, tablet and desktop widths, light and dark, 10 000 entries', { timeout: 600000 }, async (t) => {
-  const { code, out } = await run(['shell/selftest/files.cjs'])
+  const { code, out } = await run(['shell/selftest/files.cjs'], 300000) // about two minutes on its own
   t.is(fails(out).length, 0, fails(out).join('; '))
   t.ok(out.includes('FILES PASS'))
   t.is(code, 0)
