@@ -330,6 +330,18 @@ export function createMock (opts = {}) {
       return { ...(await fetchFile(s, e, undefined, fetchMs)), opened: true }
     },
     async reveal (space, id) { await tick(); if (!onDevice(entry(sp(space), id))) throw new ApiError('NOT_AVAILABLE', 'Not on this device.') },
+    // The folder dialog is the shell's: here the person always picks Downloads. shortcut: a fetched file also counts as held here.
+    async download (space, ids) {
+      await tick()
+      const s = sp(space)
+      live(s)
+      /** @param {Entry} e @returns {Entry[]} */
+      const files = (e) => (e.kind === 'folder' ? kidsOf(s, e.id).flatMap(files) : [e])
+      const all = ids.flatMap((id) => files(entry(s, id)))
+      if (all.some((e) => !onDevice(e) && !e.holders.some((h) => h.online))) throw new ApiError('NOT_AVAILABLE')
+      for (const e of all) if (!onDevice(e)) await fetchFile(s, e, undefined, fetchMs)
+      return { path: '~/Downloads', count: all.length }
+    },
     async cancel (id) { fetching.get(id)?.stop() },
     async addFiles (space, folder) { return api.drop(space, folder, [{ name: 'Photo 01.jpg', size: 3.1e6 }, { name: 'Notes.txt', size: 4200 }].map((f) => /** @type {File} */ (/** @type {unknown} */ (f)))) },
     async addFolder (space, folder) {

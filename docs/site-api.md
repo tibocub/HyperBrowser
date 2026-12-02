@@ -373,7 +373,9 @@ never names a path (below). Design: `specs/038-files-api/spec.md`.
   device.
 - **Bytes**: `open(space, id)` fetches into SwarmFS's cache and the system opens the file (`{ path, opened }`; an executable
   type is only shown in its folder, `opened: false`), `reveal(space, id)`, `cancel(id)` (the entry being fetched), and
-  `progress` events. `addFiles(space, folder)` and `addFolder(space, folder)` show HyperBrowser's dialogs;
+  `progress` events. `download(space, ids)` shows the folder dialog and copies there what `ids` name (a folder: its
+  files, same structure; a taken name gets ` 2`) → `{ path, count }`; `cancel` of any of the ids stops it. Unlike `open`,
+  the copy stays where the person chose, not in the cache. `addFiles(space, folder)` and `addFolder(space, folder)` show HyperBrowser's dialogs;
   `drop(space, folder, files)` takes dropped `File` objects (anything else throws). What is added is **copied** into
   the engine's folder first: the original is never touched or linked. A folder becomes entries. A name that is taken
   gets ` 2`, ` 3`.

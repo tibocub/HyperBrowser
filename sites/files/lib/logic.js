@@ -12,6 +12,35 @@
 
 export const PAGE = 100
 
+/**
+ * The Back and Forward of a file manager: the places visited (a space and a folder; no folder is Home), not the
+ * browser's history. Opening a place after going back drops what was ahead; asking for the place already shown does nothing.
+ * @typedef {{ space: string, folder: string }} Place
+ * @param {number} [max] places kept
+ */
+export function createHistory (max = 200) {
+  /** @type {Place[]} */
+  const stack = []
+  let at = -1
+  return {
+    /** @param {Place} p */
+    visit (p) {
+      const now = stack[at]
+      if (now && now.space === p.space && now.folder === p.folder) return
+      stack.length = at + 1
+      stack.push({ space: p.space, folder: p.folder })
+      if (stack.length > max) stack.shift()
+      at = stack.length - 1
+    },
+    /** @returns {Place | null} the place to show, or null at the start */
+    back () { return at > 0 ? stack[--at] : null },
+    /** @returns {Place | null} */
+    forward () { return at < stack.length - 1 ? stack[++at] : null },
+    get canBack () { return at > 0 },
+    get canForward () { return at < stack.length - 1 }
+  }
+}
+
 // a shared collator: String.localeCompare builds one per call, ten times slower on a long list
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
 export const compareNames = (/** @type {string} */ a, /** @type {string} */ b) => collator.compare(a, b)

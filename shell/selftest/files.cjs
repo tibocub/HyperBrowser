@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
   /** Double-click the entry called `name` in the open folder. */
   const enter = async (/** @type {string} */ name) => {
     await until(`[...document.querySelectorAll('[data-id] .title')].some((t) => t.textContent === ${JSON.stringify(name)})`)
-    await js(`[...document.querySelectorAll('[data-id] .title')].find((t) => t.textContent === ${JSON.stringify(name)}).closest('[data-id]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); 0`)
+    await js(`[...document.querySelectorAll('[data-id] .title')].find((t) => t.textContent === ${JSON.stringify(name)}).closest('[data-id]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); 0`)
     await until(`document.querySelector('.crumb[aria-current]')?.textContent === ${JSON.stringify(name)} && !document.querySelector('.sub').textContent.includes('Loading')`)
     await wait(200)
   }

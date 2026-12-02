@@ -1,7 +1,7 @@
 // The Files app's adapter contract (sites/files/lib/api.js): the same assertions on the mock and on the real
 // hyper.files (the engine over SwarmFS), so one drops in for the other (spec 038).
 import test from 'brittle'
-import { engine, siteFolder } from './helpers.js'
+import { engine, siteFolder, tmpDir } from './helpers.js'
 import { createMock } from '../sites/files/lib/mock.js'
 import { codeOf } from '../sites/files/lib/logic.js'
 
@@ -13,7 +13,9 @@ async function real (t) {
   await e.rpc.request('site.consent', { key, allow: true })
   await e.rpc.request('site.permit', { key, permission: 'files', allow: true })
   const call = (method) => (...args) => e.rpc.request('site.call', { key, method: 'files.' + method, args })
-  return new Proxy({ seed: new Proxy({}, { get: (_, m) => call('seed.' + m) }) }, { get: (o, m) => m === 'then' ? undefined : o[m] ?? call(m) })
+  // download(space, ids) is the page's: the folder is the shell's dialog's, here a temp one
+  const download = (space, ids) => call('download')(space, ids, tmpDir(t, 'download'))
+  return new Proxy({ download, seed: new Proxy({}, { get: (_, m) => call('seed.' + m) }) }, { get: (o, m) => m === 'then' ? undefined : o[m] ?? call(m) })
 }
 
 /** @param {any} api */
@@ -43,6 +45,9 @@ async function contract (t, api) {
   t.alike([typeof set.deviceName, typeof set.minFree], ['string', 'number'], 'settings')
   t.ok((await api.devices()).some((d) => d.current), 'devices')
   t.ok((await api.members(space.key)).some((m) => m.you && m.role === 'owner'), 'members')
+  const got = await api.download(space.key, [a.id])
+  t.alike([typeof got.path, got.count], ['string', 0], 'download: a folder with no files')
+  t.is(codeOf(await api.download(space.key, ['nothing-here']).catch((e) => e)), 'NOT_FOUND', 'download: no such entry')
   await api.cancel('nothing-is-fetching')
   const bw = await api.bandwidth()
   t.alike(Object.keys(bw).sort(), ['down', 'downRate', 'limit', 'up', 'upRate'], 'bandwidth')

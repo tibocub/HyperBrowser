@@ -92,6 +92,7 @@ export function files ({ sfs, dir, seed }) {
       case 'emptyTrash': return sfs.emptyTrash()
       case 'open': return open(a, b)
       case 'reveal': return reveal(a, b)
+      case 'download': return download(a, b, c)
       case 'cancel': fetching.get(id(a))?.stop.abort(); return true
       case 'bandwidth': return bandwidth()
       case 'drop': return drop(a, b, c)
@@ -233,6 +234,54 @@ export function files ({ sfs, dir, seed }) {
     })().finally(() => fetching.delete(e.id))
     done.catch(() => {})
     fetching.set(e.id, { stop, done })
+    return done
+  }
+
+  /**
+   * Copies files to a folder the person chose (the shell's dialog gave `dest`): a folder keeps its structure, a taken
+   * name gets a number. One stop for the whole download: `cancel` of any selected id ends it.
+   * @param {unknown} key @param {unknown} ids @param {unknown} dest
+   */
+  async function download (key, ids, dest) {
+    const d = await space(key)
+    if (!Array.isArray(ids) || !ids.length || ids.length > DROP_MAX || !ids.every(str)) throw error('INVALID_PARAMS', `download takes 1 to ${DROP_MAX} ids`)
+    if (!str(dest) || !path.isAbsolute(dest) || !(await fs.promises.stat(dest).catch(() => null))?.isDirectory()) throw error('INVALID_PARAMS', 'download needs a folder')
+    const stop = stopper()
+    let count = 0
+    /** @param {string} into @param {string} wanted */
+    const freeName = async (into, wanted) => {
+      if (wanted === '.' || wanted === '..' || /[\\/\0]/.test(wanted)) throw error('INVALID_NAME', 'not a usable name') // a peer's names are not trusted
+      for (let n = 2, name = wanted; ; name = wanted.replace(/(\.[^.]*)?$/, ` ${n++}$1`)) if (!(await fs.promises.lstat(path.join(into, name)).catch(() => null))) return name
+    }
+    /** @param {any} e @param {string} into @returns {Promise<void>} */
+    const put = async (e, into) => {
+      if (stop.signal.aborted) throw error('CANCELLED', 'cancelled')
+      const at = path.join(into, await freeName(into, e.name))
+      if (e.kind === 'folder') {
+        await fs.promises.mkdir(at)
+        for (let after = /** @type {string | undefined} */ (undefined); ;) {
+          const r = await d.list(e.id, { after, limit: PAGE_MAX })
+          for (const child of r.items) await put(child, at)
+          if (r.items.length < PAGE_MAX) break
+          after = r.items[r.items.length - 1].id
+        }
+      } else {
+        const got = await d.fetch(e.id, at, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) }).catch(async (/** @type {unknown} */ err) => {
+          // SwarmFS leaves its resume marker (`<name>.part…`) beside a stopped fetch: not in the person's folder
+          for (const left of await fs.promises.readdir(into)) if (left.startsWith(path.basename(at) + '.part')) await fs.promises.rm(path.join(into, left), { force: true })
+          throw err
+        })
+        if (path.resolve(got.path) !== at) await fs.promises.copyFile(got.path, at, fs.constants.COPYFILE_EXCL) // already held here: fetch gives that path, no copy
+        count++
+      }
+    }
+    const done = (async () => {
+      for (const i of ids) await put(await d.get(i), dest)
+      await announce(d, /** @type {string} */ (key))
+      return { path: dest, count }
+    })().finally(() => { for (const i of ids) if (fetching.get(i)?.stop === stop) fetching.delete(i) })
+    done.catch(() => {})
+    for (const i of ids) if (!fetching.has(i)) fetching.set(i, { stop, done: /** @type {Promise<any>} */ (done) })
     return done
   }
 

@@ -67,6 +67,8 @@ export function createFiles (ctx) {
   /** @type {Map<string, { done: number, size: number }>} */
   const progress = new Map()
   let perRow = 1
+  /** @type {string[] | null} */
+  let downloading = null
 
   const canEdit = () => space.role !== 'reader'
 
@@ -79,7 +81,7 @@ export function createFiles (ctx) {
   const chipBtns = /** @type {Array<[Filter, string]>} */ ([['all', 'All'], ['device', 'On this device'], ['unavailable', 'Unavailable']]).map(([f, label]) =>
     h('button', { type: 'button', class: 'hb-chip', 'aria-pressed': String(f === filter), onclick: () => setFilter(f) }, label))
   const sortBtn = h('button', { type: 'button', class: 'sortbtn', 'aria-haspopup': 'menu', onclick: () => sortMenu() })
-  const segBtns = ['list', 'grid'].map((v) => h('button', { type: 'button', 'aria-pressed': String(v === view), 'aria-label': v === 'list' ? 'List view' : 'Grid view', title: v === 'list' ? 'List view' : 'Grid view', onclick: () => setView(v) }, icon(v)))
+  const segBtns = ['list', 'grid'].map((v) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === view), tabindex: v === view ? 0 : -1, 'aria-label': v === 'list' ? 'List view' : 'Grid view', title: v === 'list' ? 'List view' : 'Grid view', onclick: () => setView(v) }, icon(v)))
   const selbar = h('div', { class: 'selbar', hidden: true, role: 'toolbar', 'aria-label': 'Selected items' })
   const banner = h('div', { class: 'banner', hidden: true, role: 'status' })
   const thead = h('div', { class: 'thead hb-row', role: 'presentation' })
@@ -93,7 +95,7 @@ export function createFiles (ctx) {
     h('button', { type: 'button', class: 'linkish', onclick: () => ctx.help() }, 'How it works'))
   const el = h('section', { class: 'files', 'aria-label': 'Files' },
     h('div', { class: 'f-head' }, h('div', { class: 'f-titles' }, crumbs, title, sub), h('div', { class: 'f-actions' }, shareBtn, newBtn)),
-    h('div', { class: 'viewbar' }, h('div', { class: 'hb-chips', role: 'group', 'aria-label': 'Show' }, ...chipBtns), h('div', { class: 'viewopts' }, sortBtn, h('div', { class: 'hb-seg', role: 'group', 'aria-label': 'View' }, ...segBtns))),
+    h('div', { class: 'viewbar' }, h('div', { class: 'hb-chips', role: 'group', 'aria-label': 'Show' }, ...chipBtns), h('div', { class: 'viewopts' }, sortBtn, h('div', { class: 'hb-seg', role: 'radiogroup', 'aria-label': 'View', onkeydown: viewKeys }, ...segBtns))),
     selbar, banner, table, foot)
 
   // ---- data
@@ -244,8 +246,16 @@ export function createFiles (ctx) {
   function setView (v) {
     view = v
     save('view', v)
-    segBtns.forEach((b, i) => b.setAttribute('aria-pressed', String((['list', 'grid'])[i] === v)))
+    segBtns.forEach((b, i) => { const on = ['list', 'grid'][i] === v; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1 })
     drawThead(); paint(true)
+  }
+  /** Arrows move the choice, as in any radio group. @param {KeyboardEvent} ev */
+  function viewKeys (ev) {
+    const to = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[/** @type {'ArrowLeft'} */ (ev.key)]
+    if (!to) return
+    ev.preventDefault()
+    const next = segBtns[(segBtns.findIndex((b) => b.tabIndex === 0) + to + segBtns.length) % segBtns.length]
+    next.click(); next.focus()
   }
 
   function sortMenu () {
@@ -389,6 +399,9 @@ export function createFiles (ctx) {
     if (!sel.size) return
     const list = selected()
     fill(selbar, h('span', { class: 'count' }, `${sel.size} selected`),
+      downloading
+        ? h('button', { type: 'button', onclick: () => api.cancel(downloading?.[0] ?? '') }, 'Cancel download') // one stop for all its ids
+        : h('button', { type: 'button', onclick: () => download(list) }, 'Download'),
       h('button', { type: 'button', disabled: !canEdit(), title: canEdit() ? '' : NOT_EDITOR, onclick: () => moveDialog(list) }, 'Move'),
       h('button', { type: 'button', disabled: !canEdit(), title: canEdit() ? '' : NOT_EDITOR, onclick: () => removeDialog(list) }, 'Delete'),
       h('button', { type: 'button', onclick: () => { sel.clear(); paint(true) } }, 'Clear'))
@@ -401,10 +414,8 @@ export function createFiles (ctx) {
     // on a phone or a tablet a tap opens; once something is selected a tap selects
     if ((narrow() || matchMedia('(pointer: coarse)').matches) && sel.size === 0 && !ev.ctrlKey && !ev.shiftKey) { openEntry(e); return }
     pick(e.id, { ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey })
-  })
-  scroller.addEventListener('dblclick', (ev) => {
-    const row = /** @type {HTMLElement | null} */ (/** @type {Element} */ (ev.target).closest('[data-id]'))
-    if (row) openEntry(shown[Number(row.dataset.i)])
+    // not a `dblclick` listener: the first click redraws the rows, so the browser has no second click on the same row to double
+    if (ev.detail === 2 && !ev.ctrlKey && !ev.shiftKey && !ev.metaKey) openEntry(e)
   })
   scroller.addEventListener('keydown', (ev) => {
     if (ev.target !== scroller || !shown.length) return
@@ -458,6 +469,7 @@ export function createFiles (ctx) {
     popMenu([
       { label: 'Open', disabled: many, run: () => openEntry(e) },
       { label: 'Show in folder', disabled: many || e.kind === 'folder' || !here, why: here || many || e.kind === 'folder' ? undefined : 'Not on this device', run: () => reveal(e) },
+      { label: many ? `Download ${list.length} items` : 'Download', run: () => download(list) },
       { label: unkeep ? 'Stop keeping on this device' : 'Keep on this device', disabled: !files.length, why: files.length ? undefined : 'Files only', run: () => keep(files, !unkeep) },
       null,
       { label: 'Rename', disabled: many || !canEdit(), why, run: () => renameDialog(e) },
@@ -492,6 +504,20 @@ export function createFiles (ctx) {
       updateBar(e.id)
       if (codeOf(err) !== 'CANCELLED') toast(`${e.name}: ${errorText(err)}`, { error: true })
     }
+  }
+  /** A copy where the person chooses (the shell's dialog), not in the cache. @param {Entry[]} list */
+  async function download (list) {
+    const ids = list.map((e) => e.id)
+    downloading = ids
+    drawSelbar()
+    try {
+      const r = await api.download(space.key, ids)
+      toast(`Downloaded ${r.count === 1 ? '1 file' : r.count + ' files'} to ${r.path}`)
+      ctx.say(`Downloaded ${list.length === 1 ? list[0].name : list.length + ' items'} to ${r.path}`)
+    } catch (err) {
+      for (const id of ids) { progress.delete(id); updateBar(id) }
+      if (codeOf(err) !== 'CANCELLED') toast(errorText(err), { error: true })
+    } finally { downloading = null; drawSelbar() }
   }
   /** @param {Entry} e */
   async function reveal (e) { try { await api.reveal(space.key, e.id) } catch (err) { toast(errorText(err), { error: true }) } }
@@ -663,6 +689,8 @@ export function createFiles (ctx) {
     el, show, refresh, moveInto, newFolder,
     /** @returns {string} */
     get folder () { return folder },
+    /** The folder above the one shown, or null at the top. @returns {string | null} */
+    get parent () { return folder === space.key ? null : (trail[trail.length - 2]?.id ?? space.key) },
     focus () { scroller.focus() },
     /** @param {Space} s */
     setSpace (s) { space = s }

@@ -124,6 +124,18 @@ test('two devices: invite, join, roles, fetch with progress, bin and restore', a
   t.is(await codeOf(opening), 'CANCELLED', 'cancel stops the fetch')
   t.absent(fs.existsSync(path.join(b.dir, 'app-storage', huge.hash + '.bin')), 'and leaves nothing')
 
+  // download: a copy where the person chose (the shell's dialog gives the folder), not in the cache; one cancel stops it
+  const dest = tmpDir(t, 'dl')
+  t.alike(await b.f('download', s.key, [added.id], dest), { path: dest, count: 1 })
+  t.is(fs.statSync(path.join(dest, 'big.bin')).size, size, 'the copy is in the chosen folder')
+  const cancelled = tmpDir(t, 'dl-cancel')
+  const downloading = b.f('download', s.key, [huge.id], cancelled)
+  let over = false
+  downloading.then(() => { over = true }, () => { over = true })
+  while (!over) { await b.f('cancel', huge.id); await sleep(10) }
+  t.is(await codeOf(downloading), 'CANCELLED', 'cancel stops a download')
+  t.alike(fs.readdirSync(cancelled), [], 'and leaves nothing in the folder')
+
   await b.f('remove', s.key, added.id)
   const bin = await eventually(async () => { const x = await a.f('bin', s.key); return x.length ? x : null }, 60000, 200)
   t.is(bin[0].name, 'big.bin')
@@ -205,6 +217,30 @@ test('two devices as the app uses them: holders shown, rename, role change, pin,
   const bin = await eventually(async () => { const x = await a.f('bin', s.key); return x.length ? x : null }, 60000, 200)
   t.is(bin[0].name, 'plan v2.txt')
   t.is((await a.f('restore', s.key, bin[0].id)).name, 'plan v2.txt', 'restored by the other device')
+})
+
+test('download: files and folders to a chosen folder, names, the page cannot name a path', async (t) => {
+  t.timeout(120000)
+  const a = await filer(t)
+  const s = await a.f('create', 'Mine')
+  const tree = path.join(tmpDir(t, 'tree'), 'Pics')
+  fs.mkdirSync(path.join(tree, 'in'), { recursive: true })
+  fs.writeFileSync(path.join(tree, 'in', 'x.txt'), 'x')
+  fs.writeFileSync(path.join(tree, 'top.txt'), 'top')
+  const [folder, file] = await a.f('drop', s.key, s.key, [tree, write(t, 'a.txt', 'hello')])
+  const dest = tmpDir(t, 'dest')
+  const r = await a.f('download', s.key, [folder.id, file.id], dest)
+  t.alike(r, { path: dest, count: 3 })
+  t.is(fs.readFileSync(path.join(dest, 'Pics', 'in', 'x.txt'), 'utf-8'), 'x', 'a folder keeps its structure')
+  t.is(fs.readFileSync(path.join(dest, 'Pics', 'top.txt'), 'utf-8'), 'top')
+  t.is(fs.readFileSync(path.join(dest, 'a.txt'), 'utf-8'), 'hello')
+  await a.f('download', s.key, [folder.id, file.id], dest)
+  t.is(fs.readFileSync(path.join(dest, 'a 2.txt'), 'utf-8'), 'hello', 'a taken name gets a number')
+  t.ok(fs.existsSync(path.join(dest, 'Pics 2', 'in', 'x.txt')), 'and so does a folder')
+  t.is(await codeOf(a.f('download', s.key, [file.id], 'relative')), 'INVALID_PARAMS', 'a folder to copy to is needed')
+  t.is(await codeOf(a.f('download', s.key, [file.id], path.join(dest, 'a.txt'))), 'INVALID_PARAMS', 'a file is not a folder')
+  t.is(await codeOf(a.f('download', s.key, [], dest)), 'INVALID_PARAMS')
+  t.is(await codeOf(a.f('download', s.key, ['nope'], dest)), 'NOT_FOUND')
 })
 
 test('an import tells its copy, hashing and announce, rate-bounded, and can be cancelled; the bandwidth meter', async (t) => {

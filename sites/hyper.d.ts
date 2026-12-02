@@ -406,6 +406,8 @@ declare namespace Hyper {
       /** Fetches into the cache, then the system opens it; opened is false for an executable type (only shown in its folder). */
       open (space: Key, id: string): Promise<{ path: string, opened: boolean }>
       reveal (space: Key, id: string): Promise<true>
+      /** Copies the files (a folder: its files, same structure) to a folder the person picks in HyperBrowser's dialog; `cancel` of any id stops it. CANCELLED if no folder is picked. */
+      download (space: Key, ids: string[]): Promise<{ path: string, count: number }>
       /** Stops the fetch of that entry, or the import (addFiles, addFolder, drop) whose progress event had that id. */
       cancel (id: string): Promise<true>
       addFiles (space: Key, folder: string): Promise<FilesEntry[]>

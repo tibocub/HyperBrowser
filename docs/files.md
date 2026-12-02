@@ -69,7 +69,7 @@ space's key for the top). Errors are `ApiError` with SwarmFS's codes (`NOT_FOUND
 | Spaces | `spaces()` → `Space[]` (`key`, `name`, `role`, `members`, `online`, `state`: `'ok'` or `'offline'`), `create(name)`, `join(code)`, `leave(space)` |
 | Entries | `list(space, folder, { after, limit })` → `{ items, complete }` (pages of 100; `after` is the last id), `get(space, id)`, `mkdir(space, parent, name)`, `rename(space, id, name)`, `move(space, id, folder)`, `remove(space, id)` |
 | Bin and trash | `bin(space)`, `restore(space, id)`, `emptyBin(space)` → `{ removed, kept }`, `trash()`, `emptyTrash()` |
-| Bytes | `open(space, id)` → `{ path, opened }` (fetches, then opens; `opened: false`: an executable, only shown), `reveal(space, id)`, `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
+| Bytes | `open(space, id)` → `{ path, opened }` (fetches, then opens; `opened: false`: an executable, only shown), `reveal(space, id)`, `download(space, ids)` → `{ path, count }` (copies to a folder the person picks, keeping a folder's structure; not the cache), `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
 | Reach | `swarm(space)` → `{ devices, online, available }`, `recent(limit)`, `storage()` → `{ free, total, held }` |
 | People | `members(space, folder?)`, `invite(space, { role, uses, expires, folder? })` → code, `revokeInvite`, `setRole(space, identity, role, folder?)`, `removeMember(space, identity, folder?)` |
 | Linked folders | `links()` → `{ path, space, folder, paused, count? }`, `link(space, folder)`, `unlink(path)`, `confirm(path)`, `ignore(path)`, `setIgnore(path, text)` |
@@ -136,7 +136,15 @@ page). Only the rows in view (plus a few) are in the DOM: `windowRows` in `logic
 **Selection and keys.** Click selects; Ctrl and Shift extend; double-click or Enter opens; Space toggles; arrows, Home,
 End, Page keys move; F2 renames; Delete deletes; Ctrl A selects all; Menu or Shift F10 opens the actions menu. A tap
 opens on a phone until something is selected, then it selects. Rows drag onto folders (rows, breadcrumbs, the tree) to move;
-files dropped from the system upload.
+files dropped from the system upload. Double-click is read from the click's `detail`, not a `dblclick` listener: the first
+click redraws the rows. The List and Grid buttons are a radio group (`aria-checked`, arrows move the choice), saved per
+device. **Download** (the menu and the selection bar) calls `download(space, ids)`: the shell's folder dialog gives the
+destination and the engine copies what the ids name there (a folder keeps its structure); the selected rows show the
+progress, and "Cancel download" in the selection bar stops it.
+
+**Back, Forward, Up.** The top bar's buttons, Alt+Left, Alt+Right and the mouse's side buttons walk `createHistory` in
+`logic.js`: the places visited (a space and a folder; Home is a place with no folder), kept by the app, across spaces; not
+the browser's history. A new place after Back drops the forward ones. Up opens the folder above.
 
 **Responsive** (the theme's `.hb-panels`): wide, three columns; under 1100 px the People panel slides over the content;
 under 700 px the sidebar is a drawer, the bottom nav is Home, Files, +, Activity, People, dialogs and menus are bottom
@@ -144,7 +152,7 @@ sheets and targets are 40 px. Dialogs trap focus (native `showModal`) and give i
 
 ## Tests
 
-- `test/files.test.js`: sorting, filters, the virtual window, search, text helpers, the icon grids, and the mock's behaviour.
+- `test/files.test.js`: sorting, filters, the history stack, the virtual window, search, text helpers, the icon grids, and the mock's behaviour.
 - `shell/selftest/files.cjs` (in `npm run test:sandbox`): every screen at 375, 768 and 1440 px, light and dark; no page
   scroll, no script error, 40 px targets on a phone; the 10 000-entry folder draws a window of rows. `FILES_SHOTS=<folder>`
   saves a screenshot of each case.
