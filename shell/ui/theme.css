@@ -100,13 +100,13 @@
    CSS (the page's author CSS wins over this user stylesheet). Unlayered, so they beat the layered defaults above.
    Square, whole pixels, 2px hard shadows; own tokens, dark through prefers-color-scheme. Keys: sites/menu.js */
 :root {
-  --hb-ink: #000; --hb-paper: #fff; --hb-accent: #1f4fd1; --hb-px: 1px;
+  --hb-ink: #000; --hb-paper: #fff; --hb-accent: #1f4fd1; --hb-dim: #767676; --hb-px: 1px;
   @media (resolution: 1.25dppx) { --hb-px: calc(1px / 1.25); }
   @media (resolution: 1.5dppx) { --hb-px: calc(1px / 1.5); }
   @media (resolution: 1.75dppx) { --hb-px: calc(1px / 1.75); }
   @media (resolution: 2.25dppx) { --hb-px: calc(2px / 2.25); }
   @media (resolution: 2.5dppx) { --hb-px: calc(2px / 2.5); }
-  @media (prefers-color-scheme: dark) { --hb-ink: #fff; --hb-paper: #000; --hb-accent: #8ea8ff; }
+  @media (prefers-color-scheme: dark) { --hb-ink: #fff; --hb-paper: #000; --hb-accent: #8ea8ff; --hb-dim: #999; }
 }
 /* scrollbars, for every page and every scroll box: the desk's dither for the track, a paper box for the thumb, whole
    pixels. Unlayered, so a page with CSS of its own keeps them (its own ::-webkit-scrollbar still wins). Not
@@ -150,6 +150,9 @@
 :is(.hb-menu, .hb-popover) { box-sizing: border-box; min-width: 180px; max-width: calc(100vw - 16px); margin: 0; padding: 4px;
   background: var(--hb-paper); color: var(--hb-ink); border: 1px solid var(--hb-ink); box-shadow: 2px 2px 0 var(--hb-ink); z-index: 20; }
 .hb-popover { padding: 12px 16px; }
+/* a menu as wide as the button it drops from (set width and max-width on it): long labels wrap */
+.hb-menu.is-fit { min-width: 0; }
+.hb-menu.is-fit > button { white-space: normal; overflow-wrap: anywhere; }
 .hb-menu > button { display: block; width: 100%; margin: 0; padding: 5px 14px; border: 0; box-shadow: none; text-align: left; font-weight: 400; white-space: nowrap; transform: none; }
 .hb-menu > button:is(:hover, :focus-visible) { background: var(--hb-ink); color: var(--hb-paper); outline: 0; }
 .hb-menu > button:disabled { background: var(--hb-paper); color: var(--hb-ink); text-decoration: line-through; cursor: default; }
@@ -167,6 +170,10 @@ dialog:is(.hb-dialog, .hb-sheet) > h2:first-child { margin-top: 0; }
 .hb-row { display: grid; align-items: center; gap: 8px; box-sizing: border-box; min-height: 36px; padding: 4px 12px; border-bottom: 1px dotted var(--hb-ink); cursor: default; }
 .hb-row:hover { box-shadow: inset 0 0 0 1px var(--hb-ink); }
 .hb-row[aria-selected="true"] { background: var(--hb-accent); color: var(--hb-paper); border-bottom-color: var(--hb-paper); }
+/* something that is there but can't be used now (a file nobody holds online): muted text, dimmed icon; 4.5:1 on both papers */
+.hb-dim:not([aria-selected="true"]) { color: var(--hb-dim); }
+.hb-dim:not([aria-selected="true"]) .hb-badge { border-color: currentColor; }
+.hb-dim .ico { opacity: .6; }
 .hb-row:focus-visible { outline: 2px solid var(--hb-ink); outline-offset: -2px; }
 .hb-row[aria-selected="true"]:focus-visible { outline-color: var(--hb-paper); }
 /* progress: <progress class="hb-progress">, the accent fills */

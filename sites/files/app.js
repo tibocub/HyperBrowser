@@ -4,7 +4,7 @@
 import { connect, errorText } from './lib/api.js'
 import { h, fill } from './lib/dom.js'
 import { icon } from './lib/icon.js'
-import { initials, sizeText, fileKind, search, createHistory } from './lib/logic.js'
+import { initials, sizeText, fileKind, search } from './lib/logic.js'
 import { createActivity } from './lib/activity.js'
 import { createFiles } from './lib/files.js'
 import { createTransfers, meterButton, jobList, transferPanel } from './lib/transfers.js'
@@ -52,7 +52,7 @@ const files = createFiles({
     tree.select(pathOf(current.folder))
     drawNav()
   },
-  onFolder (s, id) { current.folder = id; tree.select(pathOf(id)); persist(); arrive({ space: s, folder: id }); drawNav() }
+  onFolder (s, id) { current.folder = id; tree.select(pathOf(id)); persist(); drawNav() }
 })
 const current = { folder: '' }
 /** @param {string} id */
@@ -110,7 +110,7 @@ function drawSwitcher () {
 
 function spaceMenu () {
   popMenu([...spaces.map((s) => ({ label: (s.key === space?.key ? '✓ ' : '   ') + s.name + (s.state === 'offline' ? ' (offline)' : ''), run: () => openSpace(s.key, undefined, undefined, route === 'home' ? 'home' : undefined) })),
-    null, { label: 'Create a space', run: () => createSpace() }, { label: 'Join a space', run: () => joinSpace() }], { ...anchor(switcher), label: 'Spaces', back: switcher })
+    null, { label: 'Create a space', run: () => createSpace() }, { label: 'Join a space', run: () => joinSpace() }], { ...anchor(switcher), width: switcher.getBoundingClientRect().width, label: 'Spaces', back: switcher })
 }
 /** @param {HTMLElement} b */
 const anchor = (b) => { const r = b.getBoundingClientRect(); return { x: r.left, y: r.bottom + 2 } }
@@ -133,36 +133,13 @@ const deviceBtn = h('button', { type: 'button', class: 'devicebtn', 'aria-haspop
 const peopleBtn = h('button', { type: 'button', class: 'icon-btn only-medium', 'aria-label': 'People', 'aria-expanded': 'false', onclick: () => toggleDrawer('side') }, icon('people'))
 let deviceName = 'Laptop'
 
-// Back, Forward and Up over the places visited (a space and a folder, Home too), not the browser's history
-const places = createHistory()
-let walking = false // a step through the history is not a new place
-/** @param {import('./lib/logic.js').Place} p */
-function arrive (p) { if (!walking) places.visit(p) }
-/** @param {import('./lib/logic.js').Place | null} p */
-async function walk (p) {
-  if (!p) return
-  walking = true
-  try { if (p.folder && p.space) await openSpace(p.space, p.folder); else if (p.space) await openSpace(p.space, undefined, undefined, 'home'); else go('home') } finally { walking = false; drawNav() }
-}
+// Back and Forward are the shell's: every place is a history entry (persist), and popstate shows it again
 const goUp = () => { const up = route === 'files' ? files.parent : null; if (up && space) openSpace(space.key, up) }
-/** @param {string} label @param {string} ic @param {() => void} run */
-const navBtn = (label, ic, run) => h('button', { type: 'button', class: 'icon-btn', 'aria-label': label, title: label, onclick: run }, icon(ic))
-const backBtn = navBtn('Back (Alt+Left)', 'back', () => walk(places.back()))
-const forwardBtn = navBtn('Forward (Alt+Right)', 'forward', () => walk(places.forward()))
-const upBtn = navBtn('Up one folder', 'up', goUp)
+const upBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Up one folder', title: 'Up one folder', onclick: goUp }, icon('up'))
 function drawNav () {
-  backBtn.disabled = !places.canBack
-  forwardBtn.disabled = !places.canForward
   upBtn.disabled = !(route === 'files' && space && files.folder && files.folder !== space.key)
 }
-document.addEventListener('keydown', (e) => {
-  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
-  e.preventDefault()
-  walk(e.key === 'ArrowLeft' ? places.back() : places.forward())
-})
-// the mouse's side buttons (3 back, 4 forward)
-document.addEventListener('mouseup', (e) => { if (e.button === 3 || e.button === 4) { e.preventDefault(); walk(e.button === 3 ? places.back() : places.forward()) } })
-const navGroup = h('div', { class: 'navbtns', role: 'group', 'aria-label': 'Navigate' }, backBtn, forwardBtn, upBtn)
+const navGroup = h('div', { class: 'navbtns', role: 'group', 'aria-label': 'Navigate' }, upBtn)
 const topbar = h('header', { class: 'topbar' }, menuBtn, navGroup, searchBox, h('div', { class: 'topactions' }, peopleBtn, meterButton(transfers, () => showTransfers()), bell, deviceBtn))
 
 function drawBell () {
@@ -295,17 +272,34 @@ function go (r, refresh = true) {
   }
   closeDrawers()
   drawDevice()
-  if (refresh && space && (r === 'home' || r === 'files')) arrive({ space: space.key, folder: r === 'home' ? '' : current.folder })
   drawNav()
   if (refresh && r !== 'files') /** @type {{ refresh: () => void }} */ (views[/** @type {'home' | 'bin' | 'settings'} */ (r)]).refresh()
-  persist()
+  if (refresh || r !== 'files') persist() // the folder shown records the Files place itself (onFolder)
 }
 
-function persist () {
+let restoring = false // showing a place from the history is not a new one
+/** @param {boolean} [first] the start replaces the entry it was opened in */
+function persist (first = false) {
   store('route', route)
   if (space) store('space', space.key)
-  try { history.replaceState(null, '', '#' + [route, space?.key, route === 'files' ? current.folder : ''].map((x) => encodeURIComponent(x ?? '')).filter(Boolean).join('/')) } catch { /* a sandboxed frame */ }
+  const hash = '#' + [route, space?.key, route === 'files' ? current.folder : ''].map((x) => encodeURIComponent(x ?? '')).filter(Boolean).join('/')
+  if (restoring || hash === location.hash) return
+  try { history[first ? 'replaceState' : 'pushState'](null, '', hash) } catch { /* a sandboxed frame: no Back, the places still work */ }
 }
+
+/** Show the place the address names: the start, a reload, Back or Forward. */
+async function showHash () {
+  const [r, key, folder] = location.hash.slice(1).split('/').map(decodeURIComponent)
+  const to = ROUTES.includes(r) ? r : 'home'
+  restoring = true
+  try {
+    const s = spaces.find((x) => x.key === key)
+    if (s && s.key !== space?.key) await openSpace(s.key, undefined, undefined, 'home')
+    if (to === 'files' && space) await openSpace(space.key, folder || undefined)
+    else go(to)
+  } finally { restoring = false }
+}
+window.addEventListener('popstate', () => { showHash() })
 
 /** Show a folder of a space (the top by default) on the Files screen. @param {string} key @param {string} [folder] @param {string} [select] @param {string} [then] */
 async function openSpace (key, folder, select, then = 'files') {
@@ -342,14 +336,13 @@ api.on('members', () => reloadSpaces().then(loadMembers))
 api.on('change', drawStorage)
 
 // ---------------------------------------------------------------- start
-const [fromRoute, fromSpace, fromFolder] = location.hash.slice(1).split('/').map(decodeURIComponent)
 await reloadSpaces()
 await drawDevice()
 drawStorage()
 drawBell()
-if (!space) space = spaces.find((s) => s.key === (fromSpace || load('space'))) ?? spaces[0] ?? null
+if (!space) space = spaces.find((s) => s.key === (location.hash.slice(1).split('/').map(decodeURIComponent)[1] || load('space'))) ?? spaces[0] ?? null
 drawSwitcher()
 if (space) { searchInput.placeholder = 'Search in ' + space.name; await loadMembers(); side.refresh() }
-const start = ROUTES.includes(fromRoute) ? fromRoute : 'home'
-if (space) seedTree()
-if (start === 'files' && space) { files.setSpace(space); await openSpace(space.key, fromFolder || undefined) } else go(start)
+if (space) { files.setSpace(space); seedTree() }
+await showHash()
+persist(true)
