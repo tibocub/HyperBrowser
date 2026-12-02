@@ -12,7 +12,8 @@ export const APPS = [
   { id: 'preset:apps', folder: 'sites/apps', store: true },
   { id: 'preset:chat', folder: 'sites/chat' },
   { id: 'preset:contacts', folder: 'sites/contacts' },
-  { id: 'preset:ide', folder: 'sites/ide' }
+  { id: 'preset:ide', folder: 'sites/ide' },
+  { id: 'preset:files', folder: 'sites/files' }
 ]
 /**
  * @typedef {{ id: string, folder: string, instance?: string, store?: true }} App
