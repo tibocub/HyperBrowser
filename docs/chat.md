@@ -81,6 +81,26 @@ Contacts' **…** per friend (a button apart from **Message**, its menu floating
 Tab reaches its items, a choice, a click outside or Escape closes it, a refresh keeps it open) lists **Invite to
 "<circle>"** for each circle the person owns or administers (`contacts.circles()`), or "No circle to invite to".
 
+## Files space invitations
+
+Files' invite dialog (People panel → **+**, or **Share**) sends a space's invite to a friend or a group in Chat, so
+nobody copies a code into a message. The engine (`contacts.inviteToSpace(chat, code)`) writes a `message` with four
+more fields on Chat's `message` type, all read from the invite itself:
+
+- `space` (string): the invite code (`hg:…`); Chat never shows it as text, and `text` is only `Invitation to the files
+  space "<name>"`, so an older Chat shows no code either;
+- `spaceName` (string): the space's name; `spaceRole` (string): `editor` or `reader`; `spaceExpires` (float):
+  ms since the epoch, `0` never.
+
+Chat shows a card: **<sender> invites you to the files space "<name>" (editor, expires …)** with **Accept** and
+**Decline**. Accept calls `contacts.joinSpaceInvite(chat, message id)`: the engine reads the code from the message and
+joins, so the page never handles it. The outcome is this person's own mark in `hyper.mine` (`space:<message id>`):
+**joined** (the space is in Files from then on), **declined**, **expired** (past `spaceExpires`, or `INVITE_EXPIRED`),
+**revoked** (`INVITE_REVOKED`). Any other failure (such as `INVITE_USED_UP`: someone else took the one use) shows the
+reason with **Try again** and is not kept. The sender sees "You invited them to the files space …". In a group
+everyone reads the code in the record: the sender chose that group, and the invite's own uses decide who gets in.
+Declining only hides the card for that person; it doesn't revoke (Files' invite dialog does).
+
 ## Copies, Change key, Secure
 
 A conversation's **…** (next to its name) says "Kept by N of 5 copies, M online"

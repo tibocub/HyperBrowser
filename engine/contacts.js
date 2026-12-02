@@ -54,11 +54,13 @@ const noop = () => {}
  * @param {(app: string, key: string, on: boolean) => Promise<void>} opts.listInstance
  * @param {(app: string, key: string) => Promise<boolean>} opts.leaveInstance
  * @param {(method: string, p?: import('./types.js').Params) => Promise<any>} opts.circles the circles module's call: its answer depends on the method
+ * @param {(app: string) => Promise<Record<string, true>>} opts.listed an app's instances
+ * @param {(method: string, args: unknown[]) => Promise<any>} opts.filing the files module's call
  */
 // An anonymous identity (sam given) finds and is found over I2P, on a session of its own: these connections carry
 // contacts' own framing, not the engine's (whose spaces a stranger mustn't see). It isn't findable unless the person
 // turns it on: announcing its identity's topic tells anyone who knows its key when it's online.
-export function contacts ({ sfs, bootstrap, sam = null, joinInstance, listInstance, leaveInstance, circles }) {
+export function contacts ({ sfs, bootstrap, sam = null, joinInstance, listInstance, leaveInstance, circles, listed, filing }) {
   /** @param {Record<string, unknown>} s */
   const findableIn = (s) => (sam ? s[FINDABLE] === true : s[FINDABLE] !== false)
   /** @type {string | null} */
@@ -204,6 +206,9 @@ export function contacts ({ sfs, bootstrap, sam = null, joinInstance, listInstan
       case 'add': return add(a)
       case 'circles': return (/** @type {import('./circles.js').Circle[]} */ (await circles('circles.list'))).filter((x) => x.role === 'owner' || x.role === 'admin').map((x) => ({ key: x.key, name: x.name }))
       case 'inviteToCircle': return inviteToCircle(a, b)
+      case 'chats': return chats()
+      case 'inviteToSpace': return inviteToSpace(a, b)
+      case 'joinSpaceInvite': return joinSpaceInvite(a, b)
       case 'tell': return tell(a, b) // the engine's own (a project's invite), never a page's
       default: throw error('UNKNOWN_METHOD', 'no contacts.' + method)
     }
@@ -261,6 +266,50 @@ export function contacts ({ sfs, bootstrap, sam = null, joinInstance, listInstan
       await space.put('message', { text }) // a conversation whose types predate the fields: the text only
     }
     return true
+  }
+
+  // The conversations a page may send into: a friend's direct one and the groups.
+  async function chats () {
+    needChat()
+    const list = await all()
+    /** @type {Array<{ key: string, name: string, identity: string | null }>} */
+    const out = Object.entries(list).filter(([, c]) => c.state === 'friend' && c.chat).map(([identity, c]) => ({ key: c.chat, name: c.name || identity.slice(0, 8) + '…', identity }))
+    const taken = new Set(Object.values(list).map((c) => c.chat))
+    for (const key of Object.keys(await listed(/** @type {string} */ (chat)))) {
+      if (taken.has(key)) continue
+      try { out.push({ key, name: sfs.hg.space(key).name || 'Group', identity: null }) } catch {}
+    }
+    return out
+  }
+
+  // The card's facts come from the invite itself, never from the page. The code travels in the `space` field only,
+  // never in `text`, so a Chat that doesn't know the card shows no code.
+  /** @param {unknown} chatKey @param {unknown} code */
+  async function inviteToSpace (chatKey, code) {
+    if (!(await chats()).some((x) => x.key === chatKey)) throw error('NOT_FOUND', 'not one of your conversations')
+    let inv
+    try { inv = invites.decodeLink(/** @type {string} */ (code)) } catch { throw error('INVALID_PARAMS', 'not an invite') }
+    if (inv.public || z32.encode(inv.maker) !== me) throw error('INVALID_PARAMS', 'an invite you made')
+    const key = z32.encode(inv.space)
+    const space = (await filing('spaces', [])).find((/** @type {{ key: string }} */ x) => x.key === key)
+    if (!space) throw error('NOT_FOUND', 'not one of your files spaces')
+    try {
+      await sfs.hg.space(/** @type {string} */ (chatKey)).put('message', { text: `Invitation to the files space "${space.name}"`, space: code, spaceName: space.name, spaceRole: inv.role, spaceExpires: inv.expires })
+    } catch (err) {
+      if (/** @type {CodedError} */ (err).code === 'NOT_ALLOWED') throw err
+      throw error('NOT_SUPPORTED', "that conversation's Chat is out of date: it can't show the invitation")
+    }
+    return true
+  }
+
+  // The page names the message, not the code: only an invitation someone sent there is joined.
+  /** @param {unknown} chatKey @param {unknown} id */
+  async function joinSpaceInvite (chatKey, id) {
+    if (!(await chats()).some((x) => x.key === chatKey) || typeof id !== 'string') throw error('NOT_FOUND', 'not one of your conversations')
+    const { record: m } = await sfs.hg.space(/** @type {string} */ (chatKey)).get(id)
+    if (!m || typeof m.space !== 'string' || m.author === me) throw error('NOT_FOUND', 'no invitation from them there')
+    const joined = await filing('join', [m.space])
+    return { key: joined.key, name: joined.name }
   }
 
   /** @param {string} identity @param {string} text */

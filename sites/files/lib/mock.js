@@ -404,6 +404,12 @@ export function createMock (opts = {}) {
       s.invites.set(code, { role })
       return code
     },
+    async chats () { await tick(); return [{ key: 'chat-ada', name: 'Ada', identity: 'ada' }, { key: 'chat-ben', name: 'Ben', identity: 'ben' }, { key: 'chat-climbing', name: 'Climbing group', identity: null }] },
+    async sendInvite (chat, code) {
+      await tick()
+      if (!sps.some((s) => s.invites.has(code))) throw new ApiError('NOT_FOUND', 'not one of your invites')
+      return true
+    },
     async revokeInvite (space, code) { await tick(); sp(space).invites.delete(code) },
     async setRole (space, identity, role) {
       await tick()

@@ -220,6 +220,10 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
 .role-row .person { flex: 1; min-width: 0; }
 .role-row select { width: 120px; flex: none; }
 .copyrow { display: flex; gap: 10px; align-items: center; }
+.sendto { margin-top: 14px; }
+.sendto input { width: 100%; }
+.sendlist { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.sendlist .is-cursor { outline: 2px solid currentColor; }
 .scrollbox { max-height: 55vh; overflow: auto; }
 
 /* dialogs, menus, toasts */

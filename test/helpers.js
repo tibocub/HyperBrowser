@@ -78,7 +78,7 @@ export function siteApi (e, key, instance = null) {
     }
     api.instance = (k) => siteApi(e, key, String(k))
     api.contacts = {}
-    for (const m of ['me', 'setMe', 'list', 'request', 'accept', 'decline', 'remove', 'rename', 'link', 'add', 'circles', 'inviteToCircle']) api.contacts[m] = (...args) => call('contacts.' + m, args)
+    for (const m of ['me', 'setMe', 'list', 'request', 'accept', 'decline', 'remove', 'rename', 'link', 'add', 'circles', 'inviteToCircle', 'chats', 'inviteToSpace', 'joinSpaceInvite']) api.contacts[m] = (...args) => call('contacts.' + m, args)
     api.contacts.on = (fn) => subscribe('site.on', { event: 'contacts' }, fn)
     api.notifications = {}
     for (const m of ['unread', 'follow', 'unfollow', 'follows']) api.notifications[m] = (...args) => call('notifications.' + m, args)

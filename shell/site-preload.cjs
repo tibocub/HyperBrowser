@@ -102,7 +102,7 @@ function api (sub, instance = null) {
     }
     o.instance = (/** @type {unknown} */ key) => api(null, String(key))
     o.contacts = {}
-    for (const m of ['me', 'setMe', 'list', 'request', 'accept', 'decline', 'remove', 'rename', 'link', 'add', 'circles', 'inviteToCircle']) {
+    for (const m of ['me', 'setMe', 'list', 'request', 'accept', 'decline', 'remove', 'rename', 'link', 'add', 'circles', 'inviteToCircle', 'chats', 'inviteToSpace', 'joinSpaceInvite']) {
       o.contacts[m] = (/** @type {unknown[]} */ ...args) => invoke({ op: 'call', ...at, method: 'contacts.' + m, args })
     }
     o.contacts.on = (/** @type {() => void} */ fn) => subscribe({ op: 'on', ...at, event: 'contacts' }, () => fn())

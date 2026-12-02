@@ -10,6 +10,7 @@ import { createMock } from './mock.js'
 /**
  * @typedef {{ key: string, name: string, role: Role, members: number, online: number, state: 'ok' | 'offline' }} Space
  *   `offline`: no device that holds the space is reachable, so its tree can't be read now
+ * @typedef {{ key: string, name: string, identity: string | null }} Chat identity: set for a friend's direct conversation, null for a group
  * @typedef {{ identity: string, name: string, role: Role, you: boolean, online: boolean, devices: number, seen?: number }} Member
  * @typedef {{ id: string, name: string, current: boolean, online: boolean }} Device
  * @typedef {{ path: string, space: string, folder: string, paused: null | 'missing' | 'mass-delete' | 'removed' | 'in-bin', mode?: 'all' | 'chosen', count?: number }} Link
@@ -55,6 +56,8 @@ import { createMock } from './mock.js'
  * @property {(space: string, folder?: string) => Promise<Member[]>} members folder: the optional scope for per-folder permissions
  * @property {(space: string, o: { role: Role, uses: number, expires: number, folder?: string }) => Promise<string>} invite
  * @property {(space: string, code: string) => Promise<void>} revokeInvite
+ * @property {() => Promise<Chat[]>} chats the conversations an invite can be sent into: friends' and groups (needs the person's yes to contacts)
+ * @property {(chat: string, code: string) => Promise<true>} sendInvite writes the invite into that conversation as a card to accept or decline
  * @property {(space: string, identity: string, role: Role, folder?: string) => Promise<void>} setRole
  * @property {(space: string, identity: string, folder?: string) => Promise<void>} removeMember
  * @property {() => Promise<Link[]>} links
@@ -81,5 +84,7 @@ export { ApiError, errorText, codeOf } from './logic.js'
 export function connect ({ mock } = {}) {
   // any: the typedefs above are this app's own view of hyper.d.ts's `files`
   const real = /** @type {any} */ (globalThis).hyper?.files
-  return real ?? createMock(mock)
+  // the invite's delivery is Chat's: hyper.contacts, not hyper.files
+  const contacts = /** @type {any} */ (globalThis).hyper?.contacts
+  return real ? { ...real, chats: () => contacts.chats(), sendInvite: (/** @type {string} */ chat, /** @type {string} */ code) => contacts.inviteToSpace(chat, code) } : createMock(mock)
 }

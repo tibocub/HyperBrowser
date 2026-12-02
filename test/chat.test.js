@@ -1,8 +1,8 @@
 import test from 'brittle'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { engine, siteApi, codeOf, eventually, sleep } from './helpers.js'
-import { chat, copiesLine, circleOf, acceptLabel, deviceNotices, disappearLabel, ENCRYPTED, ENCRYPTED_KEPT, KEEP_HISTORY_TEXT, HIDE_HISTORY_TEXT, DISAPPEAR_NOTE, DISAPPEAR } from '../sites/chat/lib/chat.js'
+import { engine, siteApi, siteFolder, codeOf, eventually, sleep } from './helpers.js'
+import { chat, copiesLine, circleOf, acceptLabel, spaceOf, spaceOutcome, spaceFailure, deviceNotices, disappearLabel, ENCRYPTED, ENCRYPTED_KEPT, KEEP_HISTORY_TEXT, HIDE_HISTORY_TEXT, DISAPPEAR_NOTE, DISAPPEAR } from '../sites/chat/lib/chat.js'
 import { keepScroll, newLine } from '../sites/chat/lib/scroll.js'
 
 const FOLDER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'sites', 'chat')
@@ -257,4 +257,69 @@ test('the name is put when access turns full during a check that read waiting: n
   t.ok(await eventually(() => puts.length === 1, 5000), 'the name is put')
   t.alike(puts[0], ['profile', { name: 'Cleo' }])
   t.is(listener, null, 'and it stops listening once the name is in place')
+})
+
+test("a files space's invitation: sent from Files into a direct conversation or a group, a card to accept, decline or find expired, revoked", async (t) => {
+  t.timeout(300000)
+  const owner = await engine(t)
+  const { key } = await owner.rpc.request('site.publish', { folder: FOLDER })
+  const a = await person(t, key, 'Ann')
+  const b = await person(t, key, 'Bob')
+  const friend = await befriend(a, b)
+  const ofA = await contactOf(a, b)
+  // Files, on Ann's engine: asks for contacts and files
+  const { key: filesKey } = await a.e.rpc.request('site.publish', { folder: siteFolder(t, { manifest: { title: 'Files', permissions: ['space', 'files', 'contacts'] } }) })
+  await a.e.rpc.request('site.open', { key: filesKey })
+  await a.e.rpc.request('site.consent', { key: filesKey, allow: true })
+  for (const permission of ['files', 'contacts']) await a.e.rpc.request('site.permit', { key: filesKey, permission, allow: true })
+  const files = (method, ...args) => a.e.rpc.request('site.call', { key: filesKey, method: 'files.' + method, args })
+  const people = (method, ...args) => a.e.rpc.request('site.call', { key: filesKey, method: 'contacts.' + method, args })
+
+  const group = await a.c.group('Climbing')
+  const chats = await people('chats')
+  t.alike(chats.map((x) => [x.key, x.identity]).sort(), [[ofA.chat, b.id], [group.key, null]].sort(), 'a friend and a group, nothing else')
+  const space = await files('create', 'Team')
+  const code = await files('invite', space.key, { role: 'editor', uses: 1, expires: Date.now() + 3600e3 })
+  t.is(await codeOf(people('inviteToSpace', 'y'.repeat(52), code)), 'NOT_FOUND', 'only your conversations')
+  t.is(await codeOf(people('inviteToSpace', ofA.chat, 'hg:nope')), 'INVALID_PARAMS', 'only an invite')
+  t.is(await codeOf(people('inviteToSpace', ofA.chat, (await a.e.rpc.request('circles.create', { name: 'C' }).then((r) => a.e.rpc.request('circles.invite', { key: r.key }))).link)), 'NOT_FOUND', "a circle's invite is not a files space's")
+
+  t.is(await people('inviteToSpace', ofA.chat, code), true)
+  let m = null
+  await eventually(async () => (m = (await b.hyper.instance(friend.chat).query('message').latest(5)).items.find((x) => x.space)), 30000)
+  const card = spaceOf(m)
+  t.is(card.name, 'Team')
+  t.is(card.role, 'editor')
+  t.ok(card.expires > Date.now(), 'the role and the expiry come from the invite')
+  t.absent(m.text.includes(m.space), 'the code is never in the text')
+  t.is(spaceOutcome(card, undefined), null, 'open')
+  t.alike(spaceOutcome(card, { state: 'declined' }), { state: 'declined' }, "declining is the reader's own mark: nothing is joined")
+  t.is(await codeOf(a.hyper.contacts.joinSpaceInvite(ofA.chat, m.id)), 'NOT_FOUND', "the sender's own invitation isn't joined")
+  t.is(await codeOf(b.hyper.contacts.joinSpaceInvite(friend.chat, 'nope')), 'NOT_FOUND', 'a message that is no invitation')
+  t.is((await b.c.joinSpace(friend.chat, m.id)).name, 'Team', 'accepted: joined')
+  t.ok(await eventually(async () => (await files('members', space.key)).length === 2, 60000), 'Bob is in the space')
+
+  // a group: the invitation sits in the group's conversation
+  const g2 = await files('invite', space.key, { role: 'editor', uses: 1, expires: Date.now() + 1500 })
+  t.is(await people('inviteToSpace', group.key, g2), true)
+  t.ok((await a.hyper.instance(group.key).query('message').latest(5)).items.some((x) => x.space === g2), 'a group works too')
+
+  // expired: the card says so without asking, and a late accept reports it
+  const old = spaceOf({ space: 'hg:x', spaceExpires: Date.now() - 1000 })
+  t.alike(spaceOutcome(old, undefined), { state: 'expired' })
+  t.alike(spaceFailure({ code: 'INVITE_EXPIRED' }), { state: 'expired' })
+  t.alike(spaceFailure({ code: 'INVITE_REVOKED' }), { state: 'revoked' })
+  t.is(spaceFailure({ code: 'INVITE_USED_UP' }).state, 'failed')
+  t.is(spaceFailure({ code: 'X', message: 'boom' }).reason, 'boom')
+
+  // revoked before it is accepted
+  const c3 = await person(t, key, 'Cid')
+  const fromC = await befriend(a, c3)
+  const rcode = await files('invite', space.key, { role: 'editor', uses: 1 })
+  await people('inviteToSpace', (await contactOf(a, c3)).chat, rcode)
+  await files('revokeInvite', space.key, rcode)
+  let mc = null
+  await eventually(async () => (mc = (await c3.hyper.instance(fromC.chat).query('message').latest(5)).items.find((x) => x.space)), 30000)
+  const failed = await c3.c.joinSpace(fromC.chat, mc.id).then(() => null, (e) => spaceFailure(e))
+  t.is(failed?.state, 'revoked', 'a revoked invitation')
 })

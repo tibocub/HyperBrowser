@@ -237,3 +237,13 @@ export function errorText (err) {
   }
   return text[code] ?? (err && typeof err === 'object' && 'message' in err ? String(err.message) : String(err))
 }
+
+/**
+ * The conversations that match what was typed: names starting with it first, then names containing it.
+ * @param {import('./api.js').Chat[]} chats @param {string} q @param {number} [max]
+ */
+export function matchChats (chats, q, max = 8) {
+  const t = q.trim().toLowerCase()
+  const at = (/** @type {import('./api.js').Chat} */ c) => c.name.toLowerCase().indexOf(t)
+  return chats.filter((c) => at(c) >= 0).sort((x, y) => (at(x) > 0 ? 1 : 0) - (at(y) > 0 ? 1 : 0) || x.name.localeCompare(y.name)).slice(0, max)
+}

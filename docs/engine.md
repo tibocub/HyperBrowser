@@ -281,6 +281,15 @@ reaches: `contacts.me`, `contacts.get { identity }`, `contacts.request { identit
 the circle), and `contacts.setMe { name?, findable? }` → `true`. A page goes through `site.call` and the
 `contacts` permission (`NOT_ALLOWED` without it).
 
+A files space's invitation (Files sends, Chat shows; [chat.md](chat.md#files-space-invitations)) goes the same way,
+so neither app needs the other's permissions: `contacts.chats` → `[{ key, name, identity | null }]` (friends' direct
+conversations, `identity` set, and the Chat groups), `contacts.inviteToSpace(chat, code)` → `true` (a conversation
+of the list, else `NOT_FOUND`; the code must be an invite you made to one of your files spaces, else
+`INVALID_PARAMS` or `NOT_FOUND`; a Chat that predates the card's fields in that conversation: `NOT_SUPPORTED`) and
+`contacts.joinSpaceInvite(chat, message)` → `{ key, name }` (joins from the invitation's message id, never from a
+code the page names; your own message or a message with no invitation: `NOT_FOUND`; else `files.join`'s errors,
+`INVITE_EXPIRED`, `INVITE_REVOKED`, `INVITE_USED_UP`).
+
 ## Files
 
 `engine/files.js` implements the `files.*` site calls ([site-api.md](site-api.md#files)) over the engine's one SwarmFS,

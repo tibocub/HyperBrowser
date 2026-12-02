@@ -1,4 +1,4 @@
-import { chat, ROLES, MODERATORS, INVITERS, copiesLine, circleOf, acceptLabel, CHANGE_KEY, SECURE_TEXT, FORGET_TEXT, TRIM_TEXT, SUGGEST_SECURE, RENEW_WAITING, renewError, trimBefore, ENCRYPTED, ENCRYPTED_KEPT, KEEP_HISTORY_TEXT, HIDE_HISTORY_TEXT, DISAPPEAR, DISAPPEAR_NOTE, disappearLabel, deviceNotices } from './lib/chat.js'
+import { chat, ROLES, MODERATORS, INVITERS, copiesLine, circleOf, acceptLabel, spaceOf, spaceOutcome, spaceFailure, CHANGE_KEY, SECURE_TEXT, FORGET_TEXT, TRIM_TEXT, SUGGEST_SECURE, RENEW_WAITING, renewError, trimBefore, ENCRYPTED, ENCRYPTED_KEPT, KEEP_HISTORY_TEXT, HIDE_HISTORY_TEXT, DISAPPEAR, DISAPPEAR_NOTE, disappearLabel, deviceNotices } from './lib/chat.js'
 import { keepScroll, newLine } from './lib/scroll.js'
 
 /**
@@ -184,9 +184,42 @@ function conversation (conv) {
   return out
 }
 
+/** @type {{ [message: string]: string }} */
+const spaceFailed = {} // why a join failed, until it is tried again
+
+/** @param {Hyper.Record} m @param {import('./lib/chat.js').SpaceInvite} sp */
+function spaceCard (m, sp) {
+  const facts = `${sp.role}, ${sp.expires ? 'expires ' + new Date(sp.expires).toLocaleString() : 'never expires'}`
+  if (m.author === me.identity) return h('span', {}, `You invited them to the files space "${sp.name}" (${facts})`)
+  const saved = /** @type {import('./lib/chat.js').SpaceOutcome | undefined} */ (joined['space:' + m.id])
+  const out = spaceOutcome(sp, saved)
+  const says = { joined: `You joined "${sp.name}".`, declined: 'You declined it.', expired: 'It expired.', revoked: 'It was revoked.' }
+  const save = async (/** @type {import('./lib/chat.js').SpaceOutcome} */ o) => { joined['space:' + m.id] = o; await hyper.mine.set('space:' + m.id, /** @type {any} */ (o)) }
+  const failed = spaceFailed[m.id]
+  return h('span', { class: 'space-invite', role: 'group', 'aria-label': 'Invitation to a files space', style: 'display:inline-block; border:1px solid; padding:4px 8px' },
+    h('b', {}, nameOf(m.author)), ` invites you to the files space "${sp.name}" (${facts}). `,
+    out && out.state !== 'failed' ? h('span', {}, says[out.state])
+      : [failed ? h('span', { role: 'alert' }, 'Could not join: ' + failed + ' ') : null,
+        h('button', { onclick: () => act(async () => {
+          try {
+            const r = await c.joinSpace(view.key, m.id)
+            delete spaceFailed[m.id]
+            await save({ state: 'joined' })
+            notice = `You joined "${r.name || sp.name}": it is in Files now.`
+          } catch (e) {
+            const f = spaceFailure(/** @type {Hyper.Failure} */ (e))
+            if (f.state === 'failed') spaceFailed[m.id] = /** @type {string} */ (f.reason)
+            else await save(f)
+          }
+        }) }, failed ? 'Try again' : 'Accept'), ' ',
+        h('button', { onclick: () => act(() => save({ state: 'declined' })) }, 'Decline')])
+}
+
 // An Accept button only asks HyperBrowser: the page never joins a circle itself.
 /** @param {Hyper.Record} m */
 function body (m) {
+  const sp = spaceOf(m)
+  if (sp) return spaceCard(m, sp)
   const inv = circleOf(m)
   if (!inv) return h('span', { style: 'white-space:pre-wrap' }, m.text)
   if (m.author === me.identity) return h('span', {}, 'You invited them to the circle "' + inv.name + '"')

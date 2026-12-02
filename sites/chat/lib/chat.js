@@ -2,6 +2,8 @@
  * @typedef {Awaited<ReturnType<Hyper.Site['instances']['list']>>[number] & { direct: Hyper.Contact | null }} Conversation
  *   A group, or a direct conversation with a friend.
  * @typedef {{ link: string, name: string }} CircleInvite
+ * @typedef {{ name: string, role: string, expires: number }} SpaceInvite expires: 0 never
+ * @typedef {{ state: 'joined' | 'declined' | 'expired' | 'revoked' | 'failed', reason?: string }} SpaceOutcome
  */
 
 /** @type {Record<string, string>} */
@@ -69,6 +71,21 @@ export function renewError (err, nameOf = () => null) {
 
 /** @param {Hyper.Record} m a message @returns {CircleInvite | null} */
 export const circleOf = (m) => typeof m.circle === 'string' && m.circle.startsWith('hg:') ? { link: m.circle, name: m.circleName || 'a circle' } : null
+
+// A files space's invitation: the message carries the code in `space`, which the page never shows or sends on.
+/** @param {Hyper.Record} m a message @returns {SpaceInvite | null} */
+export const spaceOf = (m) => typeof m.space === 'string' && m.space.startsWith('hg:') ? { name: m.spaceName || 'a space', role: m.spaceRole || 'editor', expires: Number(m.spaceExpires) || 0 } : null
+
+/** @param {SpaceInvite} inv @param {SpaceOutcome | undefined} saved what this person did with it @returns {SpaceOutcome | null} null: still open */
+export const spaceOutcome = (inv, saved, now = Date.now()) => saved || (inv.expires && inv.expires < now ? { state: 'expired' } : null)
+
+/** @param {{ code?: string, message?: string }} err @returns {SpaceOutcome} */
+export function spaceFailure (err) {
+  if (err.code === 'INVITE_EXPIRED') return { state: 'expired' }
+  if (err.code === 'INVITE_REVOKED') return { state: 'revoked' }
+  if (err.code === 'INVITE_USED_UP') return { state: 'failed', reason: 'Someone else already used it.' }
+  return { state: 'failed', reason: err.message || 'Unknown error' }
+}
 
 /** @param {string} who @param {string} circle */
 export const acceptLabel = (who, circle) => `Accept ${who}'s invitation to "${circle}"`
@@ -205,6 +222,8 @@ export function chat (hyper) {
     /** @param {string} key */
     status: (key) => at(key).status(),
     /** @param {CircleInvite} inv */
-    joinCircle: (inv) => hyper.circles.join(inv.link, inv.name)
+    joinCircle: (inv) => hyper.circles.join(inv.link, inv.name),
+    /** The engine joins from the message, so the code never passes through this page. @param {string} key @param {string} id */
+    joinSpace: (key, id) => hyper.contacts.joinSpaceInvite(key, id)
   }
 }

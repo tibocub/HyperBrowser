@@ -1,7 +1,7 @@
 // The Files app's logic and its mock adapter (sites/files): sorting, filters, the virtual window, search, and
 // what the mock does that a real swarm does (pages, offline holders, errors, progress, cancel).
 import test from 'brittle'
-import { sortEntries, filterEntries, windowRows, createHistory, search, availability, sizeText, timeText, nameError, initials, fileKind, PAGE } from '../sites/files/lib/logic.js'
+import { sortEntries, filterEntries, windowRows, createHistory, search, availability, sizeText, timeText, nameError, initials, fileKind, PAGE, matchChats } from '../sites/files/lib/logic.js'
 import { createMock } from '../sites/files/lib/mock.js'
 import { describe, createActivity } from '../sites/files/lib/activity.js'
 import { nest } from '../sites/files/lib/tree.js'
@@ -149,6 +149,18 @@ test('activity lines: a Windows path gives its file name, a fetched file its ent
   t.alike(log.items.map((n) => n.text).sort(), ['Someone joined s.', 'plan.txt is on this device now.'])
 })
 
+test('invite: the search finds contacts and groups by what is typed, names starting with it first; the mock sends only a real invite', async (t) => {
+  const chats = [{ key: 'a', name: 'Ada', identity: 'i1' }, { key: 'b', name: 'Climbing group', identity: null }, { key: 'c', name: 'Blanca', identity: 'i2' }, { key: 'd', name: 'Ann', identity: 'i3' }]
+  t.alike(matchChats(chats, 'a').map((c) => c.key), ['a', 'd', 'c'], 'Ada and Ann start with it, Blanca only contains it')
+  t.alike(matchChats(chats, ' CLIMB ').map((c) => c.key), ['b'], 'case and spaces do not matter')
+  t.alike(matchChats(chats, 'zz'), [])
+  t.is(matchChats(chats, 'a', 2).length, 2, 'a cap')
+  const api = mock()
+  const [space] = await api.spaces()
+  const code = await api.invite(space.key, { role: 'editor', uses: 1, expires: 0 })
+  t.is(await api.sendInvite('chat-ada', code), true)
+  await t.exception(api.sendInvite('chat-ada', 'nope'))
+})
 
 test('history: places visited, Back and Forward, a new place drops what was ahead', (t) => {
   const h = createHistory(4)
