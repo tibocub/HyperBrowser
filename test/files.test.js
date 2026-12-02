@@ -6,6 +6,7 @@ import { createMock } from '../sites/files/lib/mock.js'
 import { describe, createActivity } from '../sites/files/lib/activity.js'
 import { nest } from '../sites/files/lib/tree.js'
 import { ICONS } from '../sites/files/lib/icon.js'
+import { createTransfers } from '../sites/files/lib/transfers.js'
 
 /** @param {string} name @param {object} [o] */
 const file = (name, o = {}) => ({ id: name, kind: 'file', name, parent: 'top', size: 10, mtime: 1000, by: null, holders: [], ...o })
@@ -171,4 +172,24 @@ test('history: places visited, Back and Forward, a new place drops what was ahea
   for (const f of ['x', 'y', 'z']) h.visit(at('a', f))
   t.alike([h.back(), h.back(), h.back()].map((p) => p?.folder), ['y', 'x', 'f2'], 'only the last 4 places are kept')
   t.is(h.back(), null)
+})
+
+test('transfers: an import in the mock shows copy, hash and done, and cancel stops it', async (t) => {
+  const api = createMock({ latency: 0, fetchMs: 80, events: false })
+  const tr = createTransfers(api)
+  const [space] = await api.spaces()
+  const seen = []
+  api.on('progress', (p) => { if (p.phase) seen.push(p.phase + ':' + tr.jobs.size) })
+  const files = [{ name: 'a.bin', size: 800 }, { name: 'b.bin', size: 200 }]
+  const out = await api.drop(space.key, space.key, files)
+  t.is(out.length, 2)
+  t.is(tr.jobs.size, 0, 'the job is gone when it is done')
+  t.is(seen[0], 'copy:1')
+  t.ok(seen.includes('hash:1'))
+  t.is(seen.at(-1), 'done:0')
+
+  const dropping = api.drop(space.key, space.key, [{ name: 'c.bin', size: 9 }])
+  await new Promise((r) => { const off = api.on('progress', (p) => { if (p.phase === 'copy') { off(); r(tr.cancel(p.id)) } }) })
+  t.is((await dropping.catch((e) => e)).code, 'CANCELLED')
+  t.is(tr.jobs.size, 0)
 })

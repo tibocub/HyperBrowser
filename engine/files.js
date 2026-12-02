@@ -14,7 +14,10 @@ const DROP_MAX = 1000
 const IGNORE_MAX = 64 * 1024
 const SWARM_FILES = 1000
 const ROLES = ['admin', 'trusted', 'editor', 'reader']
-const EVENTS = ['change', 'sync', 'progress', 'members', 'spaces', 'seed']
+const EVENTS = ['change', 'sync', 'progress', 'members', 'spaces', 'seed', 'bandwidth']
+const COPY_CHUNK = 1024 * 1024
+const TELL_MS = 250 // a job's progress events: at most 4 a second, like SwarmFS's fetching
+const METER_MS = 500 // the bandwidth event: at most 2 a second
 
 /** @param {string} code @param {string} message */
 const error = (code, message) => Object.assign(new Error(message), { code })
@@ -50,6 +53,14 @@ export function files ({ sfs, dir, seed }) {
   /** @type {Map<string, { stop: Stop, done: Promise<{ path: string }> }>} */
   const fetching = new Map()
   let copies = 0
+  /** @type {Set<(e: any) => void>} listeners of the import jobs' progress */
+  const importing = new Set()
+  /** @type {Set<(e: any) => void>} listeners of the bandwidth event: the meter runs while there is one */
+  const meters = new Set()
+  /** @type {{ at: number, up: number, down: number, upRate: number, downRate: number }} */
+  let tick = { at: Date.now(), up: 0, down: 0, upRate: 0, downRate: 0 }
+  /** @type {any} */
+  let meter = null
 
   async function start () {
     try { mine = JSON.parse(await fs.promises.readFile(SETTINGS, 'utf-8')) } catch {}
@@ -83,6 +94,7 @@ export function files ({ sfs, dir, seed }) {
       case 'reveal': return reveal(a, b)
       case 'download': return download(a, b, c)
       case 'cancel': fetching.get(id(a))?.stop.abort(); return true
+      case 'bandwidth': return bandwidth()
       case 'drop': return drop(a, b, c)
       case 'swarm': return swarm(a)
       case 'recent': return recent(a)
@@ -293,14 +305,67 @@ export function files ({ sfs, dir, seed }) {
     const out = []
     /** @type {Map<string, Set<string>>} */
     const used = new Map()
-    for (const p of paths) out.push(await ingest(d, /** @type {string} */ (key), parent, path.resolve(p), used))
-    await announce(d, /** @type {string} */ (key))
+    // The job's id is what `cancel` takes: the copy stops between chunks, what was added stays.
+    const job = { space: /** @type {string} */ (key), id: 'import-' + Date.now().toString(36) + '-' + copies++, at: 0, done: 0, size: 0, files: 0, count: 0, stop: stopper() }
+    fetching.set(job.id, { stop: job.stop, done: Promise.resolve({ path: '' }) })
+    try {
+      for (const p of paths) await measure(path.resolve(p), job)
+      for (const p of paths) out.push(await ingest(d, /** @type {string} */ (key), parent, path.resolve(p), used, job))
+      tell(job, 'announce', '', 0, 0, true)
+      await announce(d, /** @type {string} */ (key))
+    } finally {
+      fetching.delete(job.id)
+      tell(job, 'done', '', 0, 0, true)
+    }
     return out
   }
 
+  /** The bytes and files a job will copy, so the overall bar has its end. @param {string} src @param {{ size: number, count: number }} job */
+  async function measure (src, job) {
+    const st = await fs.promises.stat(src).catch(() => null)
+    if (st?.isFile()) { job.size += st.size; job.count++ } else if (st?.isDirectory()) {
+      for (const e of await fs.promises.readdir(src, { withFileTypes: true })) if (e.isFile() || e.isDirectory()) await measure(path.join(src, e.name), job)
+    }
+  }
+
+  /** @typedef {{ space: string, id: string, at: number, done: number, size: number, files: number, count: number, stop: Stop }} Job */
+  // `all` is the whole job's bytes and files; `done` and `size` are the current file's, for the phase named.
+  /** @param {Job} job @param {'copy' | 'hash' | 'announce' | 'done'} phase @param {string} name @param {number} done @param {number} size @param {boolean} [force] */
+  function tell (job, phase, name, done, size, force) {
+    const now = Date.now()
+    if (!force && now - job.at < TELL_MS) return
+    job.at = now
+    const e = { space: job.space, id: job.id, phase, path: name, done, size, all: { done: job.done, size: job.size, files: job.files, count: job.count } }
+    for (const fn of importing) fn(e)
+  }
+
+  // A copy that reports as it goes: copyFile is one call with nothing to show.
+  /** @param {string} src @param {string} to @param {Job} job @param {string} name @param {number} size */
+  async function copy (src, to, job, name, size) {
+    const from = await fs.promises.open(src, 'r')
+    try {
+      const into = await fs.promises.open(to, 'wx')
+      try {
+        const buf = new Uint8Array(COPY_CHUNK)
+        let at = 0
+        tell(job, 'copy', name, 0, size, true)
+        for (;;) {
+          if (job.stop.signal.aborted) throw error('CANCELLED', 'cancelled')
+          const { bytesRead } = await from.read(buf, 0, buf.length, at)
+          if (!bytesRead) break
+          await into.write(buf, 0, bytesRead, at)
+          at += bytesRead
+          job.done += bytesRead
+          tell(job, 'copy', name, at, size)
+        }
+        tell(job, 'copy', name, at, size, true)
+      } finally { await into.close() }
+    } finally { await from.close() }
+  }
+
   // SwarmFS's `add` takes a name that is there as the same file again (it would replace it), so the free name is found here.
-  /** @param {any} d @param {string} key @param {string} parent @param {string} src @param {Map<string, Set<string>>} used @returns {Promise<any>} */
-  async function ingest (d, key, parent, src, used) {
+  /** @param {any} d @param {string} key @param {string} parent @param {string} src @param {Map<string, Set<string>>} used @param {Job} job @returns {Promise<any>} */
+  async function ingest (d, key, parent, src, used, job) {
     const st = await fs.promises.stat(src).catch(() => null)
     if (!st) throw error('NOT_FOUND', 'no such file')
     if (!st.isDirectory() && !st.isFile()) throw error('INVALID_PARAMS', 'not a file or a folder')
@@ -323,15 +388,22 @@ export function files ({ sfs, dir, seed }) {
     if (st.isDirectory()) {
       const made = await d.mkdir(name, { parent })
       for (const e of await fs.promises.readdir(src, { withFileTypes: true })) { // links are not followed
-        if (e.isFile() || e.isDirectory()) await ingest(d, key, made.id, path.join(src, e.name), used)
+        if (e.isFile() || e.isDirectory()) await ingest(d, key, made.id, path.join(src, e.name), used, job)
       }
       return made
     }
     const home = path.join(dir, 'files', key, Date.now().toString(36) + '-' + copies++)
     await fs.promises.mkdir(home, { recursive: true })
     const at = path.join(home, name)
-    await fs.promises.copyFile(src, at)
-    return d.add(at, { parent })
+    try {
+      await copy(src, at, job, name, st.size)
+      // shortcut: SwarmFS's add hashes with no progress (request F23), so this phase has no bytes
+      tell(job, 'hash', name, 0, st.size, true)
+      return await d.add(at, { parent })
+    } catch (err) {
+      await fs.promises.rm(home, { recursive: true, force: true }).catch(() => {}) // a cancelled copy is no file
+      throw err
+    } finally { job.files++ }
   }
 
   /** @param {unknown} key */
@@ -506,6 +578,19 @@ export function files ({ sfs, dir, seed }) {
       if (event === 'progress') { if (e.action === 'fetching' && e.id && mineKey(e.space)) fn({ space: e.space, id: e.id, path: e.path, done: e.done, size: e.size }) } else if (!e.space || mineKey(e.space)) fn(e)
     }
     if (event === 'sync' || event === 'progress') { sfs.on('sync', onSync); stops.push(() => sfs.off('sync', onSync)) }
+    if (event === 'progress') {
+      /** @param {any} e */
+      const f = (e) => fn(e)
+      importing.add(f); stops.push(() => importing.delete(f))
+    }
+    if (event === 'bandwidth') {
+      meters.add(fn); stops.push(() => { meters.delete(fn); if (!meters.size) { clearInterval(meter); meter = null } })
+      if (!meter) {
+        tick = { ...tick, at: Date.now(), up: sfs.transfer.traffic.up, down: sfs.transfer.traffic.down }
+        meter = setInterval(() => { sample(); const b = bandwidth(); for (const f of meters) f(b) }, METER_MS)
+        meter.unref?.() // a meter alone does not keep the engine running
+      }
+    }
     if (event === 'members') {
       /** @param {any} e */
       const f = (e) => { if (mineKey(e.space)) fn(e) }
@@ -539,7 +624,26 @@ export function files ({ sfs, dir, seed }) {
     return () => { for (const s of stops) s() }
   }
 
+  /** Bytes through swarmwire since the engine started; the rates are over the last interval of the meter. */
+  function bandwidth () {
+    const { up, down } = sfs.transfer.traffic
+    const limit = sfs.transfer.upload.rate || null
+    if (meter) return { up, down, upRate: tick.upRate, downRate: tick.downRate, limit }
+    const s = sample()
+    return { up, down, upRate: s.upRate, downRate: s.downRate, limit }
+  }
+
+  function sample () {
+    const { up, down } = sfs.transfer.traffic
+    const now = Date.now()
+    const secs = Math.max((now - tick.at) / 1000, 0.001)
+    tick = { at: now, up, down, upRate: Math.round((up - tick.up) / secs), downRate: Math.round((down - tick.down) / secs) }
+    return tick
+  }
+
   function close () {
+    clearInterval(meter)
+    meter = null
     for (const { stop } of fetching.values()) stop.abort()
   }
 

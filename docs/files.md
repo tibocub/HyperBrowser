@@ -75,7 +75,7 @@ space's key for the top). Errors are `ApiError` with SwarmFS's codes (`NOT_FOUND
 | Linked folders | `links()` → `{ path, space, folder, paused, count? }`, `link(space, folder)`, `unlink(path)`, `confirm(path)`, `ignore(path)`, `setIgnore(path, text)` |
 | Settings | `settings()` → `{ deviceName, minFree }`, `setSettings(patch)`, `devices()` |
 | Seed | `seed.status({ files })`, `seed.setMode(space, mode)`, `seed.setCap(space \| null, bytes \| null)`, `seed.setPriority(space, id, level)`, `seed.pin(space, id)`, `seed.unpin(space, id)`: what this device holds for others (spec 032) |
-| Events | `on('change' \| 'sync' \| 'progress' \| 'members' \| 'spaces' \| 'seed', fn)` → off |
+| Events | `bandwidth()`, `on('change' \| 'sync' \| 'progress' \| 'members' \| 'spaces' \| 'seed' \| 'bandwidth', fn)` → off |
 
 An entry is SwarmFS's: `{ id, kind, name, parent, size, mtime, by, holders }`, a holder `{ device, identity?, name, online,
 path? }` (`path` only for this device). **On this device** is a holder with a `path`; **Unavailable** is no holder online
@@ -83,9 +83,24 @@ and none here. `progress` carries `{ space, id, path, done, size }` (SwarmFS's `
 sync event. Everything about holding, pinning and storage (`storage`, `swarm`, the filter chips) stays behind these
 calls: the smart seed handler (spec 032) changes what they mean, not the UI.
 
+### Transfers: imports and the meter
+
+An import (`addFiles`, `addFolder`, `drop`) copies each file into the engine's folder, then SwarmFS adds it, then the
+space's holdings are announced. The engine tells it on `progress` as `{ space, id, phase, path, done, size, all }`:
+`phase` is `copy` (bytes of the current file, counted as it is copied), `hash` (no bytes: SwarmFS's `add` gives none,
+request F23), `announce` or `done`; `all` is the whole job (`done` and `size` bytes, `files` finished of `count`).
+At most 4 events a second a job. `cancel(id)` takes the job's `id` (the same call as for a download) and stops the copy
+between chunks; what was added stays, the copy of the file being copied is removed, and the `drop` call rejects with
+`CANCELLED`. A download's `progress` has no `phase`.
+
+`bandwidth()` is `{ up, down, upRate, downRate, limit }`: bytes swarmwire sent and received since the engine started
+(its `traffic` counter, content bytes), the rates over the last half second, and the upload limit in force (null: none).
+The `bandwidth` event gives the same, twice a second while a page listens. The top bar's meter and the Transfers
+dialog (`lib/transfers.js`) show it with 30 seconds of history; the imports show under the page and in Activity.
+
 ### What the mock simulates
 
-Latency per call; a download with progress and cancel, started by opening a file; one already under way; files held
+Latency per call; an import with its phases and cancel (`importMs`); a bandwidth that wanders; a download with progress and cancel, started by opening a file; one already under way; files held
 only by offline devices (Unavailable); a folder listed with `complete: false` (Research); a space nobody is online for
 (Old team: `list` fails with `NOT_AVAILABLE`); a space you may only read (Family vault: every change is refused, the UI
 says why); an empty space; a conflict copy, paused links (mass delete, missing folder), a low-space event, a member

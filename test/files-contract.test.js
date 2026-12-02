@@ -49,6 +49,8 @@ async function contract (t, api) {
   t.alike([typeof got.path, got.count], ['string', 0], 'download: a folder with no files')
   t.is(codeOf(await api.download(space.key, ['nothing-here']).catch((e) => e)), 'NOT_FOUND', 'download: no such entry')
   await api.cancel('nothing-is-fetching')
+  const bw = await api.bandwidth()
+  t.alike(Object.keys(bw).sort(), ['down', 'downRate', 'limit', 'up', 'upRate'], 'bandwidth')
   const off = api.on('change', () => {})
   t.is(typeof off, typeof (() => {}), 'on gives an off function')
   await api.seed.setMode(space.key, 'mirror')
