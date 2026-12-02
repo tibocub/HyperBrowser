@@ -1,0 +1,86 @@
+::page{title="Files" description="The Files app: spaces of files shared between your devices and your friends, with no server." order=4}
+
+# Files
+
+**Hyper Files** keeps files in **spaces** and shares them with the people you invite, with no server in between.
+Your files stay on your devices and on the devices of the people in the space.
+
+Open **Hyper Files** on the desktop. The first time, HyperBrowser asks whether it may use your files: say **Allow**.
+
+## A space
+
+A space is a shared set of folders and files, like a shared drive with no company behind it. **New space** makes
+one (it is private: you are its owner). **Share** makes an invite code to send to a friend, who pastes it into
+**Join a space**.
+
+## Records and bytes
+
+A space holds two kinds of things:
+
+- the **records**: names, folders, who changed what and when. Everyone in the space has all of them, so the whole
+  tree is always there to browse, even when nobody who has the files is online;
+- the **bytes**: what is inside each file. They stay on the devices that hold them and travel straight from one
+  person to another **when someone opens the file**. Nothing is uploaded to a server.
+
+Adding a file keeps a copy of it in HyperBrowser's own folder (your original is left alone), and your device
+becomes its first holder.
+
+## Unavailable
+
+A file is **Unavailable** when none of the devices that hold its bytes is online. You still see it and nothing is
+lost: it can be opened again the moment one of those devices is back. Add the file again from a second device, or
+ask a friend to **keep** it, and it stops depending on one computer.
+
+**On this device** (the filter at the top) lists the files whose bytes are here. Opening a file fetches it, with a
+progress bar and a cancel button for big ones. **Show in folder** shows the copy on your disk.
+
+## Bin and trash
+
+- **Deleting** a file in a shared space moves it to the space's **bin**, for everyone. Anyone who can edit may
+  **restore** it; the owner or an admin empties the bin. In a space with only you, delete is final.
+- The **trash** is only on your device: files that a linked folder replaced or removed. **Emptying the trash is
+  the one thing that deletes your own files for good.**
+
+## Linked folders
+
+A space is first **browse only**: its files stay in the swarm. **Sync to a folder** (in *Settings*) links it to a
+folder of your disk: the files become real files there, kept in step both ways. If a change would remove most of
+the folder, syncing pauses and asks you first, so a folder that was unplugged never empties a space. **Unlink**
+stops syncing and removes nothing.
+
+If two people change the same file at once, both versions are kept: one gets a name that says it is a conflict
+copy.
+
+## People and roles
+
+*Manage members* shows who is in the space. A role says what a person may do:
+
+- **owner**: everything, including giving roles;
+- **admin**: invites, roles of others, emptying the bin;
+- **trusted**: edits, and invites people as editors;
+- **editor**: adds, renames, moves and deletes files;
+- **reader**: read only (not available in a private space yet).
+
+An **invite** names a role, how many people may use it and when it stops working. You can revoke it at any time.
+
+**Show which of my devices hold a file** (in *Settings*) lets the people in your spaces see where a file can be
+fetched from, never where it is on your disk. Turn it off and they can still fetch from you, but your files look
+Unavailable to them whenever no other holder is shown.
+
+## Keeping files for others
+
+Each space has a **keep** setting on your device, in *Settings → Keeping files for others*:
+
+- **Only what I open or keep** (the default): your device holds what you opened or chose to keep, and serves it to
+  the others while it is online.
+- **Also help with files few others have**: your device also fetches the files that the fewest other devices hold,
+  so they don't disappear when their holders go away. It needs a **budget** (a number of gigabytes) for that space
+  or for the device, and it never drops the last copy it knows of.
+- **Keep everything**: a full mirror of the space, within its budget.
+
+The **budget** is the most space your device gives. A budget on the space and one on the device both apply:
+the lower wins. **Keep on this device** (in a file's menu) keeps one file whatever the mode, and **Stop keeping**
+lets it go. The same page says how much your device holds, split into what you keep, what you opened, what you
+hold to help others and what is only cache. While a laptop is on battery it stops fetching files for others.
+
+[Back to the start](index.hmd)

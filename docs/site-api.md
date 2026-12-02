@@ -355,7 +355,7 @@ asking for the person's whole social graph. Design: `specs/013-contacts-chat/`; 
 
 ## Files
 
-A site that lists `"files"` in `permissions` (the Files app) may work on the person's files spaces once allowed ("Let X
+A site that lists `"files"` in `permissions` (the Files app; with `"space"` too, since only a site with `space` is dynamic and gets the API) may work on the person's files spaces once allowed ("Let X
 see and change the files of your spaces?"); without it, `NOT_ALLOWED`. It has the shape of the Files app's adapter
 (`sites/files/lib/api.js`; `sites/hyper.d.ts` has the types), so the app runs on this or on its mock. Only plain files
 spaces and the IDE's projects are reachable: sites, apps' instances, circles and conversations are `NOT_FOUND`. A page
@@ -378,7 +378,7 @@ never names a path (below). Design: `specs/038-files-api/spec.md`.
   `setRole`, `removeMember`. A `folder` other than the top is `NOT_SUPPORTED`.
 - **Linked folders**: `links()`, `link(space, folder)` (the person picks the folder; `CANCELLED` if not), `unlink(path)`,
   `confirm(path)`, `ignore(path)`, `setIgnore(path, text)`: a path here is one `links()` gave, nothing else is accepted.
-- **Settings**: `settings()` / `setSettings({ deviceName, minFree })`, `devices()`: this device's own.
+- **Settings**: `settings()` / `setSettings({ deviceName, minFree, showHoldings })`, `devices()`: this device's own.
 - **Seed** (what this device holds for others, [engine.md](engine.md#files)): `seed.status({ files })`,
   `seed.setMode(space, 'browse' | 'rare' | 'mirror')`, `seed.setCap(space | null, bytes | null)`,
   `seed.setPriority(space, id, level)`, `seed.pin`, `seed.unpin`.

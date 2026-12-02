@@ -72,7 +72,7 @@ npm run apps:seed                   # the same from ../hyperbrowser-owner, stayi
 ```
 
 `apps:publish` builds the home site, then publishes every app listed in `scripts/apps.js` (home, the forum with
-its "HyperBrowser" instance, Apps, Chat, Contacts, the IDE) from that engine folder. It then:
+its "HyperBrowser" instance, Apps, Chat, Contacts, the IDE, Files) from that engine folder. It then:
 
 - writes their keys into `shell/preset.json` (only the `key` fields; for the forum, its instance's key);
 - lists each app in the Apps store as an `app` record, from its `site.json` `title`, `description` and icon;
@@ -293,7 +293,7 @@ for the events). Design: `specs/038-files-api/spec.md`.
   fetch per entry, cancelled by `cancel(id)` (an `AbortController` into `fetch`).
 - **Add**: each file is copied to `<engine dir>/files/<space>/<n>/<name>` and added in place; the free name is found first
   (SwarmFS's `add` replaces an entry of the same name). Folders become `mkdir` and files.
-- **Settings**: `<engine dir>/files.json` (`deviceName`, `minFree`), this device's own; `minFree` is set on `sfs.minFree`.
+- **Settings**: `<engine dir>/files.json` (`deviceName`, `minFree`, `showHoldings`), this device's own; `minFree` is set on `sfs.minFree`. `showHoldings` (on by default) turns on SwarmFS's holdings display for every listed space the first time it is used, and again after a `drop`, an `open` and a `seed.pin`: SwarmFS writes the `has` records only when holdings are turned on and after a linked folder's pass (request F21). Without it another person's files read Unavailable, because their devices are not shown as holders.
 - **Seed**: `files.seed.*` check the space, then call the engine's `seed.*` (`engine/seed.js`) and show only the listed spaces.
 - Runs on Node and Bare (no Electron in it).
 

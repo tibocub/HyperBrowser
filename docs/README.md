@@ -11,7 +11,7 @@ set up and test is in [CONTRIBUTING.md](../CONTRIBUTING.md). User documentation 
 | [site-api.md](site-api.md) | writing a site: `site.json`, the sandbox, `window.hyper` and every call a page has |
 | [forum.md](forum.md) | the forum app and the official forum |
 | [chat.md](chat.md) | Contacts and Chat |
-| [files.md](files.md) | the Files app: the mock adapter's contract, structure, virtual scrolling, responsive layout, tests |
+| [files.md](files.md) | the Files app: the adapter's contract (the real `hyper.files` or the mock), structure, virtual scrolling, seeding controls, responsive layout, tests, perf |
 | [ide.md](ide.md) | the Hyper IDE: using it, and how it is made |
 | [home-site.md](home-site.md) | the official site: building, publishing in HyperBrowser and on GitHub Pages |
 | [helper.md](helper.md) | the always-on helper for a server |
