@@ -19,7 +19,7 @@ const PAUSED = {
  * @returns {Pick<Note, 'icon' | 'text' | 'kind'> | null}
  */
 export function describe (e, nameOf) {
-  const file = e.path?.split(/[\/]/).pop() ?? ''
+  const file = e.path?.split(/[\\/]/).pop() ?? ''
   const where = e.space ? ' in ' + nameOf(e.space) : ''
   const who = e.who ?? 'You'
   switch (e.action) {
