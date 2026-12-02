@@ -173,3 +173,13 @@ What HyperBrowser needs from SwarmFS and doesn't work around (constitution IV). 
   device of another person may serve it" without naming devices), so that a file is not Unavailable only because
   holdings are private.
 
+## F22. `list` and `mkdir` cost grows with the folder's size (2026-12-02, spec 039)
+
+- **Measured** (`npm run perf:files`, one engine, a folder of folders): 1 000 entries: first page 29 ms, a walk of every
+  page 0.3 s, a `mkdir` 14 ms. 10 000 entries: first page 223 ms, a walk of every page 26 s (about 260 ms a page),
+  a `mkdir` 124 ms (making all 10 000 took 20 minutes).
+- **Need**: the Files app walks pages for a sort by size or date and for search; a big folder takes half a minute to
+  load fully and each page waits as long as the whole folder takes to read.
+- **Ask**: a `list` whose cost is the page's, not the folder's (an index by parent and name, or by the cursor), and a
+  `mkdir`/`add` whose name check does not read the whole folder.
+

@@ -139,3 +139,6 @@ sheets and targets are 40 px. Dialogs trap focus (native `showModal`) and give i
 - `npm run perf:files`: the 10 000-entry scenario in that window (all pages in for a size sort, rows drawn: 11 to 16
   of 10 000) and `perf/files-engine.mjs` on the real engine (10 000 folders made, the first page, a walk of every page
   as the search does, a 100 MB fetch between two engines with its progress events). Both append to `perf/history.jsonl`.
+  The engine part takes about 25 minutes, nearly all of it making 10 000 entries (`mkdir` costs about 124 ms at that size);
+  `node perf/files-engine.mjs --entries 1000 --mb 20` is the quick form. On this size: first page 223 ms, a walk of every
+  page 26 s (request F22), 32 progress events for 100 MB.
