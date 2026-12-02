@@ -139,13 +139,16 @@ End, Page keys move; F2 renames; Delete deletes; Ctrl A selects all; Menu or Shi
 opens on a phone until something is selected, then it selects. Rows drag onto folders (rows, breadcrumbs, the tree) to move;
 files dropped from the system upload. Double-click is read from the click's `detail`, not a `dblclick` listener: the first
 click redraws the rows. The List and Grid buttons are a radio group (`aria-checked`, arrows move the choice), saved per
-device. **Download** (the menu and the selection bar) calls `download(space, ids)`: the shell's folder dialog gives the
+device. **Download** (the menu and the footer) calls `download(space, ids)`: the shell's folder dialog gives the
 destination and the engine copies what the ids name there (a folder keeps its structure); the selected rows show the
-progress, and "Cancel download" in the selection bar stops it.
+progress, and "Cancel download" in the footer stops it. While something is selected the footer (under the list) shows
+the selection's actions in place of its note, so the list keeps its size. An Unavailable entry is drawn muted
+(`.hb-dim`, `--hb-dim` in the theme) with its icon dimmed. The space menu is as wide as its button (`width` of `popMenu`, `.hb-menu.is-fit`).
 
-**Back, Forward, Up.** The top bar's buttons, Alt+Left, Alt+Right and the mouse's side buttons walk `createHistory` in
-`logic.js`: the places visited (a space and a folder; Home is a place with no folder), kept by the app, across spaces; not
-the browser's history. A new place after Back drops the forward ones. Up opens the folder above.
+**Back, Forward, Up.** Back and Forward are the shell's own buttons (and Alt+Left, Alt+Right): each place (route, space,
+folder) is a `history.pushState` entry whose hash is `#route/space/folder` (`persist` in `app.js`), and `popstate` shows
+it again (`showHash`, also how a reload and the start restore the place; showing one does not push another). If the frame
+refuses `history` the places still work, without Back. Up (the app's own button) opens the folder above.
 
 **Responsive** (the theme's `.hb-panels`): wide, three columns; under 1100 px the People panel slides over the content;
 under 700 px the sidebar is a drawer, the bottom nav is Home, Files, +, Activity, People, dialogs and menus are bottom

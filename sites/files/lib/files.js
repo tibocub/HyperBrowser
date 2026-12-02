@@ -82,7 +82,6 @@ export function createFiles (ctx) {
     h('button', { type: 'button', class: 'hb-chip', 'aria-pressed': String(f === filter), onclick: () => setFilter(f) }, label))
   const sortBtn = h('button', { type: 'button', class: 'sortbtn', 'aria-haspopup': 'menu', onclick: () => sortMenu() })
   const segBtns = ['list', 'grid'].map((v) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(v === view), tabindex: v === view ? 0 : -1, 'aria-label': v === 'list' ? 'List view' : 'Grid view', title: v === 'list' ? 'List view' : 'Grid view', onclick: () => setView(v) }, icon(v)))
-  const selbar = h('div', { class: 'selbar', hidden: true, role: 'toolbar', 'aria-label': 'Selected items' })
   const banner = h('div', { class: 'banner', hidden: true, role: 'status' })
   const thead = h('div', { class: 'thead hb-row', role: 'presentation' })
   const win = h('div', { class: 'win' })
@@ -91,12 +90,15 @@ export function createFiles (ctx) {
   const state = h('div', { class: 'state' })
   const drop = h('div', { class: 'dropzone', hidden: true }, icon('upload', 4), h('p', null, 'Drop to add to this folder'))
   const table = h('div', { class: 'table' }, thead, scroller, state, drop)
-  const foot = h('p', { class: 'footnote' }, icon('swarm'), h('span', null, 'File records stay in the space. Bytes move directly between people who hold them.'),
-    h('button', { type: 'button', class: 'linkish', onclick: () => ctx.help() }, 'How it works'))
+  // the footer shows the actions of what is selected, so the list keeps its place; the note otherwise
+  const foot = h('div', { class: 'footnote' })
+  const footNote = () => [icon('swarm'), h('span', null, 'File records stay in the space. Bytes move directly between people who hold them.'),
+    h('button', { type: 'button', class: 'linkish', onclick: () => ctx.help() }, 'How it works')]
+  fill(foot, ...footNote())
   const el = h('section', { class: 'files', 'aria-label': 'Files' },
     h('div', { class: 'f-head' }, h('div', { class: 'f-titles' }, crumbs, title, sub), h('div', { class: 'f-actions' }, shareBtn, newBtn)),
     h('div', { class: 'viewbar' }, h('div', { class: 'hb-chips', role: 'group', 'aria-label': 'Show' }, ...chipBtns), h('div', { class: 'viewopts' }, sortBtn, h('div', { class: 'hb-seg', role: 'radiogroup', 'aria-label': 'View', onkeydown: viewKeys }, ...segBtns))),
-    selbar, banner, table, foot)
+    banner, table, foot)
 
   // ---- data
   /** @param {Entry[]} list */
@@ -328,7 +330,7 @@ export function createFiles (ctx) {
     const name = h('div', { class: 'name' }, icon(e.kind === 'folder' ? 'folder' : fileKind(e.name), grid ? 4 : 2),
       h('div', { class: 'copy' }, h('span', { class: 'title' }, e.name), h('span', { class: 'meta' }, meta), bar(e.id)))
     const row = h('div', {
-      class: (grid ? 'tile' : 'frow hb-row') + (e.id === cursor ? ' is-cursor' : ''), id: 'e-' + CSS.escape(e.id), role: 'option', 'aria-selected': String(on), 'data-id': e.id, 'data-i': i, draggable: canEdit(),
+      class: (grid ? 'tile' : 'frow hb-row') + (e.id === cursor ? ' is-cursor' : '') + (availability(e) === 'unavailable' ? ' hb-dim' : ''), id: 'e-' + CSS.escape(e.id), role: 'option', 'aria-selected': String(on), 'data-id': e.id, 'data-i': i, draggable: canEdit(),
       'aria-label': e.name + (e.kind === 'folder' ? ', folder' : ', ' + sizeText(e.size)) + (availability(e) === 'unavailable' ? ', unavailable' : '')
     }, ...(grid ? [name, h('div', { class: 'tile-foot' }, pile(e)), more]
       : [name, h('span', { class: 'size' }, e.kind === 'folder' ? '' : sizeText(e.size)), h('span', { class: 'mod' }, timeText(e.mtime)), pile(e), more]))
@@ -339,7 +341,7 @@ export function createFiles (ctx) {
   /** @param {boolean} [force] */
   function paint (force = false) {
     drawSub()
-    drawSelbar()
+    drawFoot()
     if (force) drawState()
     if (scroller.hidden) return
     const grid = view === 'grid'
@@ -394,11 +396,12 @@ export function createFiles (ctx) {
   }
   const selected = () => shown.filter((e) => sel.has(e.id))
 
-  function drawSelbar () {
-    selbar.hidden = sel.size === 0
-    if (!sel.size) return
+  function drawFoot () {
+    if (!sel.size) { fill(foot, ...footNote()); foot.removeAttribute('role'); return }
     const list = selected()
-    fill(selbar, h('span', { class: 'count' }, `${sel.size} selected`),
+    foot.setAttribute('role', 'toolbar')
+    foot.setAttribute('aria-label', 'Selected items')
+    fill(foot, h('span', { class: 'count' }, `${sel.size} selected`),
       downloading
         ? h('button', { type: 'button', onclick: () => api.cancel(downloading?.[0] ?? '') }, 'Cancel download') // one stop for all its ids
         : h('button', { type: 'button', onclick: () => download(list) }, 'Download'),
@@ -509,7 +512,7 @@ export function createFiles (ctx) {
   async function download (list) {
     const ids = list.map((e) => e.id)
     downloading = ids
-    drawSelbar()
+    drawFoot()
     try {
       const r = await api.download(space.key, ids)
       toast(`Downloaded ${r.count === 1 ? '1 file' : r.count + ' files'} to ${r.path}`)
@@ -517,7 +520,7 @@ export function createFiles (ctx) {
     } catch (err) {
       for (const id of ids) { progress.delete(id); updateBar(id) }
       if (codeOf(err) !== 'CANCELLED') toast(errorText(err), { error: true })
-    } finally { downloading = null; drawSelbar() }
+    } finally { downloading = null; drawFoot() }
   }
   /** @param {Entry} e */
   async function reveal (e) { try { await api.reveal(space.key, e.id) } catch (err) { toast(errorText(err), { error: true }) } }

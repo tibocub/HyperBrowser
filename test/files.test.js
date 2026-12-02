@@ -1,7 +1,7 @@
 // The Files app's logic and its mock adapter (sites/files): sorting, filters, the virtual window, search, and
 // what the mock does that a real swarm does (pages, offline holders, errors, progress, cancel).
 import test from 'brittle'
-import { sortEntries, filterEntries, windowRows, createHistory, search, availability, sizeText, timeText, nameError, initials, fileKind, PAGE, matchChats } from '../sites/files/lib/logic.js'
+import { sortEntries, filterEntries, windowRows, search, availability, sizeText, timeText, nameError, initials, fileKind, PAGE, matchChats } from '../sites/files/lib/logic.js'
 import { createMock } from '../sites/files/lib/mock.js'
 import { describe, createActivity } from '../sites/files/lib/activity.js'
 import { nest } from '../sites/files/lib/tree.js'
@@ -160,30 +160,6 @@ test('invite: the search finds contacts and groups by what is typed, names start
   const code = await api.invite(space.key, { role: 'editor', uses: 1, expires: 0 })
   t.is(await api.sendInvite('chat-ada', code), true)
   await t.exception(api.sendInvite('chat-ada', 'nope'))
-})
-
-test('history: places visited, Back and Forward, a new place drops what was ahead', (t) => {
-  const h = createHistory(4)
-  const at = (space, folder = '') => ({ space, folder })
-  t.is(h.back(), null, 'nothing before the first place')
-  t.alike([h.canBack, h.canForward], [false, false])
-  h.visit(at('a')) // Home of a
-  h.visit(at('a', 'f1'))
-  h.visit(at('a', 'f1'))
-  t.alike([h.canBack, h.canForward], [true, false], 'the place already shown is not a new one')
-  h.visit(at('b', 'g1')) // across spaces
-  t.alike(h.back(), at('a', 'f1'))
-  t.alike(h.back(), at('a'), 'back to Home')
-  t.is(h.back(), null, 'the start')
-  t.is(h.canBack, false)
-  t.alike(h.forward(), at('a', 'f1'))
-  h.visit(at('a', 'f2')) // a new place after going back
-  t.is(h.canForward, false, 'the forward places are dropped')
-  t.alike(h.back(), at('a', 'f1'))
-  t.alike(h.forward(), at('a', 'f2'))
-  for (const f of ['x', 'y', 'z']) h.visit(at('a', f))
-  t.alike([h.back(), h.back(), h.back()].map((p) => p?.folder), ['y', 'x', 'f2'], 'only the last 4 places are kept')
-  t.is(h.back(), null)
 })
 
 test('transfers: an import in the mock shows copy, hash and done, and cancel stops it', async (t) => {

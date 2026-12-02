@@ -32,7 +32,7 @@ becomes its first holder.
 
 ## Unavailable
 
-A file is **Unavailable** when none of the devices that hold its bytes is online. You still see it and nothing is
+A file is **Unavailable** when none of the devices that hold its bytes is online. You still see it, in grey, and nothing is
 lost: it can be opened again the moment one of those devices is back. Add the file again from a second device, or
 ask a friend to **keep** it, and it stops depending on one computer.
 

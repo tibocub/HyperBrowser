@@ -91,6 +91,33 @@ app.whenReady().then(async () => {
         await screen('people', 'files/studio', async () => { await click(width < 700 ? '.hb-nav button:last-child' : '.only-medium'); await wait(200) })
         if (width < 700) await screen('drawer', 'files/studio', async () => { await click('.only-narrow'); await wait(200) })
       }
+      if (width === 1440) {
+        errors = []
+        // every place is a history entry: the shell's Back and Forward walk them; a reload restores the place from the address
+        await open('files/studio')
+        await enter('Projects'); await enter('Aurora')
+        const crumb = "document.querySelector('.crumb[aria-current]')?.textContent"
+        await js('history.back(); 0')
+        check(at('history: Back shows the folder before'), await until(`${crumb} === 'Projects'`))
+        await js('history.forward(); 0')
+        check(at('history: Forward shows it again'), await until(`${crumb} === 'Aurora'`))
+        check(at('history: no button of its own'), await js("!document.querySelector('[aria-label^=Back], [aria-label^=Forward]')"))
+        // the footer holds the actions of the selection and keeps its height; the list does not move
+        const box = "(() => { const f = document.querySelector('.footnote').getBoundingClientRect(), l = document.querySelector('.scroller').getBoundingClientRect(); return [f.height, f.top, l.top, l.height].join() })()"
+        const before = await js(box)
+        await click('[data-id]'); await wait(150)
+        check(at('footer: the actions replace the note, the layout stays'), (await js(box)) === before && await js("document.querySelector('.footnote').textContent.includes('selected') && !document.querySelector('.selbar')"), before + ' vs ' + await js(box))
+        // the space menu is as wide as its button and starts where it starts
+        await click('.switcher'); await wait(150)
+        const fit = await js("(() => { const m = document.querySelector('.hb-menu').getBoundingClientRect(), b = document.querySelector('.switcher').getBoundingClientRect(); return [m.left - b.left, m.width - b.width].map(Math.round).join() })()")
+        check(at('space menu: same left edge and width as its button'), fit === '0,0', fit)
+        // a file nobody holds online is muted, in a colour of the theme, and says so
+        await open('files/studio')
+        await enter('Projects'); await enter('Aurora')
+        const dim = await js("(() => { const r = document.querySelector('.hb-dim'); return !!r && getComputedStyle(r).color !== getComputedStyle(document.querySelector('.crumb')).color && r.textContent.includes('Unavailable') })()")
+        check(at('unavailable: the entry is muted and keeps its status'), dim)
+        check(at('history, footer, menu: no script error'), errors.length === 0, errors[0])
+      }
       if (theme === 'light') {
         errors = []
         await open('files/archive')

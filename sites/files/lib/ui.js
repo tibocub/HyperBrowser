@@ -95,9 +95,9 @@ export function confirmBox ({ title, text, ok, run }) {
 
 /**
  * A menu at a point, or on a phone a sheet. Returns when it is closed.
- * @param {Item[]} items @param {{ x?: number, y?: number, label?: string, back?: HTMLElement | null }} [o]
+ * @param {Item[]} items @param {{ x?: number, y?: number, label?: string, back?: HTMLElement | null, width?: number }} [o] `width`: as wide as the button it drops from
  */
-export function popMenu (items, { x = 0, y = 0, label = 'Actions', back = /** @type {HTMLElement | null} */ (document.activeElement) } = {}) {
+export function popMenu (items, { x = 0, y = 0, label = 'Actions', back = /** @type {HTMLElement | null} */ (document.activeElement), width = 0 } = {}) {
   const items2 = items.filter((it, i) => it || (i > 0 && items[i - 1] && i < items.length - 1)) // no stray separators
   const row = (/** @type {NonNullable<Item>} */ it, /** @type {() => void} */ close) => h('button', {
     type: 'button', disabled: !!it.disabled, title: it.why, 'aria-label': it.why ? it.label + ': ' + it.why : it.label,
@@ -113,7 +113,7 @@ export function popMenu (items, { x = 0, y = 0, label = 'Actions', back = /** @t
     dlg.showModal()
     return
   }
-  const menu = h('div', { class: 'hb-menu', 'aria-label': label, style: 'position:fixed; left:0; top:0; visibility:hidden' })
+  const menu = h('div', { class: 'hb-menu' + (width ? ' is-fit' : ''), 'aria-label': label, style: 'position:fixed; left:0; top:0; visibility:hidden' + (width ? `; width:${width}px; max-width:${width}px` : '') })
   const close = (refocus = true) => {
     menu.remove()
     document.removeEventListener('mousedown', outside, true)

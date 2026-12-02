@@ -94,6 +94,8 @@ The default theme:
   - `.hb-menu` of buttons, `hr` between groups: a menu or context menu you place (`position: fixed; left; top`).
     `.hb-popover`: the same box for free content. `<dialog class="hb-dialog">` (`showModal()`) and
     `<dialog class="hb-sheet">`, a dialog at the bottom edge for phones.
+  - `.hb-dim` (on a row or tile): muted text and a dimmed icon for what can't be used now; `.hb-menu.is-fit`: set its
+    `width` and `max-width` to the button's and long labels wrap.
   - `.hb-row`: a list row, a grid (set its `grid-template-columns`); hover, `aria-selected="true"` (the accent),
     a focus ring (give it `tabindex`). `progress.hb-progress`, `.hb-avatar` (initials; `.hb-avatars` piles them),
     `.hb-badge` (`.is-on` inverts), `input.hb-switch` (a checkbox), `.hb-empty`.
