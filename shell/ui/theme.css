@@ -93,16 +93,6 @@
     box-shadow: 2px 2px 0 var(--ink); font: 700 13px/1.6 'HB Cozette', ui-monospace, monospace; cursor: pointer; }
   & button:active, & input[type="submit"]:active, & input[type="button"]:active { transform: translate(2px, 2px); box-shadow: none; }
   & input:not([type]), & input[type="text"], & textarea, & select { appearance: none; padding: 4px 8px; border: 1px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; }
-  /* scrollbars: the desk's dither for the track, a white box for the thumb, whole pixels; the editor's
-     copy is in sites/ide (its shadow root), the forum's in its style.css */
-  &::-webkit-scrollbar, & ::-webkit-scrollbar { width: 16px; height: 16px; background: var(--paper); }
-  &::-webkit-scrollbar-track, & ::-webkit-scrollbar-track { background-color: var(--paper);
-    background-image: repeating-conic-gradient(var(--ink) 0 25%, var(--paper) 0 50%); background-size: calc(2 * var(--px)) calc(2 * var(--px)); }
-  &::-webkit-scrollbar-track:vertical, & ::-webkit-scrollbar-track:vertical { border-left: 1px solid var(--ink); }
-  &::-webkit-scrollbar-track:horizontal, & ::-webkit-scrollbar-track:horizontal { border-top: 1px solid var(--ink); }
-  &::-webkit-scrollbar-thumb, & ::-webkit-scrollbar-thumb { background: var(--paper); border: 1px solid var(--ink); }
-  &::-webkit-scrollbar-thumb:active, & ::-webkit-scrollbar-thumb:active { background: var(--ink); }
-  &::-webkit-scrollbar-corner, & ::-webkit-scrollbar-corner { background: var(--paper); border: solid var(--ink); border-width: 1px 0 0 1px; }
 }
 }
 
@@ -118,6 +108,26 @@
   @media (resolution: 2.5dppx) { --hb-px: calc(2px / 2.5); }
   @media (prefers-color-scheme: dark) { --hb-ink: #fff; --hb-paper: #000; --hb-accent: #8ea8ff; }
 }
+/* scrollbars, for every page and every scroll box: the desk's dither for the track, a paper box for the thumb, whole
+   pixels. Unlayered, so a page with CSS of its own keeps them (its own ::-webkit-scrollbar still wins). Not
+   scrollbar-width/-color: either one turns these off. The editor's copy is in sites/ide (its shadow root) */
+::-webkit-scrollbar { width: 16px; height: 16px; background: var(--hb-paper); }
+::-webkit-scrollbar-track { background-color: var(--hb-paper); background-image: repeating-conic-gradient(var(--hb-ink) 0 25%, var(--hb-paper) 0 50%);
+  background-size: calc(2 * var(--hb-px)) calc(2 * var(--hb-px)); }
+::-webkit-scrollbar-track:vertical { border-left: 1px solid var(--hb-ink); }
+::-webkit-scrollbar-track:horizontal { border-top: 1px solid var(--hb-ink); }
+::-webkit-scrollbar-thumb { background: var(--hb-paper); border: 1px solid var(--hb-ink); }
+::-webkit-scrollbar-thumb:active { background: var(--hb-ink); }
+::-webkit-scrollbar-corner { background: var(--hb-paper); border: solid var(--hb-ink); border-width: 1px 0 0 1px; }
+/* bannered button: .hb-btn, or a class-less button in an app (<body class="hb-app">). Hard 2px shadow; pressed,
+   the button moves onto it and the shadow is gone. All :where(), so any rule of the page or of a component
+   (.hb-menu > button, .hb-seg …) wins. The 2px margin keeps the shadow's room free */
+:where(.hb-btn, .hb-app button:not([class]), .hb-app button.primary) { appearance: none; margin: 0 2px 2px 0; padding: 4px 14px; border: 1px solid var(--hb-ink); border-radius: 0;
+  background: var(--hb-paper); color: var(--hb-ink); box-shadow: 2px 2px 0 var(--hb-ink); font: 700 13px/1.6 'HB Cozette', ui-monospace, monospace; cursor: pointer; }
+:where(.hb-btn, .hb-app button:not([class]), .hb-app button.primary):where(:hover:not(:disabled)) { box-shadow: 2px 2px 0 var(--hb-ink), inset 0 0 0 1px var(--hb-ink); }
+:where(.hb-btn, .hb-app button:not([class]), .hb-app button.primary):where(:active:not(:disabled)) { transform: translate(2px, 2px); box-shadow: none; }
+:where(.hb-btn, .hb-app button:not([class]), .hb-app button.primary):where(:focus-visible) { outline: 2px solid var(--hb-ink); outline-offset: 1px; }
+:where(.hb-btn, .hb-app button:not([class]), .hb-app button.primary):where(:disabled) { box-shadow: none; opacity: .55; cursor: default; }
 :is(.hb-chip, .hb-seg > button, .hb-tabs > button, .hb-menu > button, .hb-nav > button) { appearance: none; border: 1px solid var(--hb-ink); border-radius: 0; background: var(--hb-paper); color: var(--hb-ink); cursor: pointer; }
 :is(.hb-chip, .hb-seg > button, .hb-tabs > button, .hb-menu > button, .hb-nav > button, .hb-row):focus-visible { outline: 2px solid var(--hb-ink); outline-offset: 1px; }
 :is([class*="hb-"], .hb-panels *)[hidden] { display: none !important; }

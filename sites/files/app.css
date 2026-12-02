@@ -11,8 +11,7 @@ h1 { font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
 h2 { font-size: 15px; } h2::before { content: none; }
 h3 { font-size: 13px; }
 button, input, select, textarea { font: inherit; color: inherit; }
-button { margin: 0; padding: 6px 18px; background: var(--paper); box-shadow: 2px 2px 0 var(--ink); }
-button:disabled { box-shadow: none; opacity: .55; cursor: default; }
+button { padding: 6px 18px; }
 button.primary { background: var(--ink); color: var(--paper); }
 button.linkish, .icon-btn, .navitem, .crumb, .more, .cancel, .th { border: 0; box-shadow: none; background: none; margin: 0; }
 button.linkish { padding: 0 2px; text-decoration: underline; text-underline-offset: 3px; font-weight: 400; }

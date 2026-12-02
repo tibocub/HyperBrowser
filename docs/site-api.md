@@ -104,9 +104,13 @@ The default theme:
   - Keys: the theme is CSS, so `sites/menu.js` (copy it into your app) has `onContextMenu(el, open)` (right
     click, the Menu key, Shift+F10) and `menuKeys(menu, close)` (arrows, Home, End, Escape, Tab).
   - Checked by `shell/selftest/layout.cjs` (`npm run test:sandbox`): three widths, light and dark, no page scroll.
-- Scrollbars are a dithered track and a white box.
-- Buttons keep 2px free on their right and below for their shadow, so a pressed button never covers its
-  neighbour.
+- Scrollbars are a dithered track and a paper box, on every page and every scroll box, also on a page with a
+  stylesheet of its own (your own `::-webkit-scrollbar` still wins; don't set `scrollbar-width` or
+  `scrollbar-color`, they turn the theme's off).
+- Buttons: a page without a stylesheet has them. With your own, `.hb-btn` gives one (a hard 2px shadow; hover
+  rings it, pressed it moves onto its shadow, focus ring, disabled is dimmed), and so does a button with no
+  class inside `<body class="hb-app">` (and `button.primary`). Your CSS wins over all of it. Buttons keep 2px
+  free on their right and below for their shadow, so a pressed button never covers its neighbour.
 
 ## Static sites
 
