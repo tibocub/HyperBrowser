@@ -8,6 +8,7 @@ const LISTS = new Set(['join', 'seed', 'space'])
  * @property {string} dir
  * @property {string} name
  * @property {number | null} share GB for its circles; null: half the free disk at first start, at most 100.
+ * @property {number | null} upload MB per second it sends to everyone together; null: no limit
  * @property {'official' | 'none'} apps
  * @property {string[]} seed
  * @property {string[]} space `<key> full|rare|off [GB]`: how it holds one space (docs/helper.md); the GB cap is needed for rare
@@ -27,6 +28,7 @@ const CHECK = {
   dir: (v) => (v ? home(v) : undefined),
   name: (v) => (validName(v) ? v : undefined),
   share: (v) => (/^\d+(\.\d+)?$/.test(v) && Number(v) >= 0.1 ? Number(v) : undefined), // GB
+  upload: (v) => (/^\d+(\.\d+)?$/.test(v) && Number(v) >= 0.1 ? Number(v) : undefined), // MB/s
   apps: (v) => (v === 'official' || v === 'none' ? v : undefined),
   seed: (v) => (KEY.test(v) ? v : undefined),
   space: (v) => spaceLine(v),
@@ -58,7 +60,7 @@ export const configFile = () => path.join(os.homedir(), '.config', 'hyperbrowser
 
 /** @returns {HelperConfig} */
 export function defaults (hostname = os.hostname()) {
-  return { dir: path.join(os.homedir(), '.local', 'share', 'hyperbrowser-helper'), name: `Helper (${hostname})`, share: null, apps: 'official', seed: [], space: [], join: [], i2p: 'on' }
+  return { dir: path.join(os.homedir(), '.local', 'share', 'hyperbrowser-helper'), name: `Helper (${hostname})`, share: null, upload: null, apps: 'official', seed: [], space: [], join: [], i2p: 'on' }
 }
 
 /**
@@ -113,6 +115,9 @@ export function template (base = defaults()) {
 
 # GB for its circles. Default: half the free disk at first start, at most 100.
 # share = 10
+
+# The most it sends to everyone together, MB per second. Default: no limit.
+# upload = 5
 
 # official: keep every app in shell/preset.json online. none: none of them.
 # apps = ${base.apps}

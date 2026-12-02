@@ -174,7 +174,9 @@ change; time for a newcomer to take a file from 1 to 3 seeders; phase 2: bitmap 
 2. Hypergraph: announce slots for all spaces by mode.
 3. HyperBrowser: engine settings and bridge, helper config, docs, perf.
 4. The Files app: 038 (`hyper.files.seed`), 037's states and controls.
-5. SwarmFS and swarmwire: partial holding (phase 2).
+5. SwarmFS and swarmwire: partial holding (phase 2): built (swarmwire `groups`, `fetchGroups`, `holders`, `uploadLimit`; SwarmFS
+   `lib/partial.js`); see SwarmFS spec 011's notes. Left: topping up a half-taken block, per-block eviction, counting partial
+   holders in `seeders`.
 
 ## Not checked
 

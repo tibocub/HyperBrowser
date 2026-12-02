@@ -1,7 +1,7 @@
 import test from 'brittle'
 import { parse, defaults } from '../engine/helper-config.js'
 import { helper } from '../engine/helper.js'
-import { rankOf } from '../engine/seed.js'
+import { rankOf, seed } from '../engine/seed.js'
 import { engine, codeOf } from './helpers.js'
 
 const KEY = 'ycexw7hb3cqmckdtsewjxgnxnnjom3t6ofqmkq1hgqxqaceutmro'
@@ -26,6 +26,9 @@ space = nope rare 5
   t.alike(values.space, [`${KEY} rare 20`, `${KEY} full -`, `${KEY} off -`])
   t.is(errors.length, 4, errors.join('; '))
   t.alike(defaults('x').space, [])
+  t.is(parse('upload = 2.5').values.upload, 2.5)
+  t.is(parse('upload = 0').errors.length, 1, 'too small')
+  t.is(defaults('x').upload, null)
 })
 
 test('seed.* calls: status, checks, pause; a page cannot call them', async (t) => {
@@ -37,6 +40,11 @@ test('seed.* calls: status, checks, pause; a page cannot call them', async (t) =
   t.is(await codeOf(e.rpc.request('seed.setCap', { space: null, bytes: -1 })), 'INVALID_PARAMS')
   t.is(await codeOf(e.rpc.request('seed.setMode', { space: KEY, mode: 'rare' })), 'NOT_FOUND', 'no such space here')
   t.is(await codeOf(e.rpc.request('seed.pause', { on: 'yes' })), 'INVALID_PARAMS')
+  t.is(await codeOf(e.rpc.request('seed.setWanted', { space: KEY, seeders: 'many' })), 'INVALID_PARAMS')
+  t.is(await codeOf(e.rpc.request('seed.setWanted', { space: KEY, seeders: 2 })), 'NOT_FOUND', 'no such space here')
+  t.is(await codeOf(e.rpc.request('seed.setUploadLimit', { bytes: 0 })), 'INVALID_PARAMS')
+  t.is(await e.rpc.request('seed.setUploadLimit', { bytes: 250000 }), true)
+  t.is(await e.rpc.request('seed.setUploadLimit', { bytes: null }), true)
   await e.rpc.request('seed.pause', { on: true })
   t.is((await e.rpc.request('seed.status')).paused, true, 'on battery')
   await e.rpc.request('seed.pause', { on: false })
@@ -56,4 +64,34 @@ test('helper: a space line for a space it has not joined waits; the share also c
   const n = out.length
   await hp.apply({ ...defaults('test'), apps: 'none', share: 0.5, space: [`${KEY} rare 20`] })
   t.is(out.length, n, 'said once')
+  await hp.apply({ ...defaults('test'), apps: 'none', share: 0.5, upload: 2, space: [`${KEY} rare 20`] })
+  t.ok(out.some((l) => l === 'upload: 2 MB/s'), out.join(' | '))
+})
+
+test('ranks: each files space gets its rank, a space no longer tracked is forgotten, sites are left to hypergraph', async (t) => {
+  const listeners = new Set()
+  let spaces = [
+    { key: 'a', kind: 'files', mode: 'mirror', health: 1 },
+    { key: 'b', kind: 'files', mode: 'rare', health: 0.5 },
+    { key: 'c', kind: 'files', mode: 'browse', health: null },
+    { key: 's', kind: 'site', mode: 'browse', health: null }
+  ]
+  const ranks = new Map()
+  const sfs = {
+    on: (e, fn) => listeners.add(fn),
+    off: (e, fn) => listeners.delete(fn),
+    seed: { status: async () => ({ spaces }) },
+    hg: { setSeedRank: (key, rank) => (rank === undefined ? ranks.delete(key) : ranks.set(key, rank)) }
+  }
+  const events = []
+  const s = seed({ sfs, emit: (name, e) => events.push([name, e.action]), every: 10 })
+  t.teardown(() => s.close())
+  const until = async (fn) => { for (let i = 0; i < 100 && !fn(); i++) await new Promise((resolve) => setTimeout(resolve, 20)) }
+  await until(() => ranks.size === 3)
+  t.alike([...ranks], [['a', 0], ['b', 1.5], ['c', null]])
+  spaces = spaces.filter((x) => x.key !== 'b')
+  for (const fn of listeners) fn({ action: 'changed' })
+  await until(() => !ranks.has('b'))
+  t.alike([...ranks.keys()], ['a', 'c'], 'b forgotten')
+  t.alike(events, [['seed', 'changed']], 'the app hears the change too')
 })
