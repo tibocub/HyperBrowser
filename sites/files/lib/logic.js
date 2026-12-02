@@ -176,12 +176,21 @@ export function nameError (name) {
 
 /** A SwarmFS error: `code` as in its api.md (`NOT_FOUND`, `EXISTS`, `NOT_AVAILABLE`, `NOT_ALLOWED`, `CANCELLED`, `INVALID_NAME`...). */
 export class ApiError extends Error {
-  /** @param {string} code @param {string} [message] */
-  constructor (code, message) {
+  /** @param {string} code @param {string} [message] @param {string} [folder] `NOT_ALLOWED`: the folder whose rule refused */
+  constructor (code, message, folder) {
     super(message ?? code)
     this.code = code
+    if (folder) this.folder = folder
   }
 }
+
+/** Who a rule's `minRole` lets write, as a sentence start. @param {string | null} minRole */
+export function whoText (minRole) {
+  return minRole === 'admin' ? 'Only admins' : minRole === 'moderator' ? 'Only moderators and admins' : minRole ? 'Only members who can write' : 'Only some people'
+}
+
+/** @type {Map<string, { name: string, minRole: string | null }>} the rules the app has seen, by the folder they are set on: a refusal names the folder and the role from here */
+export const knownRules = new Map()
 
 /**
  * The code of an error: the mock's `ApiError`, or the plain `{ name, code, message }` the real `hyper.files` throws
@@ -193,8 +202,11 @@ export const codeOf = (err) => (err && typeof err === 'object' && 'code' in err 
 /** What a person reads for an error. @param {unknown} err */
 export function errorText (err) {
   const code = codeOf(err)
+  const at = err && typeof err === 'object' && 'folder' in err && typeof err.folder === 'string' ? err.folder : null
+  if (code === 'NOT_ALLOWED' && at) { const k = knownRules.get(at); return `${whoText(k?.minRole ?? null)} can change files ${k ? 'in ' + k.name : 'here'}.` }
   /** @type {Record<string, string>} */
   const text = {
+    CONTENT_UNAVAILABLE: 'No device that holds this version is online.',
     NOT_AVAILABLE: 'Nobody who holds this is online right now. It will come when they do.',
     NOT_ALLOWED: 'You don\'t have the right to do that here.',
     EXISTS: 'Something with that name is already there.',

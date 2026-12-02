@@ -65,7 +65,7 @@ export function createHome (ctx) {
   /** @param {Space} s @param {Link[]} links */
   function card (s, links) {
     const paused = links.find((l) => l.paused)
-    const state = s.state === 'offline' ? 'Nobody online: its files can\'t be listed now.' : paused ? 'Sync paused: ' + (paused.paused ?? '') : links.length ? 'Synced to ' + links[0].path : 'Browse only: files stay in the swarm.'
+    const state = s.state === 'offline' ? 'Nobody online: its files can\'t be listed now.' : paused ? 'Sync paused: ' + (paused.paused ?? '') : links.some((l) => l.blocked?.length) ? 'Some changes are blocked by a folder rule: see Settings.' : links.length ? 'Synced to ' + links[0].path : 'Browse only: files stay in the swarm.'
     const open = h('button', { type: 'button', class: 'card-open', onclick: () => ctx.open(s.key) },
       h('span', { class: 'hb-avatar' }, s.name.slice(0, 1)), h('span', { class: 'copy' }, h('span', { class: 'title' }, s.name), h('span', { class: 'meta' }, `${s.members} member${s.members === 1 ? '' : 's'} · ${s.online} online`)),
       h('span', { class: 'hb-badge' }, s.role))
@@ -133,6 +133,8 @@ export function createSettings (ctx) {
       holdings.addEventListener('change', async () => { try { await ctx.api.setSettings({ showHoldings: holdings.checked }); toast('Saved') } catch (e) { err.textContent = errorText(e) } })
       const space = ctx.space()
       const linked = space ? links.some((l) => l.space === space.key) : true
+      const days = space && canManage(space) ? await ctx.api.keepVersions(space.key).catch(() => null) : null
+      if (my !== token) return
       fill(el, head('Settings'),
         h('h2', null, 'This device'),
         h('div', { class: 'setting' }, h('label', { class: 'field' }, h('span', null, 'Device name'), name), doButton('Save', async () => { await ctx.api.setSettings({ deviceName: name.value }); toast('Saved'); refresh() }, err, { primary: false }), err),
@@ -143,12 +145,22 @@ export function createSettings (ctx) {
         h('h2', null, 'Free space'),
         h('div', { class: 'setting' }, h('label', { class: 'field' }, h('span', null, 'Keep this much free on the disk'), floor),
           h('p', { class: 'hint' }, `Downloads into a linked folder stop below this and start again when there is room. ${sizeText(storage.free)} free of ${sizeText(storage.total)}.`)),
+        space && days !== null && keepBlock(space, days, err),
         seed && seedBlock(seed, refresh),
         h('h2', null, 'Linked folders'),
         h('p', { class: 'hint' }, 'A space is browse-only until you link it: its files then live in a folder you choose and stay in step both ways. Unlinking removes nothing.'),
         links.length ? h('div', { class: 'links' }, ...links.map((l) => linkCard(l, refresh))) : h('p', { class: 'hint' }, 'No space is synced to a folder.'),
         space && !linked && h('p', null, h('button', { type: 'button', disabled: space.state === 'offline', onclick: async () => { try { await ctx.api.link(space.key, space.key); toast('Syncing ' + space.name); refresh() } catch (e) { toast(errorText(e), { error: true }) } } }, icon('link'), h('span', null, `Sync ${space.name} to a folder`))))
     } catch (err) { if (my === token) fill(el, head('Settings'), h('p', { class: 'hint', role: 'alert' }, errorText(err))) }
+  }
+
+  /** How long old versions of the files stay restorable: the devices of owner and admins keep them. @param {Space} space @param {number} days @param {HTMLElement} err */
+  function keepBlock (space, days, err) {
+    const input = h('input', { type: 'number', min: 0, max: 3650, step: 1, value: String(days), 'aria-label': 'Days to keep old versions' })
+    return h('div', { class: 'setting' }, h('h2', null, 'Old versions'),
+      h('label', { class: 'field' }, h('span', null, `Keep old versions of ${space.name} for this many days`), input),
+      h('p', { class: 'hint' }, 'Only the devices of the owner and admins keep old versions. A restore by anyone else may find nothing while none of those devices is online.'),
+      doButton('Save', async () => { await ctx.api.setKeepVersions(space.key, Number(input.value)); toast('Saved') }, err, { primary: false }))
   }
 
   /** What this device keeps for others (SwarmFS's seed policy), in plain words. */
@@ -179,6 +191,16 @@ export function createSettings (ctx) {
       }))
   }
 
+  /** Changes a folder's rule forbids stay on this device: each with the folder whose rule it is. @param {Link} l */
+  function blockedList (l) {
+    const list = h('ul', { class: 'holders blocked', 'aria-label': 'Blocked changes' }, ...(l.blocked ?? []).map((b) => {
+      const li = h('li', null, `${b.path}: only people the rule allows can change files here.`)
+      ctx.api.get(l.space, b.folder).then((e) => { li.textContent = `${b.path}: a rule on ${e.name} does not let you change it.` }, () => {})
+      return li
+    }))
+    return list
+  }
+
   /** @param {Link} l @param {() => void} again */
   function linkCard (l, again) {
     const s = ctx.spaces().find((x) => x.key === l.space)
@@ -189,7 +211,8 @@ export function createSettings (ctx) {
     box.addEventListener('toggle', async () => { if (box.open && !rules.value) { try { rules.value = await ctx.api.ignore(l.path) } catch (e) { err.textContent = errorText(e) } } })
     return h('div', { class: 'card link' + (l.paused ? ' is-paused' : '') },
       h('div', { class: 'copy' }, h('span', { class: 'title' }, l.path), h('span', { class: 'meta' }, s ? s.name : l.space)),
-      h('p', { class: 'state ' + (l.paused ? 'warn' : '') }, l.paused && icon('warning'), l.paused ? PAUSED[l.paused] + (l.count ? ` (${l.count} files)` : '') : 'In step.'),
+      h('p', { class: 'state ' + (l.paused || l.blocked?.length ? 'warn' : '') }, (l.paused || l.blocked?.length) && icon('warning'), l.paused ? PAUSED[l.paused] + (l.count ? ` (${l.count} files)` : '') : l.blocked?.length ? 'Some changes are blocked, not synced.' : 'In step.'),
+      l.blocked?.length ? blockedList(l) : null,
       h('div', { class: 'row-actions' },
         l.paused === 'mass-delete' && h('button', { type: 'button', onclick: () => confirmBox({ title: 'Remove these files?', text: `${l.count ?? 'Many'} files are gone from ${l.path}. Confirming removes them from the space too (the bin keeps them in a shared space).`, ok: 'Confirm removal', run: async () => { await ctx.api.confirm(l.path); again() } }) }, 'Confirm removal'),
         h('button', { type: 'button', onclick: () => confirmBox({ title: 'Unlink this folder?', text: `${l.path} stops syncing. No file and no entry is removed.`, ok: 'Unlink', run: async () => { await ctx.api.unlink(l.path); await ctx.reload(); again() } }) }, 'Unlink')),

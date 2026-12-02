@@ -25,7 +25,7 @@ import { i2p as makeI2P, admit } from './i2p.js'
  * @typedef {import('./ui/frame.js').Note} Note
  * @typedef {{ site: string, name: string, pass: boolean }} Check A self-test line.
  * @typedef {(name: string, ok: unknown) => unknown} Pass
- * @typedef {{ code?: string, message: string }} Thrown
+ * @typedef {{ code?: string, message: string, folder?: string }} Thrown
  * @typedef {{ manifest: Manifest, dynamic: boolean }} Opened
  */
 
@@ -382,7 +382,7 @@ ipcMain.handle('site', async (evt, msg) => {
     return { result: await bridge(evt.sender, msg || {}) }
   } catch (e) {
     const err = /** @type {Thrown} */ (e)
-    return { error: { code: err.code || 'ERROR', message: err.message } }
+    return { error: { code: err.code || 'ERROR', message: err.message, folder: err.folder } }
   }
 })
 

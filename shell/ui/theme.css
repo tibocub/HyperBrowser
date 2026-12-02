@@ -92,7 +92,7 @@
   & button, & input[type="submit"], & input[type="button"] { appearance: none; padding: 4px 14px; margin: 0 2px 2px 0; border: 1px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink);
     box-shadow: 2px 2px 0 var(--ink); font: 700 13px/1.6 'HB Cozette', ui-monospace, monospace; cursor: pointer; }
   & button:active, & input[type="submit"]:active, & input[type="button"]:active { transform: translate(2px, 2px); box-shadow: none; }
-  & input:not([type]), & input[type="text"], & textarea, & select { appearance: none; padding: 4px 8px; border: 1px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; }
+  & input:not([type]), & input[type="text"], & input[type="number"], & input[type="datetime-local"], & textarea, & select { appearance: none; padding: 4px 8px; border: 1px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; }
 }
 }
 
@@ -217,7 +217,7 @@ input.hb-switch:checked::before { left: 18px; background: var(--hb-paper); }
   .hb-panels > .hb-side { width: 100%; box-shadow: none; }
   .hb-panels > .hb-nav { display: flex; border-top: 1px solid var(--hb-ink); }
   /* touch targets */
-  :is(.hb-panels, .hb-menu, .hb-dialog, .hb-sheet) :is(button, input:not([type]), input[type="text"], select, .hb-row) { min-height: 40px; }
+  :is(.hb-panels, .hb-menu, .hb-dialog, .hb-sheet) :is(button, input:not([type]), input[type="text"], input[type="number"], input[type="datetime-local"], select, .hb-row) { min-height: 40px; }
   input.hb-switch { width: 48px; height: 40px; }
   input.hb-switch::before { top: 13px; width: 12px; height: 12px; }
   input.hb-switch:checked::before { left: 34px; }

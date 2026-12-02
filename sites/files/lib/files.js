@@ -3,7 +3,10 @@
 
 import { h, fill } from './dom.js'
 import { icon } from './icon.js'
-import { availability, filterEntries, sortEntries, windowRows, sizeText, timeText, initials, fileKind, nameError, errorText, codeOf, PAGE } from './logic.js'
+import { availability, filterEntries, sortEntries, windowRows, sizeText, timeText, initials, fileKind, nameError, errorText, codeOf, whoText, PAGE } from './logic.js'
+import { writeReason } from './rules.js'
+import { learn } from './permissions.js'
+import { canManage } from './people.js'
 import { ask, confirmBox, modal, actions, popMenu, menuUnder, onContextMenu, toast, narrow, note, doButton } from './ui.js'
 
 /** @typedef {import('./logic.js').Entry} Entry */
@@ -20,6 +23,10 @@ import { ask, confirmBox, modal, actions, popMenu, menuUnder, onContextMenu, toa
  * @property {() => void} help
  * @property {(trail: Array<{ id: string, name: string }>, children: Array<{ id: string, name: string }>) => void} onFolders the sidebar tree hears the folders seen
  * @property {(space: string, folder: string) => void} onFolder the folder shown changed
+ * @property {(ids: Set<string>) => void} onRules the folders seen that carry a rule
+ * @property {(folder: { id: string, name: string }) => void} permissions the permissions dialog of a folder
+ * @property {(target: { id: string, name: string, kind: 'file' | 'folder', parent: string }) => void} history
+ * @property {(folder: { id: string, name: string }) => void} revert
  */
 
 // a phone keeps its rows shorter: the room is the screen's
@@ -70,13 +77,23 @@ export function createFiles (ctx) {
   /** @type {string[] | null} */
   let downloading = null
 
-  const canEdit = () => space.role !== 'reader'
+  /** Whether the person writes in this folder (the space's roles and the nearest rule) and, when not, the one line why. */
+  let rights = { allowed: true, reason: '' }
+  let rightsToken = 0
+  /** @type {Map<string, { minRole?: string | null } | null>} the rule set on each folder seen (null: none): the lock markers */
+  const ruled = new Map()
+  const canEdit = () => space.role !== 'reader' && rights.allowed
+  const noWrite = () => rights.reason || NOT_EDITOR
+  const currentFolder = () => ({ id: folder, name: trail.length ? trail[trail.length - 1].name : space.name })
 
   // ---- the parts of the screen
   const crumbs = h('nav', { class: 'crumbs', 'aria-label': 'Folder path' })
   const title = h('h1')
   const sub = h('p', { class: 'sub' })
   const shareBtn = h('button', { type: 'button', onclick: () => ctx.invite() }, icon('share'), h('span', null, 'Share'))
+  const permBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Permissions of this folder', title: 'Permissions of this folder', onclick: () => ctx.permissions(currentFolder()) }, icon('lock'))
+  const histBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'History of this folder', title: 'History of this folder', onclick: () => ctx.history({ ...currentFolder(), kind: 'folder', parent: space.key }) }, icon('history'))
+  const reason = h('p', { class: 'sub reason', role: 'status', hidden: true })
   const newBtn = h('button', { type: 'button', class: 'primary', 'aria-haspopup': 'menu', onclick: () => newMenu(newBtn) }, icon('plus'), h('span', null, 'New'))
   const chipBtns = /** @type {Array<[Filter, string]>} */ ([['all', 'All'], ['device', 'On this device'], ['unavailable', 'Unavailable']]).map(([f, label]) =>
     h('button', { type: 'button', class: 'hb-chip', 'aria-pressed': String(f === filter), onclick: () => setFilter(f) }, label))
@@ -88,7 +105,8 @@ export function createFiles (ctx) {
   const inner = h('div', { class: 'inner' }, win)
   const scroller = h('div', { class: 'scroller', role: 'listbox', tabindex: 0, 'aria-label': 'Files', 'aria-multiselectable': 'true' }, inner)
   const state = h('div', { class: 'state' })
-  const drop = h('div', { class: 'dropzone', hidden: true }, icon('upload', 4), h('p', null, 'Drop to add to this folder'))
+  const dropText = h('p', null, 'Drop to add to this folder')
+  const drop = h('div', { class: 'dropzone', hidden: true }, icon('upload', 4), dropText)
   const table = h('div', { class: 'table' }, thead, scroller, state, drop)
   // the footer shows the actions of what is selected, so the list keeps its place; the note otherwise
   const foot = h('div', { class: 'footnote' })
@@ -96,7 +114,7 @@ export function createFiles (ctx) {
     h('button', { type: 'button', class: 'linkish', onclick: () => ctx.help() }, 'How it works')]
   fill(foot, ...footNote())
   const el = h('section', { class: 'files', 'aria-label': 'Files' },
-    h('div', { class: 'f-head' }, h('div', { class: 'f-titles' }, crumbs, title, sub), h('div', { class: 'f-actions' }, shareBtn, newBtn)),
+    h('div', { class: 'f-head' }, h('div', { class: 'f-titles' }, crumbs, title, sub, reason), h('div', { class: 'f-actions' }, shareBtn, histBtn, permBtn, newBtn)),
     h('div', { class: 'viewbar' }, h('div', { class: 'hb-chips', role: 'group', 'aria-label': 'Show' }, ...chipBtns), h('div', { class: 'viewopts' }, sortBtn, h('div', { class: 'hb-seg', role: 'radiogroup', 'aria-label': 'View', onkeydown: viewKeys }, ...segBtns))),
     banner, table, foot)
 
@@ -117,6 +135,7 @@ export function createFiles (ctx) {
       hasMore = page.items.length === PAGE
       error = null
       note2(page.items)
+      markRules()
     } catch (err) {
       if (my !== token) return
       error = err
@@ -181,6 +200,7 @@ export function createFiles (ctx) {
     trail = await ancestors(s.key, id)
     drawHead()
     drawState()
+    refreshRights()
     await loadPage()
     if (selectId) {
       // it may be on a page not loaded yet: load them until it is
@@ -188,6 +208,38 @@ export function createFiles (ctx) {
       if (index.has(selectId)) { sel = new Set([selectId]); cursor = anchor = selectId; scrollTo(selectId) }
       paint(true)
     }
+  }
+
+  /** @param {string} id the folder a rule is set on @returns {Promise<string>} */
+  async function nameFor (id) {
+    if (id === space.key) return space.name
+    return trail.find((t) => t.id === id)?.name ?? (await api.get(space.key, id)).name
+  }
+
+  // On opening a folder and when people or rules change: the controls grey out, with one line saying why.
+  async function refreshRights () {
+    const my = ++rightsToken
+    let next = { allowed: space.role !== 'reader', reason: space.role === 'reader' ? NOT_EDITOR : '' }
+    try {
+      const [allowed, r] = await Promise.all([api.canWrite(space.key, folder), api.folderRule(space.key, folder)])
+      const where = r.effective ? await nameFor(r.effective.folder) : ''
+      if (r.effective) learn(r.effective.folder, where, r.effective)
+      next = { allowed, reason: writeReason({ allowed, effective: r.effective, reader: space.role === 'reader' }, where) }
+    } catch { /* keep the space's role as the answer */ }
+    if (my !== rightsToken) return
+    rights = next
+    drawHead(); drawState(); paint(true)
+  }
+
+  /** The lock markers: which of the folders seen carry a rule. Asked once per folder until the rules change. */
+  async function markRules () {
+    const my = token
+    const todo = items.filter((e) => e.kind === 'folder' && !ruled.has(e.id)).slice(0, PAGE)
+    if (!todo.length) return
+    await Promise.all(todo.map((e) => api.folderRule(space.key, e.id).then((r) => { ruled.set(e.id, r.rule); if (r.rule) learn(e.id, e.name, r.rule) }, () => {})))
+    if (my !== token) return
+    ctx.onRules(new Set([...ruled].filter(([, r]) => r).map(([id]) => id)))
+    paint(true)
   }
 
   /** @param {string} s @param {string} id */
@@ -209,7 +261,10 @@ export function createFiles (ctx) {
     title.textContent = trail.length ? trail[trail.length - 1].name : space.name
     drawSub()
     newBtn.disabled = !canEdit()
-    newBtn.title = canEdit() ? '' : NOT_EDITOR
+    newBtn.title = canEdit() ? '' : noWrite()
+    reason.hidden = canEdit()
+    if (!canEdit()) fill(reason, icon('lock'), h('span', null, noWrite()))
+    dropText.textContent = canEdit() ? 'Drop to add to this folder' : noWrite()
     const label = { name: 'Name', size: 'Size', mtime: 'Last modified' }[sort.key]
     fill(sortBtn, h('span', { class: 'sortname' }, label), icon(sort.dir === 1 ? 'down' : 'up'))
     sortBtn.setAttribute('aria-label', `Sort by ${label}, ${sort.dir === 1 ? 'ascending' : 'descending'}`)
@@ -285,14 +340,11 @@ export function createFiles (ctx) {
       state.hidden = false
       fill(state, filter !== 'all' && items.length
         ? h('div', { class: 'hb-empty' }, h('h3', null, filter === 'device' ? 'Nothing here is on this device' : 'Everything here is reachable'), h('p', null, filter === 'device' ? 'Open a file to bring it onto this device.' : 'Every file has a copy on a device that is online.'), h('button', { type: 'button', onclick: () => setFilter('all') }, 'Show all'))
-        : h('div', { class: 'hb-empty' }, icon('folder', 3), h('h3', null, 'This folder is empty'), h('p', null, canEdit() ? 'Drop files here, or use New to add some.' : NOT_EDITOR)))
+        : h('div', { class: 'hb-empty' }, icon('folder', 3), h('h3', null, 'This folder is empty'), h('p', null, canEdit() ? 'Drop files here, or use New to add some.' : noWrite())))
     }
     if (!loading && !error && !complete) {
       banner.hidden = false
       fill(banner, icon('warning'), h('span', null, 'Some files may be missing: devices that hold more of this folder are offline.'))
-    } else if (!loading && !error && !canEdit()) {
-      banner.hidden = false
-      fill(banner, icon('lock'), h('span', null, NOT_EDITOR))
     }
   }
 
@@ -327,8 +379,9 @@ export function createFiles (ctx) {
     const meta = e.kind === 'folder' ? timeText(e.mtime) : [sizeText(e.size), timeText(e.mtime)].filter(Boolean).join(' · ')
     const more = h('button', { type: 'button', class: 'more', tabindex: -1, 'aria-label': 'Actions for ' + e.name, 'aria-haspopup': 'menu',
       onclick: (/** @type {MouseEvent} */ ev) => { ev.stopPropagation(); const r = more.getBoundingClientRect(); selectOnly(e.id); entryMenu(r.left, r.bottom + 2, e) } }, icon('more'))
+    const rule = e.kind === 'folder' ? ruled.get(e.id) : null
     const name = h('div', { class: 'name' }, icon(e.kind === 'folder' ? 'folder' : fileKind(e.name), grid ? 4 : 2),
-      h('div', { class: 'copy' }, h('span', { class: 'title' }, e.name), h('span', { class: 'meta' }, meta), bar(e.id)))
+      h('div', { class: 'copy' }, h('span', { class: 'title' }, e.name, rule && h('span', { class: 'lock', role: 'img', title: whoText(rule.minRole ?? null) + ' can change files here', 'aria-label': whoText(rule.minRole ?? null) + ' can change files here' }, icon('lock'))), h('span', { class: 'meta' }, meta), bar(e.id)))
     const row = h('div', {
       class: (grid ? 'tile' : 'frow hb-row') + (e.id === cursor ? ' is-cursor' : '') + (availability(e) === 'unavailable' ? ' hb-dim' : ''), id: 'e-' + CSS.escape(e.id), role: 'option', 'aria-selected': String(on), 'data-id': e.id, 'data-i': i, draggable: canEdit(),
       'aria-label': e.name + (e.kind === 'folder' ? ', folder' : ', ' + sizeText(e.size)) + (availability(e) === 'unavailable' ? ', unavailable' : '')
@@ -405,8 +458,8 @@ export function createFiles (ctx) {
       downloading
         ? h('button', { type: 'button', onclick: () => api.cancel(downloading?.[0] ?? '') }, 'Cancel download') // one stop for all its ids
         : h('button', { type: 'button', onclick: () => download(list) }, 'Download'),
-      h('button', { type: 'button', disabled: !canEdit(), title: canEdit() ? '' : NOT_EDITOR, onclick: () => moveDialog(list) }, 'Move'),
-      h('button', { type: 'button', disabled: !canEdit(), title: canEdit() ? '' : NOT_EDITOR, onclick: () => removeDialog(list) }, 'Delete'),
+      h('button', { type: 'button', disabled: !canEdit(), title: canEdit() ? '' : noWrite(), onclick: () => moveDialog(list) }, 'Move'),
+      h('button', { type: 'button', disabled: !canEdit(), title: canEdit() ? '' : noWrite(), onclick: () => removeDialog(list) }, 'Delete'),
       h('button', { type: 'button', onclick: () => { sel.clear(); paint(true) } }, 'Clear'))
   }
 
@@ -450,7 +503,7 @@ export function createFiles (ctx) {
 
   // ---- menus
   function newItems () {
-    const why = canEdit() ? undefined : NOT_EDITOR
+    const why = canEdit() ? undefined : noWrite()
     return [
       { label: 'Upload files', icon: 'upload', disabled: !canEdit(), why, run: () => add('files') },
       { label: 'Upload folder', icon: 'upload', disabled: !canEdit(), why, run: () => add('folder') },
@@ -467,7 +520,7 @@ export function createFiles (ctx) {
     const files = list.filter((f) => f.kind === 'file')
     const kept = files.length ? await pinnedIds() : new Set()
     const unkeep = files.length > 0 && files.every((f) => kept.has(f.id))
-    const why = canEdit() ? undefined : NOT_EDITOR
+    const why = canEdit() ? undefined : noWrite()
     const here = e.holders.some((hd) => hd.path)
     popMenu([
       { label: 'Open', disabled: many, run: () => openEntry(e) },
@@ -479,6 +532,8 @@ export function createFiles (ctx) {
       { label: many ? `Move ${list.length} items` : 'Move', disabled: !canEdit(), why, run: () => moveDialog(list) },
       { label: many ? `Delete ${list.length} items` : 'Delete', disabled: !canEdit(), why, run: () => removeDialog(list) },
       null,
+      { label: 'History', disabled: many, run: () => ctx.history({ id: e.id, name: e.name, kind: e.kind, parent: e.parent }) },
+      ...(e.kind === 'folder' && !many ? [{ label: 'Permissions…', run: () => ctx.permissions({ id: e.id, name: e.name }) }, ...(canManage(space) ? [{ label: 'Revert folder…', run: () => ctx.revert({ id: e.id, name: e.name }) }] : [])] : []),
       { label: 'Details', disabled: many, run: () => details(e) }
     ], { x, y, label: 'Actions for ' + (many ? list.length + ' items' : e.name) })
   }
@@ -558,7 +613,7 @@ export function createFiles (ctx) {
 
   /** @param {string[]} ids @param {string} to */
   async function moveInto (ids, to) {
-    if (!canEdit()) { toast(NOT_EDITOR, { error: true }); return }
+    if (!canEdit()) { toast(noWrite(), { error: true }); return }
     try {
       for (const id of ids) if (id !== to) await api.move(space.key, id, to)
       toast(ids.length === 1 ? 'Moved' : `Moved ${ids.length} items`)
@@ -647,14 +702,14 @@ export function createFiles (ctx) {
   })
   let depth = 0
   const files = (/** @type {DragEvent} */ ev) => !!ev.dataTransfer?.types.includes('Files')
-  el.addEventListener('dragenter', (ev) => { if (files(ev) && canEdit()) { depth++; drop.hidden = false } })
+  el.addEventListener('dragenter', (ev) => { if (files(ev)) { depth++; drop.hidden = false } })
   el.addEventListener('dragover', (ev) => { if (files(ev)) ev.preventDefault() })
   el.addEventListener('dragleave', (ev) => { if (files(ev) && --depth <= 0) { depth = 0; drop.hidden = true } })
   el.addEventListener('drop', async (ev) => {
     if (!files(ev)) return
     ev.preventDefault()
     depth = 0; drop.hidden = true
-    if (!canEdit()) { toast(NOT_EDITOR, { error: true }); return }
+    if (!canEdit()) { toast(noWrite(), { error: true }); return }
     try {
       const got = await api.drop(space.key, folder, [...(ev.dataTransfer?.files ?? [])])
       toast(`Added ${got.length === 1 ? got[0].name : got.length + ' files'}`)
@@ -685,11 +740,13 @@ export function createFiles (ctx) {
     } else updateBar(p.id)
   })
   api.on('sync', (e) => { if (e.action === 'cancelled' && e.space === space.key && e.id) { progress.delete(e.id); updateBar(e.id) } })
-  api.on('change', (e) => { if (e.space === space.key) refresh() })
-  api.on('members', (e) => { if (e.space === space.key) refresh() })
+  api.on('change', (e) => { if (e.space === space.key) { refresh(); refreshRights() } })
+  api.on('members', (e) => { if (e.space === space.key) { ruled.clear(); refresh().then(markRules); refreshRights() } })
 
   return {
     el, show, refresh, moveInto, newFolder,
+    /** A rule was saved: the markers and the controls are asked again. */
+    rulesChanged () { ruled.clear(); markRules(); refreshRights() },
     /** @returns {string} */
     get folder () { return folder },
     /** The folder above the one shown, or null at the top. @returns {string | null} */

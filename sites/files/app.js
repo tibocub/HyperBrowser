@@ -9,6 +9,7 @@ import { createActivity } from './lib/activity.js'
 import { createFiles } from './lib/files.js'
 import { createTransfers, meterButton, jobList, transferPanel } from './lib/transfers.js'
 import { createSide, inviteDialog, rolesDialog, activityList } from './lib/people.js'
+import { createHistory, ruleDialog, revertDialog } from './lib/permissions.js'
 import { createHome, createBin, createSettings, helpDialog } from './lib/pages.js'
 import { folderTree } from './lib/tree.js'
 import { ask, modal, actions, popMenu, menuUnder, narrow } from './lib/ui.js'
@@ -48,23 +49,33 @@ const files = createFiles({
     const key = (names) => names.join('/')
     for (const c of children) folderIds.set(key([...trail.map((t) => t.name), c.name]), c.id)
     trail.forEach((t, i) => folderIds.set(key(trail.slice(0, i + 1).map((x) => x.name)), t.id))
-    tree.set([...folderIds.keys()])
-    tree.select(pathOf(current.folder))
+    drawTree()
     drawNav()
   },
+  onRules (ids) { lockedIds = ids; drawTree() },
+  permissions: (folder) => { if (space) ruleDialog(api, space, folder, () => files.rulesChanged()) },
+  history: (target) => { openHistory(target) },
+  revert: (folder) => { if (space) revertDialog(api, space, folder, () => { files.refresh(); hist.reload() }) },
   onFolder (s, id) { current.folder = id; tree.select(pathOf(id)); persist(); drawNav() }
 })
 const current = { folder: '' }
+/** @type {Set<string>} the folders seen that carry a rule */
+let lockedIds = new Set()
+function drawTree () {
+  tree.set([...folderIds.keys()], new Set([...folderIds].filter(([, id]) => lockedIds.has(id)).map(([p]) => p)))
+  tree.select(pathOf(current.folder))
+}
 /** @param {string} id */
 const pathOf = (id) => [...folderIds].find(([, v]) => v === id)?.[0] ?? null
 
-const side = createSide({ api, activity, space: () => space, invite: () => invite(), manage: () => rolesDialog(api, /** @type {Space} */ (space), undefined, () => side.refresh()), all: () => showActivity() })
+const side = createSide({ api, activity, space: () => space, invite: () => invite(), manage: () => rolesDialog(api, /** @type {Space} */ (space), () => side.refresh()), all: () => showActivity() })
 /** @type {import('./lib/pages.js').PagesCtx} */
 const pages = {
   api, say, nameOf, activity, guide: () => GUIDE, spaces: () => spaces, space: () => space,
   open: (key, folder, select) => openSpace(key, folder, select),
   createSpace: () => createSpace(), joinSpace: () => joinSpace(), reload: () => reloadSpaces()
 }
+const hist = createHistory({ api, space: () => space, nameOf, close: () => closeHistory(), revert: (folder) => { if (space) revertDialog(api, space, folder, () => { files.refresh(); hist.reload() }) } })
 const home = createHome(pages)
 const bin = createBin(pages)
 const settings = createSettings(pages)
@@ -121,7 +132,7 @@ function createSpace () {
 function joinSpace () {
   return ask({ title: 'Join a space', label: 'Invite code', ok: 'Join', hint: 'Paste the code someone sent you.', run: async (v) => { const s = await api.join(v.trim()); await reloadSpaces(); say(`Joined ${s.name}`); openSpace(s.key) } })
 }
-function invite () { if (space) return inviteDialog(api, space, undefined, () => side.refresh()) }
+function invite () { if (space) return inviteDialog(api, space, () => side.refresh()) }
 
 // ---------------------------------------------------------------- top bar
 const menuBtn = h('button', { type: 'button', class: 'icon-btn only-narrow', 'aria-label': 'Menu', 'aria-expanded': 'false', onclick: () => toggleDrawer('sidebar') }, icon('menu'))
@@ -231,13 +242,28 @@ const nav = h('nav', { class: 'hb-nav', 'aria-label': 'Main' },
   h('button', { type: 'button', class: 'plus', 'aria-label': 'New', onclick: () => { go('files'); popMenu([{ label: 'New folder', run: () => files.newFolder() }, { label: 'Join a space', run: () => joinSpace() }, { label: 'New space', run: () => createSpace() }], { label: 'New' }) } }, icon('plus')),
   h('button', { type: 'button', onclick: () => showActivity() }, icon('bell'), h('span', null, 'Activity')),
   h('button', { type: 'button', 'aria-expanded': 'false', onclick: () => toggleDrawer('side') }, icon('people'), h('span', null, 'People')))
-const root = h('div', { id: 'app', class: 'hb-panels' }, sidebar, content, side.el, nav)
+const root = h('div', { id: 'app', class: 'hb-panels' }, sidebar, content, side.el, hist.el, nav)
 document.getElementById('app')?.replaceWith(root)
 side.el.querySelector('.side-head')?.append(h('button', { type: 'button', class: 'icon-btn only-medium', 'aria-label': 'Close people', onclick: () => closeDrawers() }, icon('close')))
 
+/** The History panel takes People's place (its column, or its drawer). @param {{ id: string, name: string, kind: 'file' | 'folder', parent: string }} target */
+async function openHistory (target) {
+  closeDrawers()
+  side.el.hidden = true
+  hist.el.classList.add('is-open')
+  await hist.show(target)
+  const first = /** @type {HTMLElement | null} */ (hist.el.querySelector('button, select'))
+  first?.focus()
+}
+function closeHistory () {
+  hist.hide()
+  hist.el.classList.remove('is-open')
+  side.el.hidden = false
+}
+
 /** @param {'sidebar' | 'side'} which */
 function toggleDrawer (which) {
-  const el = which === 'sidebar' ? sidebar : side.el
+  const el = which === 'sidebar' ? sidebar : hist.open ? hist.el : side.el
   const open = !el.classList.contains('is-open')
   closeDrawers()
   if (!open) return
@@ -249,7 +275,7 @@ function toggleDrawer (which) {
 }
 function closeDrawers () {
   const was = sidebar.classList.contains('is-open') ? menuBtn : side.el.classList.contains('is-open') ? peopleBtn : null
-  sidebar.classList.remove('is-open'); side.el.classList.remove('is-open')
+  sidebar.classList.remove('is-open'); side.el.classList.remove('is-open'); hist.el.classList.remove('is-open')
   for (const b of [menuBtn, peopleBtn, /** @type {HTMLElement} */ (nav.lastElementChild)]) b.setAttribute('aria-expanded', 'false')
   if (was && (sidebar.contains(document.activeElement) || side.el.contains(document.activeElement))) (narrow() ? menuBtn : was).focus()
 }
@@ -307,7 +333,7 @@ async function openSpace (key, folder, select, then = 'files') {
   if (!s) return
   const changed = s.key !== space?.key
   space = s
-  if (changed) { folderIds = new Map(); tree.set([]); await loadMembers(); side.refresh(); seedTree() }
+  if (changed) { folderIds = new Map(); lockedIds = new Set(); closeHistory(); tree.set([]); await loadMembers(); side.refresh(); seedTree() }
   drawSwitcher()
   searchInput.placeholder = 'Search in ' + s.name
   if (then === 'home') { go('home'); return }
@@ -318,7 +344,7 @@ async function openSpace (key, folder, select, then = 'files') {
 /** The tree starts with the top folders of the space; it learns the rest as folders are opened. */
 async function seedTree () {
   if (!space) return
-  try { const top = (await api.list(space.key, space.key)).items.filter((e) => e.kind === 'folder'); for (const e of top) folderIds.set(e.name, e.id); tree.set([...folderIds.keys()]); tree.select(pathOf(current.folder)) } catch { /* the space can't be listed now: the Files screen says so */ }
+  try { const top = (await api.list(space.key, space.key)).items.filter((e) => e.kind === 'folder'); for (const e of top) folderIds.set(e.name, e.id); drawTree() } catch { /* the space can't be listed now: the Files screen says so */ }
 }
 
 async function loadMembers () {

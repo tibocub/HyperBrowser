@@ -66,11 +66,34 @@ copy.
 - **editor**: adds, renames, moves and deletes files;
 - **reader**: read only (not available in a private space yet).
 
+Roles are per space. A folder can also have its **own rule for who may change files in it**: open the folder's
+*Permissions…* (the lock button, or the folder's menu). Choose *Only admins* (or the lowest role that may write) and,
+if you like, let one person write or not, whatever the rule says. The rule covers that folder and everything below it,
+the nearest rule wins, and the owner and admins always write. Everyone can still *read* everything: a folder some
+people must not read is a space of its own. A folder with a rule shows a lock; where you can't write, the buttons are
+grey and the top of the folder says why. Only the owner and admins set rules.
+
 An **invite** names a role, how many people may use it and when it stops working. You can revoke it at any time.
 
 **Show which of my devices hold a file** (in *Settings*) lets the people in your spaces see where a file can be
 fetched from, never where it is on your disk. Turn it off and they can still fetch from you, but your files look
 Unavailable to them whenever no other holder is shown.
+
+## History, restore and revert
+
+Every change is kept in the space's history: who, when and what (added, edited, renamed, moved, deleted, restored).
+Open *History* from a file's or folder's menu. **Restore** on an earlier version of a file brings that content back
+as a new change; anyone who may write in the folder can do it. Nothing is rewound: the history only grows, so a
+restore can be undone too.
+
+**Revert folder…** (owner and admins) puts every file of a folder back as it was at a time you pick (an hour ago,
+today, yesterday, or a date): changes by anyone since are undone, including yours, and files added since go to the
+bin. You get a report of what was restored, what could not be and why, and what was already as it was.
+
+What can't be restored: old content lives only on the devices that kept it. Devices of the owner and admins keep old
+versions for **30 days** (change it in *Settings*, *Old versions*); other people's devices keep only what they happen
+to hold. If no device that holds a version is online you see "No device that holds this version is online": try later.
+A space can also be made without a history; then there is nothing to restore.
 
 ## Keeping files for others
 
