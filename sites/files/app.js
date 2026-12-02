@@ -4,9 +4,10 @@
 import { connect, errorText } from './lib/api.js'
 import { h, fill } from './lib/dom.js'
 import { icon } from './lib/icon.js'
-import { initials, sizeText, fileKind, search } from './lib/logic.js'
+import { initials, sizeText, fileKind, search, createHistory } from './lib/logic.js'
 import { createActivity } from './lib/activity.js'
 import { createFiles } from './lib/files.js'
+import { createTransfers, meterButton, jobList, transferPanel } from './lib/transfers.js'
 import { createSide, inviteDialog, rolesDialog, activityList } from './lib/people.js'
 import { createHome, createBin, createSettings, helpDialog } from './lib/pages.js'
 import { folderTree } from './lib/tree.js'
@@ -37,6 +38,7 @@ let members = new Map()
 
 const activity = createActivity(api, (key) => spaces.find((s) => s.key === key)?.name ?? key)
 const say = (/** @type {string} */ text) => activity.log({ icon: 'check', kind: 'info', text })
+const transfers = createTransfers(api)
 
 // ---------------------------------------------------------------- the parts
 const files = createFiles({
@@ -48,8 +50,9 @@ const files = createFiles({
     trail.forEach((t, i) => folderIds.set(key(trail.slice(0, i + 1).map((x) => x.name)), t.id))
     tree.set([...folderIds.keys()])
     tree.select(pathOf(current.folder))
+    drawNav()
   },
-  onFolder (_s, id) { current.folder = id; tree.select(pathOf(id)); persist() }
+  onFolder (s, id) { current.folder = id; tree.select(pathOf(id)); persist(); arrive({ space: s, folder: id }); drawNav() }
 })
 const current = { folder: '' }
 /** @param {string} id */
@@ -129,7 +132,38 @@ const bell = h('button', { type: 'button', class: 'icon-btn bell', 'aria-haspopu
 const deviceBtn = h('button', { type: 'button', class: 'devicebtn', 'aria-haspopup': 'menu', onclick: () => popMenu([{ label: 'This device: ' + deviceName, disabled: true, run () {} }, null, { label: 'Settings', run: () => go('settings') }, { label: 'How it works', run: () => helpDialog(pages) }], { ...anchor(deviceBtn), label: 'Device', back: deviceBtn }) })
 const peopleBtn = h('button', { type: 'button', class: 'icon-btn only-medium', 'aria-label': 'People', 'aria-expanded': 'false', onclick: () => toggleDrawer('side') }, icon('people'))
 let deviceName = 'Laptop'
-const topbar = h('header', { class: 'topbar' }, menuBtn, searchBox, h('div', { class: 'topactions' }, peopleBtn, bell, deviceBtn))
+
+// Back, Forward and Up over the places visited (a space and a folder, Home too), not the browser's history
+const places = createHistory()
+let walking = false // a step through the history is not a new place
+/** @param {import('./lib/logic.js').Place} p */
+function arrive (p) { if (!walking) places.visit(p) }
+/** @param {import('./lib/logic.js').Place | null} p */
+async function walk (p) {
+  if (!p) return
+  walking = true
+  try { if (p.folder && p.space) await openSpace(p.space, p.folder); else if (p.space) await openSpace(p.space, undefined, undefined, 'home'); else go('home') } finally { walking = false; drawNav() }
+}
+const goUp = () => { const up = route === 'files' ? files.parent : null; if (up && space) openSpace(space.key, up) }
+/** @param {string} label @param {string} ic @param {() => void} run */
+const navBtn = (label, ic, run) => h('button', { type: 'button', class: 'icon-btn', 'aria-label': label, title: label, onclick: run }, icon(ic))
+const backBtn = navBtn('Back (Alt+Left)', 'back', () => walk(places.back()))
+const forwardBtn = navBtn('Forward (Alt+Right)', 'forward', () => walk(places.forward()))
+const upBtn = navBtn('Up one folder', 'up', goUp)
+function drawNav () {
+  backBtn.disabled = !places.canBack
+  forwardBtn.disabled = !places.canForward
+  upBtn.disabled = !(route === 'files' && space && files.folder && files.folder !== space.key)
+}
+document.addEventListener('keydown', (e) => {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+  e.preventDefault()
+  walk(e.key === 'ArrowLeft' ? places.back() : places.forward())
+})
+// the mouse's side buttons (3 back, 4 forward)
+document.addEventListener('mouseup', (e) => { if (e.button === 3 || e.button === 4) { e.preventDefault(); walk(e.button === 3 ? places.back() : places.forward()) } })
+const navGroup = h('div', { class: 'navbtns', role: 'group', 'aria-label': 'Navigate' }, backBtn, forwardBtn, upBtn)
+const topbar = h('header', { class: 'topbar' }, menuBtn, navGroup, searchBox, h('div', { class: 'topactions' }, peopleBtn, meterButton(transfers, () => showTransfers()), bell, deviceBtn))
 
 function drawBell () {
   const n = activity.unread
@@ -146,9 +180,14 @@ async function drawDevice () {
   deviceBtn.setAttribute('aria-label', `This device: ${deviceName}. Menu`)
 }
 
+function showTransfers () {
+  return modal('Transfers', (close) => [transferPanel(transfers), actions(h('button', { type: 'button', class: 'primary', onclick: () => close() }, 'Close'))])
+}
+
 function showActivity () {
   activity.markRead()
   return modal('Activity', (close) => [
+    jobList(transfers),
     h('div', { class: 'scrollbox' }, activityList(activity.items, { limit: 100 })),
     actions(h('button', { type: 'button', onclick: () => { activity.clear(); close() } }, 'Clear'), h('button', { type: 'button', class: 'primary', onclick: () => close() }, 'Close'))])
 }
@@ -208,7 +247,7 @@ async function runSearch () {
 
 // ---------------------------------------------------------------- the layout
 const view = h('div', { class: 'view' }, files.el, home.el, bin.el, settings.el)
-const content = h('main', { class: 'hb-content' }, topbar, view)
+const content = h('main', { class: 'hb-content' }, topbar, view, jobList(transfers))
 const nav = h('nav', { class: 'hb-nav', 'aria-label': 'Main' },
   h('button', { type: 'button', 'data-route': 'home', onclick: () => go('home') }, icon('home'), h('span', null, 'Home')),
   h('button', { type: 'button', 'data-route': 'files', onclick: () => go('files') }, icon('folder'), h('span', null, 'Files')),
@@ -256,6 +295,8 @@ function go (r, refresh = true) {
   }
   closeDrawers()
   drawDevice()
+  if (refresh && space && (r === 'home' || r === 'files')) arrive({ space: space.key, folder: r === 'home' ? '' : current.folder })
+  drawNav()
   if (refresh && r !== 'files') /** @type {{ refresh: () => void }} */ (views[/** @type {'home' | 'bin' | 'settings'} */ (r)]).refresh()
   persist()
 }

@@ -412,7 +412,9 @@ declare namespace Hyper {
       /** Fetches into the cache, then the system opens it; opened is false for an executable type (only shown in its folder). */
       open (space: Key, id: string): Promise<{ path: string, opened: boolean }>
       reveal (space: Key, id: string): Promise<true>
-      /** Stops the fetch of that entry. */
+      /** Copies the files (a folder: its files, same structure) to a folder the person picks in HyperBrowser's dialog; `cancel` of any id stops it. CANCELLED if no folder is picked. */
+      download (space: Key, ids: string[]): Promise<{ path: string, count: number }>
+      /** Stops the fetch of that entry, or the import (addFiles, addFolder, drop) whose progress event had that id. */
       cancel (id: string): Promise<true>
       addFiles (space: Key, folder: string): Promise<FilesEntry[]>
       addFolder (space: Key, folder: string): Promise<FilesEntry[]>
@@ -443,7 +445,18 @@ declare namespace Hyper {
         pin (space: Key, id: string): Promise<true>
         unpin (space: Key, id: string): Promise<true>
       }
-      on (event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed', fn: (data: any) => void): Unsubscribe
+      /**
+       * Bytes through this device's swarm since it started (up: sent, down: received) and the rates over the last
+       * half second; limit is the upload limit in force, bytes per second, or null.
+       */
+      bandwidth (): Promise<{ up: number, down: number, upRate: number, downRate: number, limit: number | null }>
+      /**
+       * 'progress' gives a download as { space, id, path, done, size } and an import (the copy into this device's
+       * folder, then the add) as { space, id, phase: 'copy' | 'hash' | 'announce' | 'done', path, done, size, all: { done, size, files, count } },
+       * at most 4 a second a job: done and size are the current file's, all the whole import's (hash has no bytes yet).
+       * 'bandwidth' is what `bandwidth()` returns, twice a second while somebody listens.
+       */
+      on (event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed' | 'bandwidth', fn: (data: any) => void): Unsubscribe
     }
     /** Any site, through HyperBrowser: opening needs a click on the page; a request, the person's yes. */
     people: {

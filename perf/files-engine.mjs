@@ -60,7 +60,14 @@ try {
   if (seen !== N || first.items.length !== 100) throw new Error(`listed ${seen} of ${N}`)
 
   const b = await device('b')
-  const { items: [{ id: big }] } = { items: await a.f('drop', s.key, s.key, [(() => { const p = path.join(tmp, 'big.bin'); fs.writeFileSync(p, Buffer.alloc(MB * 1024 * 1024, 5)); return p })()]) }
+  const src = path.join(tmp, 'big.bin')
+  fs.writeFileSync(src, Buffer.alloc(MB * 1024 * 1024, 5))
+  await a.rpc.request('site.on', { key: a.key, event: 'files:progress' })
+  a.state.count = 0
+  t = performance.now()
+  const [{ id: big }] = await a.f('drop', s.key, s.key, [src])
+  perf(`files.engine.import.${MB}MB`, performance.now() - t, 'ms')
+  perf('files.engine.import.events', a.state.count, 'events') // copy, hash, announce, done: at most 4 a second
   const code = await a.f('invite', s.key, { role: 'editor', uses: 1 })
   await b.f('join', code)
   await until(async () => (await b.f('list', s.key, s.key)).items.some((e) => e.id === big))

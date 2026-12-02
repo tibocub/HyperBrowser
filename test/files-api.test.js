@@ -124,6 +124,18 @@ test('two devices: invite, join, roles, fetch with progress, bin and restore', a
   t.is(await codeOf(opening), 'CANCELLED', 'cancel stops the fetch')
   t.absent(fs.existsSync(path.join(b.dir, 'app-storage', huge.hash + '.bin')), 'and leaves nothing')
 
+  // download: a copy where the person chose (the shell's dialog gives the folder), not in the cache; one cancel stops it
+  const dest = tmpDir(t, 'dl')
+  t.alike(await b.f('download', s.key, [added.id], dest), { path: dest, count: 1 })
+  t.is(fs.statSync(path.join(dest, 'big.bin')).size, size, 'the copy is in the chosen folder')
+  const cancelled = tmpDir(t, 'dl-cancel')
+  const downloading = b.f('download', s.key, [huge.id], cancelled)
+  let over = false
+  downloading.then(() => { over = true }, () => { over = true })
+  while (!over) { await b.f('cancel', huge.id); await sleep(10) }
+  t.is(await codeOf(downloading), 'CANCELLED', 'cancel stops a download')
+  t.alike(fs.readdirSync(cancelled), [], 'and leaves nothing in the folder')
+
   await b.f('remove', s.key, added.id)
   const bin = await eventually(async () => { const x = await a.f('bin', s.key); return x.length ? x : null }, 60000, 200)
   t.is(bin[0].name, 'big.bin')
@@ -205,4 +217,74 @@ test('two devices as the app uses them: holders shown, rename, role change, pin,
   const bin = await eventually(async () => { const x = await a.f('bin', s.key); return x.length ? x : null }, 60000, 200)
   t.is(bin[0].name, 'plan v2.txt')
   t.is((await a.f('restore', s.key, bin[0].id)).name, 'plan v2.txt', 'restored by the other device')
+})
+
+test('download: files and folders to a chosen folder, names, the page cannot name a path', async (t) => {
+  t.timeout(120000)
+  const a = await filer(t)
+  const s = await a.f('create', 'Mine')
+  const tree = path.join(tmpDir(t, 'tree'), 'Pics')
+  fs.mkdirSync(path.join(tree, 'in'), { recursive: true })
+  fs.writeFileSync(path.join(tree, 'in', 'x.txt'), 'x')
+  fs.writeFileSync(path.join(tree, 'top.txt'), 'top')
+  const [folder, file] = await a.f('drop', s.key, s.key, [tree, write(t, 'a.txt', 'hello')])
+  const dest = tmpDir(t, 'dest')
+  const r = await a.f('download', s.key, [folder.id, file.id], dest)
+  t.alike(r, { path: dest, count: 3 })
+  t.is(fs.readFileSync(path.join(dest, 'Pics', 'in', 'x.txt'), 'utf-8'), 'x', 'a folder keeps its structure')
+  t.is(fs.readFileSync(path.join(dest, 'Pics', 'top.txt'), 'utf-8'), 'top')
+  t.is(fs.readFileSync(path.join(dest, 'a.txt'), 'utf-8'), 'hello')
+  await a.f('download', s.key, [folder.id, file.id], dest)
+  t.is(fs.readFileSync(path.join(dest, 'a 2.txt'), 'utf-8'), 'hello', 'a taken name gets a number')
+  t.ok(fs.existsSync(path.join(dest, 'Pics 2', 'in', 'x.txt')), 'and so does a folder')
+  t.is(await codeOf(a.f('download', s.key, [file.id], 'relative')), 'INVALID_PARAMS', 'a folder to copy to is needed')
+  t.is(await codeOf(a.f('download', s.key, [file.id], path.join(dest, 'a.txt'))), 'INVALID_PARAMS', 'a file is not a folder')
+  t.is(await codeOf(a.f('download', s.key, [], dest)), 'INVALID_PARAMS')
+  t.is(await codeOf(a.f('download', s.key, ['nope'], dest)), 'NOT_FOUND')
+})
+
+test('an import tells its copy, hashing and announce, rate-bounded, and can be cancelled; the bandwidth meter', async (t) => {
+  t.timeout(120000)
+  const a = await filer(t)
+  const s = await a.f('create', 'Imports')
+  const got = []
+  const sub = await a.rpc.request('site.on', { key: a.site, event: 'files:progress' })
+  const meter = await a.rpc.request('site.on', { key: a.site, event: 'files:bandwidth' })
+  const beats = []
+  a.listeners.add((event, data) => {
+    if (event !== 'event') return
+    if (data.id === sub.id) got.push({ ...data.data, at: Date.now() })
+    if (data.id === meter.id) beats.push(data.data)
+  })
+
+  const size = 20 * 1024 * 1024
+  const start = Date.now()
+  const [one] = await a.f('drop', s.key, s.key, [write(t, 'one.bin', Buffer.alloc(size, 1))])
+  const spent = Date.now() - start
+  const mine = got.filter((p) => p.phase)
+  t.alike([...new Set(mine.map((p) => p.phase))], ['copy', 'hash', 'announce', 'done'], 'the phases, in order')
+  t.ok(mine.every((p) => p.space === s.key && p.id === mine[0].id), 'one job')
+  const copied = mine.filter((p) => p.phase === 'copy')
+  t.alike([copied[0].done, copied.at(-1).done, copied.at(-1).size, copied.at(-1).all.size, copied.at(-1).all.done], [0, size, size, size, size], 'the copy counts to the end')
+  t.ok(mine.length <= 6 + Math.ceil(spent / 250) + 1, `at most 4 a second a job: ${mine.length} in ${spent} ms`)
+  t.is((await a.f('list', s.key, s.key)).items[0].id, one.id)
+
+  // cancel at the first copy event: the drop fails, nothing is added and no copy is left
+  const seen = got.length
+  const dropping = a.f('drop', s.key, s.key, [write(t, 'two.bin', Buffer.alloc(150 * 1024 * 1024, 2))])
+  let settled = false
+  dropping.then(() => { settled = true }, () => { settled = true })
+  while (!settled) { const job = got.slice(seen).find((p) => p.phase === 'copy'); if (job) await a.f('cancel', job.id); await sleep(10) }
+  t.is(await codeOf(dropping), 'CANCELLED')
+  t.alike((await a.f('list', s.key, s.key)).items.map((e) => e.name), ['one.bin'], 'nothing added')
+  t.is(got.at(-1).phase, 'done', 'and the job is over')
+
+  const bw = await a.f('bandwidth')
+  t.alike([typeof bw.up, typeof bw.downRate, bw.limit], ['number', 'number', null], 'bandwidth')
+  await eventually(() => beats.length >= 1, 5000, 50)
+  const n = beats.length
+  await sleep(2100)
+  t.ok(beats.length - n <= 5, `at most 2 a second: ${beats.length - n} in 2.1 s`)
+  t.ok(beats.length - n >= 2, 'and it goes on')
+  t.alike(Object.keys(beats.at(-1)).sort(), ['down', 'downRate', 'limit', 'up', 'upRate'])
 })

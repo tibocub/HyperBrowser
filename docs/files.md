@@ -69,14 +69,14 @@ space's key for the top). Errors are `ApiError` with SwarmFS's codes (`NOT_FOUND
 | Spaces | `spaces()` → `Space[]` (`key`, `name`, `role`, `members`, `online`, `state`: `'ok'` or `'offline'`), `create(name)`, `join(code)`, `leave(space)` |
 | Entries | `list(space, folder, { after, limit })` → `{ items, complete }` (pages of 100; `after` is the last id), `get(space, id)`, `mkdir(space, parent, name)`, `rename(space, id, name)`, `move(space, id, folder)`, `remove(space, id)` |
 | Bin and trash | `bin(space)`, `restore(space, id)`, `emptyBin(space)` → `{ removed, kept }`, `trash()`, `emptyTrash()` |
-| Bytes | `open(space, id)` → `{ path, opened }` (fetches, then opens; `opened: false`: an executable, only shown), `reveal(space, id)`, `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
+| Bytes | `open(space, id)` → `{ path, opened }` (fetches, then opens; `opened: false`: an executable, only shown), `reveal(space, id)`, `download(space, ids)` → `{ path, count }` (copies to a folder the person picks, keeping a folder's structure; not the cache), `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
 | Reach | `swarm(space)` → `{ devices, online, available }`, `recent(limit)`, `storage()` → `{ free, total, held }` |
 | People | `members(space, folder?)`, `invite(space, { role, uses, expires, folder? })` → code, `revokeInvite`, `setRole(space, identity, role, folder?)`, `removeMember(space, identity, folder?)` |
 | Send an invite | not `hyper.files`: `lib/api.js` adds `chats()` and `sendInvite(chat, code)` to the adapter over `hyper.contacts.chats` and `hyper.contacts.inviteToSpace` ([chat.md](chat.md#files-space-invitations)); `site.json` lists `"contacts"`, asked when the dialog first needs it (the mock has three fake conversations) |
 | Linked folders | `links()` → `{ path, space, folder, paused, count? }`, `link(space, folder)`, `unlink(path)`, `confirm(path)`, `ignore(path)`, `setIgnore(path, text)` |
 | Settings | `settings()` → `{ deviceName, minFree }`, `setSettings(patch)`, `devices()` |
 | Seed | `seed.status({ files })`, `seed.setMode(space, mode)`, `seed.setCap(space \| null, bytes \| null)`, `seed.setPriority(space, id, level)`, `seed.pin(space, id)`, `seed.unpin(space, id)`: what this device holds for others (spec 032) |
-| Events | `on('change' \| 'sync' \| 'progress' \| 'members' \| 'spaces' \| 'seed', fn)` → off |
+| Events | `bandwidth()`, `on('change' \| 'sync' \| 'progress' \| 'members' \| 'spaces' \| 'seed' \| 'bandwidth', fn)` → off |
 
 An entry is SwarmFS's: `{ id, kind, name, parent, size, mtime, by, holders }`, a holder `{ device, identity?, name, online,
 path? }` (`path` only for this device). **On this device** is a holder with a `path`; **Unavailable** is no holder online
@@ -84,9 +84,24 @@ and none here. `progress` carries `{ space, id, path, done, size }` (SwarmFS's `
 sync event. Everything about holding, pinning and storage (`storage`, `swarm`, the filter chips) stays behind these
 calls: the smart seed handler (spec 032) changes what they mean, not the UI.
 
+### Transfers: imports and the meter
+
+An import (`addFiles`, `addFolder`, `drop`) copies each file into the engine's folder, then SwarmFS adds it, then the
+space's holdings are announced. The engine tells it on `progress` as `{ space, id, phase, path, done, size, all }`:
+`phase` is `copy` (bytes of the current file, counted as it is copied), `hash` (no bytes: SwarmFS's `add` gives none,
+request F23), `announce` or `done`; `all` is the whole job (`done` and `size` bytes, `files` finished of `count`).
+At most 4 events a second a job. `cancel(id)` takes the job's `id` (the same call as for a download) and stops the copy
+between chunks; what was added stays, the copy of the file being copied is removed, and the `drop` call rejects with
+`CANCELLED`. A download's `progress` has no `phase`.
+
+`bandwidth()` is `{ up, down, upRate, downRate, limit }`: bytes swarmwire sent and received since the engine started
+(its `traffic` counter, content bytes), the rates over the last half second, and the upload limit in force (null: none).
+The `bandwidth` event gives the same, twice a second while a page listens. The top bar's meter and the Transfers
+dialog (`lib/transfers.js`) show it with 30 seconds of history; the imports show under the page and in Activity.
+
 ### What the mock simulates
 
-Latency per call; a download with progress and cancel, started by opening a file; one already under way; files held
+Latency per call; an import with its phases and cancel (`importMs`); a bandwidth that wanders; a download with progress and cancel, started by opening a file; one already under way; files held
 only by offline devices (Unavailable); a folder listed with `complete: false` (Research); a space nobody is online for
 (Old team: `list` fails with `NOT_AVAILABLE`); a space you may only read (Family vault: every change is refused, the UI
 says why); an empty space; a conflict copy, paused links (mass delete, missing folder), a low-space event, a member
@@ -122,7 +137,15 @@ page). Only the rows in view (plus a few) are in the DOM: `windowRows` in `logic
 **Selection and keys.** Click selects; Ctrl and Shift extend; double-click or Enter opens; Space toggles; arrows, Home,
 End, Page keys move; F2 renames; Delete deletes; Ctrl A selects all; Menu or Shift F10 opens the actions menu. A tap
 opens on a phone until something is selected, then it selects. Rows drag onto folders (rows, breadcrumbs, the tree) to move;
-files dropped from the system upload.
+files dropped from the system upload. Double-click is read from the click's `detail`, not a `dblclick` listener: the first
+click redraws the rows. The List and Grid buttons are a radio group (`aria-checked`, arrows move the choice), saved per
+device. **Download** (the menu and the selection bar) calls `download(space, ids)`: the shell's folder dialog gives the
+destination and the engine copies what the ids name there (a folder keeps its structure); the selected rows show the
+progress, and "Cancel download" in the selection bar stops it.
+
+**Back, Forward, Up.** The top bar's buttons, Alt+Left, Alt+Right and the mouse's side buttons walk `createHistory` in
+`logic.js`: the places visited (a space and a folder; Home is a place with no folder), kept by the app, across spaces; not
+the browser's history. A new place after Back drops the forward ones. Up opens the folder above.
 
 **Responsive** (the theme's `.hb-panels`): wide, three columns; under 1100 px the People panel slides over the content;
 under 700 px the sidebar is a drawer, the bottom nav is Home, Files, +, Activity, People, dialogs and menus are bottom
@@ -130,7 +153,7 @@ sheets and targets are 40 px. Dialogs trap focus (native `showModal`) and give i
 
 ## Tests
 
-- `test/files.test.js`: sorting, filters, the virtual window, search, text helpers, the icon grids, and the mock's behaviour.
+- `test/files.test.js`: sorting, filters, the history stack, the virtual window, search, text helpers, the icon grids, and the mock's behaviour.
 - `shell/selftest/files.cjs` (in `npm run test:sandbox`): every screen at 375, 768 and 1440 px, light and dark; no page
   scroll, no script error, 40 px targets on a phone; the 10 000-entry folder draws a window of rows. `FILES_SHOTS=<folder>`
   saves a screenshot of each case.
