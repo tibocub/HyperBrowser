@@ -160,3 +160,16 @@ What HyperBrowser needs from SwarmFS and doesn't work around (constitution IV). 
 - **Ask**: in `rare` mode a device may hold only the rarest groups of a file above a threshold (256 MB to start), kept
   as a seeder and not completed (swarmwire already serves a download in progress; check that a restarted partial is
   served again). Per group rarity from swarmwire's `have`. After F14-F16.
+
+## F21. Holdings records after `add`, `fetch` and `pin` (2026-12-02, spec 039)
+
+- **Need**: the Files app shows a file as Unavailable when no *visible* holder is online. Another person's devices show
+  as holders only through their `has` records (`showHoldings`), and those are written when holdings are turned on and
+  after a linked folder's pass, not after `drive.add`, `drive.fetch` or `seed.pin`. A file added or fetched later is not
+  announced, though its holder serves it.
+- **Today**: the engine calls `showHoldings(true)` again after each of those (it rewrites the same setting): a stub.
+- **Ask**: `syncHas` after `add`, `fetch` and `seed.pin` / `unpin` when the space's holdings are shown; and, for the
+  shared spaces of the Files app, a default of showing holdings (or an entry flag `reachable` that says "a connected
+  device of another person may serve it" without naming devices), so that a file is not Unavailable only because
+  holdings are private.
+

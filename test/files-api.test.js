@@ -170,3 +170,39 @@ test('link: the path is the shell\'s; ignore rules only of a linked folder', asy
   await a.f('unlink', l.path)
   t.alike(await a.f('links'), [])
 })
+
+test('two devices as the app uses them: holders shown, rename, role change, pin, bin and restore, the holdings setting', async (t) => {
+  t.timeout(240000)
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Studio')
+  const [mine] = await a.f('drop', s.key, s.key, [write(t, 'plan.txt', 'the plan')])
+  t.is((await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))).key, s.key)
+  await eventually(async () => (await a.f('members', s.key)).length === 2, 60000, 200)
+
+  // Other people's holdings are private in SwarmFS until shown: the app shows them, or every file of someone else reads Unavailable.
+  const seen = await eventually(async () => (await b.f('list', s.key, s.key)).items.find((e) => e.name === 'plan.txt'), 60000, 200)
+  const theirs = await eventually(async () => (await b.f('get', s.key, mine.id)).holders.find((h) => h.online && !h.path), 30000, 300)
+  t.ok(theirs, "b sees a's device holding plan.txt, so it is not Unavailable: " + JSON.stringify(seen.holders))
+  t.is((await a.f('settings')).showHoldings, true)
+  t.is(await codeOf(a.f('setSettings', { showHoldings: 'yes' })), 'INVALID_PARAMS')
+  t.is((await a.f('setSettings', { showHoldings: false })).showHoldings, false, 'turned off and back on')
+  t.is((await a.f('setSettings', { showHoldings: true })).showHoldings, true)
+
+  t.is((await b.f('rename', s.key, mine.id, 'plan v2.txt')).name, 'plan v2.txt')
+  await eventually(async () => (await a.f('get', s.key, mine.id)).name === 'plan v2.txt', 60000, 200)
+  const them = (await a.f('members', s.key)).find((m) => !m.you)
+  await a.f('setRole', s.key, them.identity, 'admin')
+  t.ok(await eventually(async () => (await b.f('spaces'))[0].role === 'admin', 60000, 200), 'the new role reaches b')
+
+  t.is(await b.f('seed.pin', s.key, mine.id), true)
+  const held = await eventually(async () => (await b.f('get', s.key, mine.id)).holders.find((h) => h.path), 60000, 200)
+  t.ok(held && fs.readFileSync(held.path, 'utf-8') === 'the plan', 'a pinned file is fetched and kept on this device')
+  t.ok((await b.f('seed.status', { files: true })).spaces[0].files.some((f) => f.id === mine.id && f.pinned))
+
+  await b.f('remove', s.key, mine.id)
+  const bin = await eventually(async () => { const x = await a.f('bin', s.key); return x.length ? x : null }, 60000, 200)
+  t.is(bin[0].name, 'plan v2.txt')
+  t.is((await a.f('restore', s.key, bin[0].id)).name, 'plan v2.txt', 'restored by the other device')
+})

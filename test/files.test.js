@@ -3,6 +3,7 @@
 import test from 'brittle'
 import { sortEntries, filterEntries, windowRows, search, availability, sizeText, timeText, nameError, initials, fileKind, PAGE } from '../sites/files/lib/logic.js'
 import { createMock } from '../sites/files/lib/mock.js'
+import { describe, createActivity } from '../sites/files/lib/activity.js'
 import { nest } from '../sites/files/lib/tree.js'
 import { ICONS } from '../sites/files/lib/icon.js'
 
@@ -135,3 +136,15 @@ test('folder tree nesting and the icon set', (t) => {
   t.alike(nest(['b/c', 'a']).map((n) => [n.path, n.children.map((c) => c.path)]), [['a', []], ['b', ['b/c']]])
   for (const [name, rows] of Object.entries(ICONS)) t.ok(rows.length === 12 && rows.every((r) => /^[.#]{12}$/.test(r)), 'icon ' + name + ' is 12 x 12')
 })
+
+test('activity lines: a Windows path gives its file name, a fetched file its entry name, an unnamed member is Someone', async (t) => {
+  t.is(describe({ action: 'fetched', path: 'C:\\data\\app-storage\\ab12.bin' }, String).text, 'ab12.bin is on this device now.')
+  const listeners = new Map()
+  const api = { on: (e, fn) => listeners.set(e, fn), get: async () => ({ name: 'plan.txt' }) }
+  const log = createActivity(/** @type {any} */ (api), (k) => k)
+  listeners.get('sync')({ action: 'fetched', space: 's', id: 'e1', path: 'C:\\data\\app-storage\\ab12.bin' })
+  listeners.get('members')({ space: 's', joined: [{ identity: 'x', name: null }], left: [] })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  t.alike(log.items.map((n) => n.text).sort(), ['Someone joined s.', 'plan.txt is on this device now.'])
+})
+

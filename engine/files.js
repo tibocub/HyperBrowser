@@ -41,8 +41,10 @@ export function files ({ sfs, dir, seed }) {
   const hg = sfs.hg
   const me = hg.identity.publicKey
   const SETTINGS = path.join(dir, 'files.json') // this device's own: never in a shared setting
-  /** @type {{ minFree?: number, deviceName?: string }} */
+  /** @type {{ minFree?: number, deviceName?: string, showHoldings?: boolean }} */
   let mine = {}
+  /** @type {Set<string>} spaces whose holdings this device has shown (SwarmFS keeps them private until asked) */
+  const shown = new Set()
   /** @type {Set<string>} files spaces already known to be one */
   const known = new Set()
   /** @type {Map<string, { stop: Stop, done: Promise<{ path: string }> }>} */
@@ -133,11 +135,22 @@ export function files ({ sfs, dir, seed }) {
     return true
   }
 
+  // Without this the other members' devices never show as holders and every file of theirs reads Unavailable. SwarmFS
+  // writes the `has` records when holdings are turned on and after a linked folder's pass, not after `add` or `fetch`
+  // (request F21), so this asks again after each.
+  /** @param {any} d @param {string} key */
+  async function announce (d, key) {
+    if (mine.showHoldings === false) return
+    await d.showHoldings(true).catch(() => shown.delete(key))
+  }
+
   /** The drive of one of the person's files spaces: sites, circles and conversations are not reachable. @param {unknown} key */
   async function space (key) {
     if (typeof key !== 'string' || !KEY.test(key) || !(await isFiles(key))) throw error('NOT_FOUND', 'not one of your files spaces')
     await hg.space(key).ready() // a space joined on another device stays closed until used
-    return sfs.space(key)
+    const d = sfs.space(key)
+    if (!shown.has(key)) { shown.add(key); await announce(d, key) }
+    return d
   }
 
   // Per-folder roles are not built (spec 038): only the top.
@@ -198,7 +211,9 @@ export function files ({ sfs, dir, seed }) {
     const done = (async () => {
       await fs.promises.mkdir(sfs.appStorage, { recursive: true })
       try {
-        return { path: (await d.fetch(e.id, full, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) })).path }
+        const got = { path: (await d.fetch(e.id, full, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) })).path }
+        await announce(d, /** @type {string} */ (key))
+        return got
       } catch (err) {
         if (/** @type {{ code?: string }} */ (err).code === 'EXISTS') return { path: full } // named by its hash: the same bytes
         throw err
@@ -230,6 +245,7 @@ export function files ({ sfs, dir, seed }) {
     /** @type {Map<string, Set<string>>} */
     const used = new Map()
     for (const p of paths) out.push(await ingest(d, /** @type {string} */ (key), parent, path.resolve(p), used))
+    await announce(d, /** @type {string} */ (key))
     return out
   }
 
@@ -375,12 +391,12 @@ export function files ({ sfs, dir, seed }) {
   }
 
   async function settings () {
-    return { deviceName: mine.deviceName || (await sfs.devices()).find((x) => x.current)?.name || '', minFree: await floor(dir, /** @type {{ minFree?: number }} */ (sfs).minFree) }
+    return { deviceName: mine.deviceName || (await sfs.devices()).find((x) => x.current)?.name || '', minFree: await floor(dir, /** @type {{ minFree?: number }} */ (sfs).minFree), showHoldings: mine.showHoldings !== false }
   }
 
   /** @param {any} patch */
   async function setSettings (patch) {
-    if (!patch || typeof patch !== 'object') fail('{ deviceName?, minFree? }')
+    if (!patch || typeof patch !== 'object') fail('{ deviceName?, minFree?, showHoldings? }')
     const next = { ...mine }
     if (patch.deviceName !== undefined) {
       if (typeof patch.deviceName !== 'string' || !patch.deviceName.trim() || patch.deviceName.length > NAME_MAX) throw error('INVALID_NAME', `a device's name is 1 to ${NAME_MAX} characters`)
@@ -390,8 +406,17 @@ export function files ({ sfs, dir, seed }) {
       if (typeof patch.minFree !== 'number' || !(patch.minFree >= 0)) throw error('INVALID_PARAMS', 'minFree is a number of bytes')
       next.minFree = patch.minFree
     }
+    if (patch.showHoldings !== undefined) {
+      if (typeof patch.showHoldings !== 'boolean') throw error('INVALID_PARAMS', 'showHoldings is true or false')
+      next.showHoldings = patch.showHoldings
+    }
     await fs.promises.writeFile(SETTINGS, JSON.stringify(next))
     mine = next
+    if (patch.showHoldings !== undefined) {
+      for (const k of known) await sfs.space(k).showHoldings(patch.showHoldings).catch(() => {})
+      shown.clear()
+      if (patch.showHoldings) for (const k of known) shown.add(k)
+    }
     if (next.minFree !== undefined) /** @type {{ minFree?: number }} */ (sfs).minFree = next.minFree
     return settings()
   }
@@ -407,6 +432,7 @@ export function files ({ sfs, dir, seed }) {
     if (!p) throw error('UNKNOWN_METHOD', 'no files.' + method)
     if (method !== 'seed.status' && !(method === 'seed.setCap' && a === null)) await space(a)
     const r = await seed(method, p)
+    if (method === 'seed.pin') await announce(await space(a), a)
     if (method !== 'seed.status') return r
     const status = /** @type {any} */ (r)
     const mineOnly = []

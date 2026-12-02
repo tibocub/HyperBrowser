@@ -14,8 +14,8 @@ import { ask, modal, actions, popMenu, menuUnder, narrow } from './lib/ui.js'
 
 /** @typedef {import('./lib/api.js').Space} Space */
 
-/** The long guide in the official site (spec 039 sets it). */
-const GUIDE = ''
+/** The long guide: a page of the official site (shell/preset.json, preset:hb). */
+const GUIDE = 'hyper://8cbbhekq5b34o49ottfk85agmaudp4fe7ixfsown8zmp9gwfxino/files.html'
 const ROUTES = ['home', 'files', 'bin', 'settings']
 
 const api = connect({ mock: { latency: Number(new URLSearchParams(location.search).get('latency') ?? 120) } })
@@ -58,7 +58,7 @@ const pathOf = (id) => [...folderIds].find(([, v]) => v === id)?.[0] ?? null
 const side = createSide({ api, activity, space: () => space, invite: () => invite(), manage: () => rolesDialog(api, /** @type {Space} */ (space), undefined, () => side.refresh()), all: () => showActivity() })
 /** @type {import('./lib/pages.js').PagesCtx} */
 const pages = {
-  api, say, activity, guide: () => GUIDE, spaces: () => spaces, space: () => space,
+  api, say, nameOf, activity, guide: () => GUIDE, spaces: () => spaces, space: () => space,
   open: (key, folder, select) => openSpace(key, folder, select),
   createSpace: () => createSpace(), joinSpace: () => joinSpace(), reload: () => reloadSpaces()
 }
@@ -288,7 +288,7 @@ async function seedTree () {
 
 async function loadMembers () {
   if (!space) return
-  try { members = new Map((await api.members(space.key)).map((m) => [m.identity, m.you ? 'You' : m.name])) } catch { members = new Map() }
+  try { members = new Map((await api.members(space.key)).map((m) => [m.identity, m.you ? 'You' : m.name || 'Member ' + m.identity.slice(0, 4)])) } catch { members = new Map() }
 }
 
 async function reloadSpaces () {
@@ -297,6 +297,7 @@ async function reloadSpaces () {
   drawSwitcher()
 }
 api.on('spaces', () => reloadSpaces().then(() => { if (route === 'home') home.refresh() }))
+api.on('members', () => reloadSpaces().then(loadMembers))
 api.on('change', drawStorage)
 
 // ---------------------------------------------------------------- start
