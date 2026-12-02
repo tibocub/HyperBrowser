@@ -58,6 +58,7 @@ export function helper ({ rpc, dir, preset, log = console.log, tick = TICK, summ
   async function run () {
     await name()
     await share()
+    await upload()
     await joins()
     await spaces()
     fetch()
@@ -83,6 +84,16 @@ export function helper ({ rpc, dir, preset, log = console.log, tick = TICK, summ
     await rpc.request('holding.set', { on: true, bytes })
     await deviceCap(bytes)
     log(bytes < want ? `share: ${gb(bytes)} GB (capped: ${gb(want)} GB asked, the disk keeps 2 GB free)` : `share: ${gb(bytes)} GB`)
+  }
+
+  /** @type {number | null | undefined} */
+  let uploaded // the limit given to the engine: undefined until the first pass
+  async function upload () {
+    const bytes = config.upload ? Math.round(config.upload * 1e6) : null
+    if (bytes === uploaded) return
+    await rpc.request('seed.setUploadLimit', { bytes })
+    uploaded = bytes
+    if (bytes) log(`upload: ${config.upload} MB/s`)
   }
 
   // What it holds for others in `rare` and `full` spaces is held to the same share, or SwarmFS's 1 GiB default would.

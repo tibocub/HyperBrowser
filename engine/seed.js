@@ -25,8 +25,9 @@ export function rankOf (s) {
  * @param {object} opts
  * @param {import('swarmfs').SwarmFS} opts.sfs
  * @param {import('./types.js').Emit} opts.emit
+ * @param {number} [opts.every] ms between two status reads for the ranks
  */
-export function seed ({ sfs, emit }) {
+export function seed ({ sfs, emit, every = RANK_EVERY }) {
   let closed = false
   /** @type {ReturnType<typeof setTimeout> | null} */
   let later = null
@@ -51,7 +52,7 @@ export function seed ({ sfs, emit }) {
   // A burst of changes makes one status read, at most every RANK_EVERY.
   function soon () {
     if (closed || later) return
-    later = setTimeout(() => { later = null; rank().catch(() => {}) }, Math.max(0, last + RANK_EVERY - Date.now()))
+    later = setTimeout(() => { later = null; rank().catch(() => {}) }, Math.max(0, last + every - Date.now()))
   }
 
   /** @type {(e: { action: string, space?: string }) => void} */
@@ -81,6 +82,14 @@ export function seed ({ sfs, emit }) {
         case 'seed.setPriority':
           if (!str(p.space) || !str(p.id) || !str(p.level)) throw error('INVALID_PARAMS', 'seed.setPriority needs { space, id, level }')
           await sfs.seed.setPriority(p.space, p.id, /** @type {'critical' | 'normal' | 'low'} */ (p.level))
+          return true
+        case 'seed.setWanted':
+          if (!str(p.space) || !(p.seeders === null || Number.isInteger(p.seeders))) throw error('INVALID_PARAMS', 'seed.setWanted needs { space, seeders | null }')
+          await sfs.seed.setWanted(p.space, /** @type {number | null} */ (p.seeders))
+          return true
+        case 'seed.setUploadLimit':
+          if (!(p.bytes === null || (typeof p.bytes === 'number' && p.bytes > 0))) throw error('INVALID_PARAMS', 'seed.setUploadLimit needs { bytes | null }')
+          await sfs.seed.setUploadLimit(p.bytes === null ? null : Math.round(p.bytes))
           return true
         case 'seed.pin':
         case 'seed.unpin':

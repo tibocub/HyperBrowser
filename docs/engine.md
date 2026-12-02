@@ -243,6 +243,8 @@ cap; `mirror`: everything), caps, priorities and pins. SwarmFS keeps them (`sfs.
 | `seed.setMode { space, mode }` | `browse`, `rare` or `mirror`; `rare` needs a cap on the space or the device (`NEEDS_CAP`) |
 | `seed.setCap { space \| null, bytes \| null }` | `null` space: the device; the lowest cap wins |
 | `seed.setPriority { space, id, level }` | `critical`, `normal`, `low`, on a space, a folder or a file |
+| `seed.setWanted { space, seeders \| null }` | how many other seeders a file should have in that space (3 by default; critical +2, low −2) |
+| `seed.setUploadLimit { bytes \| null }` | the most it sends to everyone together, bytes per second; remembered |
 | `seed.pin`, `seed.unpin { space, id }` | local to this device |
 | `seed.pause { on }` | stops `rare` fetching (the shell sets it on battery); serving goes on |
 

@@ -60,9 +60,17 @@ applied on change, a bad line ignored, the summary line. The sandbox check of th
   the UI: "Keep everything", "Help when rare", "Only what I open". Priority is set by editors and above. No upload
   cap by default.
 
-## Built (first step)
+## Built
 
-`engine/seed.js` (`seed.*`, the `seed` event, the rank for hypergraph), the shell's battery state, the helper's `space`
-lines and its summary, docs, `test/seed.test.js`. **Not built**: the storage-numbers line in the windows and the notice when
-`rare` is turned on (the Files app's controls, 037/038), the device cap shared with circle copies, a perf scenario for the
-helper's memory with many tracked files.
+First step: `engine/seed.js` (`seed.*`, the `seed` event, the rank for hypergraph), the shell's battery state, the helper's
+`space` lines and its summary, docs, `test/seed.test.js`.
+
+Second step: `seed.setWanted` and `seed.setUploadLimit` (SwarmFS's wanted seeders per space and upload limit), the helper's
+`upload = <MB/s>`; SwarmFS holds big files in part in `rare` mode and counts the circle copies in the device cap
+(SwarmFS 011 phase 2), and hypergraph frees the slot of a `null`-ranked space when its use ends. The ranks logic is
+tested with a stand-in SwarmFS (`rank` follows `status`, forgets a space no longer tracked).
+
+**Not built**: the storage-numbers line in the windows and the notice when `rare` is turned on (the Files app's controls,
+037/038), `files.seed.*` for the Files app (038), a perf scenario for the helper's memory with many tracked files (the
+engine adds nothing per file to SwarmFS's own, measured in its `seed` perf scenario: about 12 bytes per file with 5 devices;
+the helper's `space` lines have no real two-engine test with a big files space).
