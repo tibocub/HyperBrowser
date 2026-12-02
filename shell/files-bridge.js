@@ -48,6 +48,10 @@ export async function filesCall (method, args, d) {
       if (!opened) d.showItemInFolder(r.path)
       return { path: r.path, opened }
     }
+    case 'download': { // the destination is the person's choice
+      await d.ask()
+      return d.call('download', [a, b, await d.pickFolder()])
+    }
     case 'reveal': {
       d.showItemInFolder((await d.call('reveal', [a, b])).path)
       return true

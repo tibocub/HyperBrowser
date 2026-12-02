@@ -67,6 +67,8 @@ textarea { font-family: 'HB Plex Mono', ui-monospace, monospace; font-size: 13px
 
 /* top bar */
 .topbar { display: flex; align-items: center; gap: var(--gap); padding: 14px var(--space); border-bottom: 1px solid var(--ink); flex: none; }
+.navbtns { display: flex; gap: 2px; flex: none; }
+.navbtns .icon-btn:disabled { opacity: .35; cursor: default; }
 .searchbox { position: relative; display: flex; align-items: center; gap: 8px; flex: 1 1 auto; max-width: 480px; padding: 0 12px; border: 1px solid var(--ink); background: var(--paper); height: 38px; }
 .searchbox input { flex: 1; min-width: 0; border: 0; padding: 0; height: 100%; background: none; }
 .searchbox input:focus-visible { outline: 0; }
@@ -95,6 +97,7 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
 .viewopts { display: flex; align-items: center; gap: 16px; }
 .sortbtn { display: inline-flex; align-items: center; gap: 10px; font-weight: 400; }
 .hb-seg > button { display: inline-flex; align-items: center; padding: 6px 12px; }
+.hb-seg > [aria-checked="true"] { background: var(--ink); color: var(--paper); }
 .selbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--ink); }
 .selbar .count { font-weight: 700; margin-right: auto; }
 .banner { display: flex; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px dashed var(--ink); }
