@@ -77,6 +77,14 @@ app.whenReady().then(async () => {
       await screen('settings', 'settings/studio')
       await screen('menu', 'files/studio', async () => { await enter('Projects'); await enter('Aurora'); await click('[data-id] .more'); await wait(200) })
       await screen('invite', 'files/studio', async () => { await click('.f-actions button:first-child'); await wait(200) })
+      // type to filter, arrows and Enter send the invitation into that conversation
+      await screen('invite sent', 'files/studio', async () => {
+        await click('.f-actions button:first-child'); await wait(200)
+        await js("[...document.querySelectorAll('button')].find((b) => b.textContent === 'Make an invite code').click()")
+        await until("!document.querySelector('.sendto input').disabled")
+        await js("const i = document.querySelector('.sendto input'); i.focus(); i.value = 'cl'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))")
+        check('invite sent: the conversation is told', await until("document.querySelector('.sendto [role=status]').textContent.includes('Sent to Climbing group')"))
+      })
       await screen('help', 'home', async () => { await click('.sidefoot .navitem:last-child'); await wait(200) })
       await screen('activity', 'home', async () => { await wait(600); await click('.bell'); await wait(200) })
       if (width < 1100) {

@@ -347,6 +347,12 @@ declare namespace Hyper {
       /** The circles you can invite people to (yours, or where you are admin). */
       circles (): Promise<Array<{ key: Key, name: string }>>
       inviteToCircle (identity: Key, circle: Key): Promise<true>
+      /** The conversations an invitation can be sent into: friends' direct ones (`identity` set) and groups (`identity: null`). */
+      chats (): Promise<Array<{ key: Key, name: string, identity: Key | null }>>
+      /** Writes your own files-space invite (from `files.invite`) into one of those conversations as an invitation card. */
+      inviteToSpace (chat: Key, code: string): Promise<true>
+      /** Joins the space of an invitation another person sent in that conversation (the message's id); the code never reaches the page. Fails with INVITE_EXPIRED, INVITE_REVOKED or INVITE_USED_UP. */
+      joinSpaceInvite (chat: Key, message: string): Promise<{ key: Key, name: string }>
       on (fn: () => void): Unsubscribe
     }
     /** Needs "projects" in site.json's permissions, and the person's yes. Paths are inside the project, with /. */

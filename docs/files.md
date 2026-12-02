@@ -48,7 +48,7 @@ Then open `http://localhost:5179/scripts/files-preview.html#files/studio`. The h
 | `lib/logic.js` | pure: sort, filters, the virtual window, search, size and time text, names; `ApiError` |
 | `lib/files.js` | the Files screen: list and grid, virtual scrolling, selection, menus, dialogs, drag and drop |
 | `lib/pages.js` | Home, Bin, Settings, the Help dialog |
-| `lib/people.js` | the People panel, invite and roles dialogs, the swarm card, the activity list |
+| `lib/people.js` | the People panel, invite and roles dialogs (the invite dialog's "Send to" search sends it into a Chat conversation), the swarm card, the activity list |
 | `lib/activity.js` | sync events and members coming and going as lines, for the bell, Home and the panel |
 | `lib/ui.js`, `lib/menu.js` | dialogs (a sheet on a phone), menus, toasts; `menu.js` is `sites/menu.js` copied (a site loads only its own files) |
 | `lib/tree.js` | the sidebar's folder tree: the IDE's `fileTree` copied and cut to folders |
@@ -72,6 +72,7 @@ space's key for the top). Errors are `ApiError` with SwarmFS's codes (`NOT_FOUND
 | Bytes | `open(space, id)` → `{ path, opened }` (fetches, then opens; `opened: false`: an executable, only shown), `reveal(space, id)`, `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
 | Reach | `swarm(space)` → `{ devices, online, available }`, `recent(limit)`, `storage()` → `{ free, total, held }` |
 | People | `members(space, folder?)`, `invite(space, { role, uses, expires, folder? })` → code, `revokeInvite`, `setRole(space, identity, role, folder?)`, `removeMember(space, identity, folder?)` |
+| Send an invite | not `hyper.files`: `lib/api.js` adds `chats()` and `sendInvite(chat, code)` to the adapter over `hyper.contacts.chats` and `hyper.contacts.inviteToSpace` ([chat.md](chat.md#files-space-invitations)); `site.json` lists `"contacts"`, asked when the dialog first needs it (the mock has three fake conversations) |
 | Linked folders | `links()` → `{ path, space, folder, paused, count? }`, `link(space, folder)`, `unlink(path)`, `confirm(path)`, `ignore(path)`, `setIgnore(path, text)` |
 | Settings | `settings()` → `{ deviceName, minFree }`, `setSettings(patch)`, `devices()` |
 | Seed | `seed.status({ files })`, `seed.setMode(space, mode)`, `seed.setCap(space \| null, bytes \| null)`, `seed.setPriority(space, id, level)`, `seed.pin(space, id)`, `seed.unpin(space, id)`: what this device holds for others (spec 032) |

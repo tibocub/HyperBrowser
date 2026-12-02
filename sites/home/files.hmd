@@ -10,8 +10,13 @@ Open **Hyper Files** on the desktop. The first time, HyperBrowser asks whether i
 ## A space
 
 A space is a shared set of folders and files, like a shared drive with no company behind it. **New space** makes
-one (it is private: you are its owner). **Share** makes an invite code to send to a friend, who pastes it into
-**Join a space**.
+one (it is private: you are its owner). **Share** makes an invite code. Type a friend's or a group's name under it and press Enter to send it as an
+invitation in Chat, or **Copy** the code and send it yourself; they paste a code into **Join a space**. The
+first time, Files asks whether it may use your contacts.
+
+In Chat the invitation is a card showing the space, the role and when it stops working, with **Accept** and
+**Decline**. Accepting adds the space to Files. If it has expired, was revoked or someone else already used it, the card
+says so.
 
 ## Records and bytes
 

@@ -352,7 +352,11 @@ X see and manage your contacts?"):
 `hyper.contacts.me()`, `setMe({ name, findable })`, `list()`
 (`[{ identity, name, state: 'friend' | 'incoming' | 'outgoing', chat, at }]`), `request(identity, name)`,
 `accept`, `decline`, `remove`, `rename(identity, name)`, `link()` (a one-use contact link), `add(link)`, `on(fn)`
-(the list may have changed).
+(the list may have changed). Files spaces' invitations ([chat.md](chat.md#files-space-invitations)):
+`chats()` → `[{ key, name, identity | null }]` (friends' direct conversations and Chat groups), `inviteToSpace(chat, code)`
+→ `true` (your own files-space invite, as a card in that conversation), `joinSpaceInvite(chat, message)` →
+`{ key, name }` (joins from an invitation's message; the code never reaches the page). The Files app lists
+`"contacts"` for the first.
 
 Without the permission: `NOT_ALLOWED`. Only HyperBrowser's own Contacts and Chat ask for it: a site that asks is
 asking for the person's whole social graph. Design: `specs/013-contacts-chat/`; the apps: [chat.md](chat.md).

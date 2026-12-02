@@ -4,13 +4,14 @@
 
 import { h, fill } from './dom.js'
 import { icon } from './icon.js'
-import { initials, timeText, errorText } from './logic.js'
+import { initials, timeText, errorText, matchChats } from './logic.js'
 import { modal, actions, note, doButton, confirmBox, toast } from './ui.js'
 
 /** @typedef {import('./api.js').Api} Api */
 /** @typedef {import('./api.js').Space} Space */
 /** @typedef {import('./api.js').Member} Member */
 /** @typedef {import('./api.js').Role} Role */
+/** @typedef {import('./api.js').Chat} Chat */
 /** @typedef {{ id: string, name: string } | undefined} Scope */
 
 /** @type {Record<Role, string>} */
@@ -41,6 +42,48 @@ export function person (m) {
 }
 
 /**
+ * "Send to": type to filter, arrows and Enter (or a click) send the invite into that conversation as a card.
+ * @param {Api} api @param {string} code @param {{ textContent: string | null }} err
+ */
+function sendTo (api, code, err) {
+  const sent = h('p', { class: 'hint', role: 'status' })
+  const box = h('input', { type: 'text', role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list', 'aria-controls': 'send-list', 'aria-label': 'Send to a contact or group', placeholder: 'Send to a contact or a group…', disabled: true })
+  const list = h('div', { id: 'send-list', class: 'sendlist', role: 'listbox', hidden: true, 'aria-label': 'Contacts and groups' })
+  /** @type {Chat[]} */
+  let shown = []
+  let on = -1
+  /** @type {Chat[]} */
+  let chats = []
+  function draw () {
+    shown = box.value.trim() ? matchChats(chats, box.value) : chats.slice(0, 8)
+    on = Math.min(on, shown.length - 1)
+    fill(list, ...shown.map((c, i) => h('button', { type: 'button', role: 'option', id: 'send-' + i, tabindex: -1, 'aria-selected': String(i === on), class: i === on ? 'is-cursor' : '', onclick: () => send(c) }, (c.identity ? '@ ' : '# ') + c.name)))
+    list.hidden = !shown.length
+    box.setAttribute('aria-expanded', String(!list.hidden))
+    if (on >= 0) box.setAttribute('aria-activedescendant', 'send-' + on); else box.removeAttribute('aria-activedescendant')
+  }
+  /** @param {Chat} c */
+  async function send (c) {
+    try {
+      err.textContent = ''
+      await api.sendInvite(c.key, code)
+      sent.append(`Sent to ${c.name}. `)
+      box.value = ''
+      on = -1
+      draw()
+    } catch (e) { err.textContent = errorText(e) }
+  }
+  box.addEventListener('input', () => { on = -1; draw() })
+  box.addEventListener('focus', draw)
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) on = (on + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length; draw() } else if (e.key === 'Enter') { e.preventDefault(); if (shown[on] || shown.length === 1) send(shown[on] ?? shown[0]) } else if (e.key === 'Escape' && !list.hidden) { e.stopPropagation(); list.hidden = true }
+  })
+  // asked now, so the person's yes to contacts comes when they use it, not before
+  api.chats().then((c) => { chats = c; box.disabled = false }, (e) => { sent.textContent = 'Sending here needs access to your contacts: ' + errorText(e) })
+  return h('div', { class: 'sendto' }, h('p', null, 'Or send it as an invitation they can accept or decline:'), box, list, sent)
+}
+
+/**
  * @param {Api} api @param {Space} space @param {Scope} [scope]
  * @param {() => void} [after] called when the invite is made, for the panel to refresh
  */
@@ -55,9 +98,9 @@ export function inviteDialog (api, space, scope, after) {
       const d = Number(days.value)
       const code = await api.invite(space.key, { role: /** @type {Role} */ (role.value), uses: Number(uses.value), expires: d ? Date.now() + d * 86400000 : 0, folder: scope?.id })
       const field = h('input', { type: 'text', readOnly: true, value: code, 'aria-label': 'Invite code' })
-      fill(out, h('p', null, 'Send this code to the person. They paste it in “Join a space”.'), h('div', { class: 'copyrow' }, field,
+      fill(out, h('p', null, 'Copy the code and send it to the person: they paste it in “Join a space”.'), h('div', { class: 'copyrow' }, field,
         h('button', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(code); toast('Copied') } catch { field.select() } } }, 'Copy'),
-        h('button', { type: 'button', onclick: async () => { try { await api.revokeInvite(space.key, code); out.hidden = true; toast('Invite revoked') } catch (e) { err.textContent = errorText(e) } } }, 'Revoke')))
+        h('button', { type: 'button', onclick: async () => { try { await api.revokeInvite(space.key, code); out.hidden = true; toast('Invite revoked') } catch (e) { err.textContent = errorText(e) } } }, 'Revoke')), sendTo(api, code, err))
       out.hidden = false
       field.select()
       after?.()

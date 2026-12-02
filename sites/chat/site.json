@@ -5,7 +5,7 @@
   "icon": "icon.svg",
   "permissions": ["space", "contacts", "notifications"],
   "types": {
-    "message": { "fields": { "text": "text", "circle": "string", "circleName": "string" } },
+    "message": { "fields": { "text": "text", "circle": "string", "circleName": "string", "space": "string", "spaceName": "string", "spaceRole": "string", "spaceExpires": "float" } },
     "invite": { "fields": { "link": "string", "name": "string" } }
   },
   "notifications": [

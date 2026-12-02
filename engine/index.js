@@ -28,7 +28,7 @@ const MINE = new Set(['mine.all', 'mine.set'])
 const ROOMS = new Set(['room.send'])
 const INSTANCES = new Set(['instances.list', 'instances.create', 'instances.join', 'instances.leave'])
 const CONTACTS = new Set(['contacts.me', 'contacts.setMe', 'contacts.list', 'contacts.request', 'contacts.accept',
-  'contacts.decline', 'contacts.remove', 'contacts.rename', 'contacts.link', 'contacts.add', 'contacts.circles', 'contacts.inviteToCircle'])
+  'contacts.decline', 'contacts.remove', 'contacts.rename', 'contacts.link', 'contacts.add', 'contacts.circles', 'contacts.inviteToCircle', 'contacts.chats', 'contacts.inviteToSpace', 'contacts.joinSpaceInvite'])
 const NOTIFY = new Set(['notifications.unread', 'notifications.follow', 'notifications.unfollow', 'notifications.follows'])
 const SINCE_MAX = 1000
 const PERMITS = 'hyperbrowser/permissions'
@@ -225,7 +225,7 @@ export function start (ipc) {
     if (list) await unbundle(bundle, list, dir)
     syncing = sfs.sync().catch(() => {}) // the owner's published folders follow their edits; owned sites keep uploads
     if (transport === 'dual') seeding = reseed({ bootstrap, emit: (event, data) => rpc.emit(event, data) })
-    people = contacts({ sfs, bootstrap, sam: transport === 'i2p' ? sam : null, joinInstance, listInstance, leaveInstance, circles: (method, p) => rings.call(method, p) })
+    people = contacts({ sfs, bootstrap, sam: transport === 'i2p' ? sam : null, joinInstance, listInstance, leaveInstance, circles: (method, p) => rings.call(method, p), listed, filing: (method, args) => filer.call(method, args) })
     notes = notifications({ sfs, dir, emit: (event, data) => rpc.emit(event, data), turn: notifyTurn, counts: () => { for (const fn of counters) fn() } })
     rings = circles({ sfs, dir, notes, emit: (event, data) => rpc.emit(event, data) })
     seeds = seed({ sfs, emit: (event, data) => rpc.emit(event, data) })
