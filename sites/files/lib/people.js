@@ -1,6 +1,5 @@
-// The People panel, the invite and roles dialogs, the swarm card and the activity list. Dialogs and the panel
-// take an optional folder `scope` ({ id, name }) so per-folder permissions need no redesign: it goes to the
-// adapter as `folder` and shows in the titles; today the adapter ignores it.
+// The People panel, the invite and roles dialogs, the swarm card and the activity list. Roles are per space; a
+// folder's own rule (who writes there) is permissions.js.
 
 import { h, fill } from './dom.js'
 import { icon } from './icon.js'
@@ -12,7 +11,6 @@ import { modal, actions, note, doButton, confirmBox, toast } from './ui.js'
 /** @typedef {import('./api.js').Member} Member */
 /** @typedef {import('./api.js').Role} Role */
 /** @typedef {import('./api.js').Chat} Chat */
-/** @typedef {{ id: string, name: string } | undefined} Scope */
 
 /** @type {Record<Role, string>} */
 export const ROLE_TEXT = {
@@ -84,11 +82,11 @@ function sendTo (api, code, err) {
 }
 
 /**
- * @param {Api} api @param {Space} space @param {Scope} [scope]
+ * @param {Api} api @param {Space} space
  * @param {() => void} [after] called when the invite is made, for the panel to refresh
  */
-export function inviteDialog (api, space, scope, after) {
-  return modal(scope ? `Invite to ${scope.name}` : `Invite to ${space.name}`, (close) => {
+export function inviteDialog (api, space, after) {
+  return modal(`Invite to ${space.name}`, (close) => {
     const role = h('select', { 'aria-label': 'Role' }, h('option', { value: 'editor' }, 'Editor'), h('option', { value: 'reader', disabled: true }, 'Reader (' + READER_WHY + ')'))
     const uses = h('select', { 'aria-label': 'Uses' }, ...[[1, 'One person'], [5, 'Up to 5 people'], [25, 'Up to 25 people']].map(([v, l]) => h('option', { value: String(v) }, String(l))))
     const days = h('select', { 'aria-label': 'Expires' }, ...[[1, 'in a day'], [7, 'in a week'], [30, 'in a month'], [0, 'never']].map(([v, l]) => h('option', { value: String(v) }, String(l))))
@@ -96,7 +94,7 @@ export function inviteDialog (api, space, scope, after) {
     const err = note()
     const make = doButton('Make an invite code', async () => {
       const d = Number(days.value)
-      const code = await api.invite(space.key, { role: /** @type {Role} */ (role.value), uses: Number(uses.value), expires: d ? Date.now() + d * 86400000 : 0, folder: scope?.id })
+      const code = await api.invite(space.key, { role: /** @type {Role} */ (role.value), uses: Number(uses.value), expires: d ? Date.now() + d * 86400000 : 0 })
       const field = h('input', { type: 'text', readOnly: true, value: code, 'aria-label': 'Invite code' })
       fill(out, h('p', null, 'Copy the code and send it to the person: they paste it in “Join a space”.'), h('div', { class: 'copyrow' }, field,
         h('button', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(code); toast('Copied') } catch { field.select() } } }, 'Copy'),
@@ -106,30 +104,30 @@ export function inviteDialog (api, space, scope, after) {
       after?.()
     }, err)
     return [
-      h('p', null, scope ? `People you invite get a role in ${scope.name}.` : 'Anyone with the code joins as the role you pick.'),
+      h('p', null, 'Anyone with the code joins as the role you pick.'),
       h('label', { class: 'field' }, h('span', null, 'Role'), role), h('label', { class: 'field' }, h('span', null, 'Who can use it'), uses), h('label', { class: 'field' }, h('span', null, 'Expires'), days),
       err, out, actions(h('button', { type: 'button', onclick: () => close() }, 'Close'), make)]
   })
 }
 
-/** @param {Api} api @param {Space} space @param {Scope} [scope] @param {() => void} [after] */
-export function rolesDialog (api, space, scope, after) {
-  return modal(scope ? `People in ${scope.name}` : `People in ${space.name}`, (close) => {
+/** @param {Api} api @param {Space} space @param {() => void} [after] */
+export function rolesDialog (api, space, after) {
+  return modal(`People in ${space.name}`, (close) => {
     const list = h('div', { class: 'roles' })
     const err = note()
     const mine = canManage(space)
     async function load () {
-      const members = await api.members(space.key, scope?.id)
+      const members = await api.members(space.key)
       fill(list, ...members.map((m) => {
         const locked = !mine || m.role === 'owner' || m.you
         const sel = h('select', { 'aria-label': `Role of ${m.name}`, disabled: locked, title: locked ? (mine ? 'The owner\'s role and your own stay' : 'Only the owner and admins change roles') : '' },
           ...(['owner', 'admin', 'trusted', 'editor', 'reader']).map((r) => h('option', { value: r, selected: r === m.role, disabled: r === 'owner' && m.role !== 'owner' || r === 'reader' }, r === 'reader' ? 'reader (' + READER_WHY + ')' : r)))
         sel.addEventListener('change', async () => {
-          try { await api.setRole(space.key, m.identity, /** @type {Role} */ (sel.value), scope?.id); err.textContent = ''; after?.() } catch (e) { err.textContent = errorText(e); await load() }
+          try { await api.setRole(space.key, m.identity, /** @type {Role} */ (sel.value)); err.textContent = ''; after?.() } catch (e) { err.textContent = errorText(e); await load() }
         })
         return h('div', { class: 'role-row' }, person({ ...m, role: m.role }), sel,
           h('button', { type: 'button', disabled: locked, 'aria-label': 'Remove ' + m.name, title: locked ? '' : 'Remove from the space', onclick: async () => {
-            await confirmBox({ title: `Remove ${m.name}?`, text: `${m.name} loses access to ${space.name}. Their linked folders pause; files already on their devices stay.`, ok: 'Remove', run: async () => { await api.removeMember(space.key, m.identity, scope?.id); await load(); after?.() } })
+            await confirmBox({ title: `Remove ${m.name}?`, text: `${m.name} loses access to ${space.name}. Their linked folders pause; files already on their devices stay.`, ok: 'Remove', run: async () => { await api.removeMember(space.key, m.identity); await load(); after?.() } })
           } }, icon('close')))
       }))
     }

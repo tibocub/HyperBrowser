@@ -86,7 +86,7 @@ export function files ({ sfs, dir, seed }) {
       case 'move': return (await space(a)).move(id(b), folderOf(a, c))
       case 'remove': await (await space(a)).remove(id(b)); return true
       case 'bin': return (await space(a)).bin()
-      case 'restore': return (await space(a)).restore(id(b))
+      case 'restore': return restore(a, b, c, d)
       case 'emptyBin': return (await space(a)).emptyBin()
       case 'trash': return trash()
       case 'emptyTrash': return sfs.emptyTrash()
@@ -100,10 +100,17 @@ export function files ({ sfs, dir, seed }) {
       case 'recent': return recent(a)
       case 'storage': return storage()
       case 'members': return members(a, b)
+      case 'folderRule': return (await space(a)).folderRule(folderOf(a, b))
+      case 'setFolderRule': await (await space(a)).setFolderRule(folderOf(a, b), ruleOf(c)); return true
+      case 'canWrite': return (await space(a)).canWrite(folderOf(a, b))
+      case 'history': return history(a, b, c)
+      case 'revertFolder': return revertFolder(a, b, c)
+      case 'keepVersions': return (await space(a)).keepVersions()
+      case 'setKeepVersions': await (await space(a)).setKeepVersions(Number.isInteger(b) ? b : fail('a number of days')); return true
       case 'invite': return invite(a, b)
       case 'revokeInvite': await (await space(a)).revokeInvite(str(b) ? b : fail('a code')); return true
-      case 'setRole': return setRole(a, b, c, d)
-      case 'removeMember': await (await scoped(a, c)).removeMember(identity(b)); return true
+      case 'setRole': return setRole(a, b, c)
+      case 'removeMember': await (await space(a)).removeMember(identity(b)); return true
       case 'links': return links()
       case 'link': return link(a, b, c)
       case 'unlink': await sfs.unlink((await linked(a)).path); return true
@@ -164,13 +171,6 @@ export function files ({ sfs, dir, seed }) {
     const d = sfs.space(key)
     if (!shown.has(key)) { shown.add(key); await announce(d, key) }
     return d
-  }
-
-  // Per-folder roles are not built (spec 038): only the top.
-  /** @param {unknown} key @param {unknown} folder */
-  async function scoped (key, folder) {
-    if (folder !== undefined && folder !== key) throw error('NOT_SUPPORTED', 'roles are per space')
-    return space(key)
   }
 
   async function spaces () {
@@ -330,7 +330,7 @@ export function files ({ sfs, dir, seed }) {
 
   /** @typedef {{ space: string, id: string, at: number, done: number, size: number, files: number, count: number, stop: Stop }} Job */
   // `all` is the whole job's bytes and files; `done` and `size` are the current file's, for the phase named.
-  /** @param {Job} job @param {'copy' | 'hash' | 'announce' | 'done'} phase @param {string} name @param {number} done @param {number} size @param {boolean} [force] */
+  /** @param {Job} job @param {'copy' | 'hash' | 'announce' | 'revert' | 'done'} phase @param {string} name @param {number} done @param {number} size @param {boolean} [force] */
   function tell (job, phase, name, done, size, force) {
     const now = Date.now()
     if (!force && now - job.at < TELL_MS) return
@@ -454,28 +454,95 @@ export function files ({ sfs, dir, seed }) {
     return (await sfs.trash()).filter((t) => here.has(t.folder))
   }
 
+  // With a folder each person also says whether they write there and where that comes from; roles stay per space.
   /** @param {unknown} key @param {unknown} folder */
   async function members (key, folder) {
-    const d = await scoped(key, folder)
+    const d = await space(key)
     const own = (await sfs.devices()).length
     const peers = hg.space(/** @type {string} */ (key)).peers()
-    return (await d.members()).filter((m) => !m.removed && !m.banned).map((m) => ({
-      identity: m.identity, name: m.name ?? '', role: m.role, you: m.you, online: m.online,
+    return (await d.members(str(folder) ? folder : undefined)).filter((m) => !m.removed && !m.banned).map((m) => ({
+      identity: m.identity, name: m.name ?? '', role: m.role, you: m.you, online: m.online, ...(m.write ? { write: m.write } : {}),
       devices: m.you ? own : Math.max(1, new Set(peers.filter((p) => p.identity === m.identity).map((p) => p.device)).size)
     }))
   }
 
+  /** A folder rule from a page: checked here, the roles and the keys again by the drive. @param {any} o */
+  function ruleOf (o) {
+    if (!o || typeof o !== 'object') fail('a rule: { minRole?, members? }')
+    if (o.minRole != null && (typeof o.minRole !== 'string' || !o.minRole)) fail('minRole to be a role name')
+    if (o.members !== undefined && (!Array.isArray(o.members) || o.members.length > PAGE_MAX || !o.members.every((/** @type {any} */ m) => m && KEY.test(m.identity) && typeof m.write === 'boolean'))) fail('members as [{ identity, write }]')
+    return { minRole: o.minRole ?? undefined, members: o.members }
+  }
+
+  // No version: out of the bin. A version (from `history`): that content written back, fetched first from an online holder;
+  // `cancel(id)` stops the fetch.
+  /** @param {unknown} key @param {unknown} entry @param {unknown} version @param {any} o */
+  async function restore (key, entry, version, o) {
+    const d = await space(key)
+    const at = id(entry)
+    const folder = str(o?.folder) ? o.folder : undefined
+    if (version === undefined || version === null) return d.restore(at, undefined, folder ? { folder } : undefined)
+    if (!Number.isInteger(version) || /** @type {number} */ (version) < 1) fail('a version number')
+    const stop = stopper()
+    const done = d.restore(at, /** @type {number} */ (version), { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) }).finally(() => { if (fetching.get(at)?.stop === stop) fetching.delete(at) })
+    done.catch(() => {})
+    fetching.set(at, { stop, done: /** @type {Promise<any>} */ (done) })
+    return done
+  }
+
+  /** @param {unknown} key @param {unknown} entry @param {any} o */
+  async function history (key, entry, o) {
+    const d = await space(key)
+    if (o?.author !== undefined && o.author !== null) identity(o.author)
+    const at = id(entry)
+    const opts = { author: o?.author ?? undefined, ...page(o) }
+    if (at !== d.top) return d.history(at, opts)
+    // shortcut: SwarmFS's history fails on the top itself ("Not a record id"), so this merges its entries' own, the
+    // first PAGE_MAX versions of each; drop it when SwarmFS takes the top
+    /** @type {any[]} */
+    const all = []
+    for (let after = /** @type {string | undefined} */ (undefined); ;) {
+      const r = await d.list(d.top, { after, limit: PAGE_MAX })
+      for (const e of r.items) all.push(...(await d.history(e.id, { author: opts.author, limit: PAGE_MAX })).items)
+      if (r.items.length < PAGE_MAX) break
+      after = r.items[r.items.length - 1].id
+    }
+    all.sort((x, y) => y.time - x.time || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0) || y.version - x.version)
+    const at2 = (/** @type {any} */ c) => `${c.time}:${c.id}:${c.version}`
+    const from = opts.after ? all.findIndex((c) => at2(c) === opts.after) + 1 : 0
+    if (opts.after && !from) throw error('INVALID_PARAMS', 'after: not the next of a page of this list')
+    const items = all.slice(from, from + opts.limit)
+    return { items, next: from + opts.limit < all.length ? at2(items[items.length - 1]) : null }
+  }
+
+  // SwarmFS tells nothing while it works, so the job's events are its start and its end; `cancel` of the job's id aborts.
+  /** @param {unknown} key @param {unknown} folder @param {unknown} asOf */
+  async function revertFolder (key, folder, asOf) {
+    const d = await space(key)
+    const at = folderOf(key, folder)
+    if (typeof asOf !== 'number' || !Number.isFinite(asOf) || asOf <= 0) fail('a time in ms')
+    const job = { space: /** @type {string} */ (key), id: 'revert-' + Date.now().toString(36) + '-' + copies++, at: 0, done: 0, size: 0, files: 0, count: 0, stop: stopper() }
+    fetching.set(job.id, { stop: job.stop, done: Promise.resolve({ path: '' }) })
+    try {
+      tell(job, 'revert', at === d.top ? d.name : (await d.get(at)).name, 0, 0, true)
+      return await d.revertFolder(at, asOf, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (job.stop.signal)) })
+    } finally {
+      fetching.delete(job.id)
+      tell(job, 'done', '', 0, 0, true)
+    }
+  }
+
   /** @param {unknown} key @param {any} o */
   async function invite (key, o) {
-    const d = await scoped(key, o?.folder)
+    const d = await space(key)
     if (o?.role !== undefined && o.role !== 'editor' && o.role !== 'reader') throw error('INVALID_PARAMS', 'an invite is for an editor or a reader')
     return d.invite({ role: o?.role, uses: Number.isInteger(o?.uses) && o.uses > 0 ? o.uses : undefined, expires: Number.isFinite(o?.expires) ? o.expires : undefined })
   }
 
-  /** @param {unknown} key @param {unknown} who @param {unknown} role @param {unknown} folder */
-  async function setRole (key, who, role, folder) {
+  /** @param {unknown} key @param {unknown} who @param {unknown} role */
+  async function setRole (key, who, role) {
     if (!ROLES.includes(/** @type {string} */ (role))) throw error('INVALID_PARAMS', 'a role is ' + ROLES.join(', '))
-    await (await scoped(key, folder)).setRole(identity(who), /** @type {'admin' | 'trusted' | 'editor' | 'reader'} */ (role))
+    await (await space(key)).setRole(identity(who), /** @type {'admin' | 'trusted' | 'editor' | 'reader'} */ (role))
     return true
   }
 

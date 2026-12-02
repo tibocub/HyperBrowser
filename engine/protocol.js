@@ -52,8 +52,9 @@ export function connect (stream, { handle = null, onEvent = null, onmessage = nu
         const result = await handle(m.method, fromWire(m.params) || {})
         send({ id: m.id, result: result ?? null })
       } catch (e) {
-        const err = /** @type {{ code?: string, message?: string }} */ (e)
-        send({ id: m.id, error: { code: err.code || 'ERROR', message: err.message } })
+        const err = /** @type {{ code?: string, message?: string, folder?: string }} */ (e)
+        // `folder`: where a rule forbade a write, so the page can say where (a folder's id: no path)
+        send({ id: m.id, error: { code: err.code || 'ERROR', message: err.message, ...(typeof err.folder === 'string' ? { folder: err.folder } : {}) } })
       }
     } else if (typeof m.event === 'string') {
       if (onEvent) onEvent(m.event, fromWire(m.data))
@@ -61,7 +62,7 @@ export function connect (stream, { handle = null, onEvent = null, onmessage = nu
       const w = /** @type {NonNullable<ReturnType<typeof waiting.get>>} */ (waiting.get(m.id))
       waiting.delete(m.id)
       // the method too: an engine's error alone ("not a site: …") doesn't say which call failed
-      if (m.error) w.reject(Object.assign(error(m.error.code, m.error.message), { method: w.method }))
+      if (m.error) w.reject(Object.assign(error(m.error.code, m.error.message), { method: w.method }, typeof m.error.folder === 'string' ? { folder: m.error.folder } : {}))
       else w.resolve(fromWire(m.result))
     }
   })

@@ -142,7 +142,7 @@ stop(); off()
 - **Lifetime**: live views and `on` listeners last as long as the page. A real load (`location.search = …`, a
   link to another page, a reload, closing the tab) stops them all. A hash change (`location.hash`,
   `history.replaceState`) isn't a load: they keep running.
-- **Errors** are plain objects `{ name: 'HyperError', code, message }`, not `Error`s; `code` is `NOT_ALLOWED`,
+- **Errors** are plain objects `{ name: 'HyperError', code, message }` (a refused `files` write adds `folder`), not `Error`s; `code` is `NOT_ALLOWED`,
   `NOT_FOUND`, `INVALID_TYPE`… Bytes fields are `Uint8Array`.
 - The official forum (`sites/forum`) is a full example: [forum.md](forum.md).
 
@@ -386,8 +386,19 @@ never names a path (below). Design: `specs/038-files-api/spec.md`.
   the engine's folder first: the original is never touched or linked. A folder becomes entries. A name that is taken
   gets ` 2`, ` 3`.
 - **Reach**: `swarm(space)`, `recent(limit)`, `storage()` → `{ free, total, held }`.
-- **People**: `members(space)`, `invite(space, { role: 'editor' | 'reader', uses, expires })` → code, `revokeInvite`,
-  `setRole`, `removeMember`. A `folder` other than the top is `NOT_SUPPORTED`.
+- **People**: `members(space, folder?)`, `invite(space, { role: 'editor' | 'reader', uses, expires })` → code,
+  `revokeInvite`, `setRole`, `removeMember`. Roles are per space. With a `folder`, `members` also gives each person
+  `write: { allowed, from: 'role' | 'minRole' | 'override', folder }`: whether they write there, and where that comes from.
+- **Folder rules, history, restore** (SwarmFS 012; thin over the drive, the types are `FilesRule`, `FilesChange` and
+  `FilesRevert` in `sites/hyper.d.ts`): `folderRule(space, folder)` → `{ rule, effective }` (`effective.folder`: where the
+  nearest rule is set; the space's key is the top), `setFolderRule(space, folder, rule)` (owner and admins; `{}` removes it),
+  `canWrite(space, folder)`, `history(space, id, { author, limit, after })` → `{ items, next }` (newest first; a folder:
+  everything under it), `restore(space, id, version, { folder })` (without a version: out of the bin; with one: that
+  content written back as a new edit, `cancel(id)` stops the fetch of its bytes, `CONTENT_UNAVAILABLE` when no online
+  device has them), `revertFolder(space, folder, asOf)` (owner and admins; a job: `progress` events with
+  `phase: 'revert'` and an `id` for `cancel`, then the report), `keepVersions(space)` / `setKeepVersions(space, days)`.
+  A write a rule forbids is `NOT_ALLOWED` and the error has `folder`, the id of the folder the rule is set on (an id, never
+  a path). The `files` permission covers all of it; who may call what is the drive's to decide.
 - **Linked folders**: `links()`, `link(space, folder)` (the person picks the folder; `CANCELLED` if not), `unlink(path)`,
   `confirm(path)`, `ignore(path)`, `setIgnore(path, text)`: a path here is one `links()` gave, nothing else is accepted.
 - **Settings**: `settings()` / `setSettings({ deviceName, minFree, showHoldings })`, `devices()`: this device's own.

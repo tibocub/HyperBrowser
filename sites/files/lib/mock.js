@@ -11,6 +11,7 @@ import { ApiError, PAGE, nameError, compareNames } from './logic.js'
  * @typedef {import('./api.js').Role} Role
  * @typedef {import('./api.js').Member} Member
  * @typedef {import('./api.js').Link} Link
+ * @typedef {import('./api.js').Change & { held: boolean }} Change a version; `held`: some online device has its bytes (the page never sees it)
  * @typedef {{ latency?: number, fetchMs?: number, importMs?: number, big?: number, events?: boolean, now?: number }} MockOptions
  *   latency: ms per call (0: none); fetchMs: a whole fetch; importMs: one imported file's copy and hash (default fetchMs); big: entries in the big folder; events: the scripted live events
  */
@@ -51,7 +52,7 @@ export function createMock (opts = {}) {
   const meter = { up: 0, down: 0, upRate: 0, downRate: 0, limit: 500000 }
   const tick = () => (latency ? new Promise((r) => setTimeout(r, latency * (0.5 + rand()))) : Promise.resolve())
 
-  /** @typedef {{ key: string, name: string, role: Role, state: 'ok' | 'offline', members: Member[], invites: Map<string, { role: Role }>, entries: Map<string, Entry>, kids: Map<string, Entry[]>, lazy: Map<string, () => void>, incomplete: Set<string>, bin: Array<Entry & { from: string, binned: number, by: { identity: string, name: string } }> }} Sp */
+  /** @typedef {{ key: string, name: string, role: Role, state: 'ok' | 'offline', members: Member[], invites: Map<string, { role: Role }>, entries: Map<string, Entry>, kids: Map<string, Entry[]>, lazy: Map<string, () => void>, incomplete: Set<string>, bin: Array<Entry & { from: string, binned: number, by: { identity: string, name: string } }>, rules: Map<string, import('./api.js').FolderRule>, versions: Map<string, Change[]>, keep: number, noHistory: boolean }} Sp */
   /** @type {Sp[]} */
   const sps = []
   /** @type {Link[]} */
@@ -81,8 +82,49 @@ export function createMock (opts = {}) {
     if (!s) throw new ApiError('NOT_FOUND', 'No such space')
     return s
   }
-  /** @param {Sp} s */
-  const canWrite = (s) => { if (s.role === 'reader') throw new ApiError('NOT_ALLOWED', 'You can read this space but not change it.') }
+  /** SwarmFS's ranks: a custom role (trusted, editor) ranks as a member. @param {string} role */
+  const rank = (role) => ({ owner: 5, admin: 4, moderator: 3 })[/** @type {'owner'} */ (role)] ?? 2
+  /**
+   * May this person write in `folder`, and why: the nearest rule that names them or has a `minRole` decides; owner and admins
+   * always write, a reader never.
+   * @param {Sp} s @param {string} identity @param {string} role @param {string} folder
+   * @returns {{ allowed: boolean, from: 'role' | 'minRole' | 'override', folder: string | null }}
+   */
+  function decide (s, identity, role, folder) {
+    if (role === 'owner' || role === 'admin') return { allowed: true, from: 'role', folder: null }
+    if (role === 'reader') return { allowed: false, from: 'role', folder: null }
+    for (let id = folder; ; id = s.entries.get(id)?.parent ?? s.key) {
+      const r = s.rules.get(id)
+      const o = r?.members?.find((m) => m.identity === identity)
+      if (o) return { allowed: o.write, from: 'override', folder: id }
+      if (r?.minRole) return { allowed: rank(role) >= rank(r.minRole), from: 'minRole', folder: id }
+      if (id === s.key) return { allowed: true, from: 'role', folder: null }
+    }
+  }
+  /** The nearest rule up the tree, and where it is set. @param {Sp} s @param {string} folder */
+  function effective (s, folder) {
+    for (let id = folder; ; id = s.entries.get(id)?.parent ?? s.key) {
+      const r = s.rules.get(id)
+      if (r) return { ...r, folder: id }
+      if (id === s.key) return null
+    }
+  }
+  /** Writing in these folders: refused before anything changes, naming the folder the rule is set on. @param {Sp} s @param {...string} folders */
+  function canWrite (s, ...folders) {
+    if (s.role === 'reader') throw new ApiError('NOT_ALLOWED', 'You can read this space but not change it.')
+    for (const f of folders) {
+      const d = decide(s, 'me', s.role, f)
+      if (!d.allowed) throw new ApiError('NOT_ALLOWED', 'A rule limits who writes in this folder.', d.folder ?? undefined)
+    }
+  }
+  /** @param {Sp} s @param {Entry} e @returns {Change[]} what the entry has been through: made once, unless it has more */
+  const versionsOf = (s, e) => s.versions.get(e.id) ?? [{ id: e.id, kind: e.kind, name: e.name, version: 1, by: e.by ?? ME, time: e.mtime ?? NOW - 30 * DAY, size: e.size, hash: e.kind === 'file' ? 'h-' + e.id : null, changes: ['added'], counts: true, held: true }]
+  /** @param {Sp} s @param {Entry} e @param {Change['changes']} changes @param {Partial<Change>} [o] */
+  function record (s, e, changes, o = {}) {
+    const all = versionsOf(s, e).slice()
+    all.push({ id: e.id, kind: e.kind, name: e.name, version: all.length + 1, by: ME, time: Date.now(), size: e.size, hash: all[all.length - 1].hash, changes, counts: true, held: true, ...o })
+    s.versions.set(e.id, all)
+  }
   /** @param {Sp} s */
   const canManage = (s) => { if (s.role !== 'owner' && s.role !== 'admin') throw new ApiError('NOT_ALLOWED', 'Only the space\'s owner and admins manage who is in it.') }
 
@@ -114,7 +156,7 @@ export function createMock (opts = {}) {
   /** @param {string} key @param {string} name @param {Role} role @param {Member[]} members @param {'ok' | 'offline'} [state] */
   function space (key, name, role, members, state = 'ok') {
     /** @type {Sp} */
-    const s = { key, name, role, state, members, invites: new Map(), entries: new Map(), kids: new Map(), lazy: new Map(), incomplete: new Set(), bin: [] }
+    const s = { key, name, role, state, members, invites: new Map(), entries: new Map(), kids: new Map(), lazy: new Map(), incomplete: new Set(), bin: [], rules: new Map(), versions: new Map(), keep: 30, noHistory: false }
     sps.push(s)
     return s
   }
@@ -162,11 +204,27 @@ export function createMock (opts = {}) {
   add(arc, 'archive', 'folder', 'Reports'); add(arc, 'archive', 'folder', 'Maps')
   arc.lazy.set(raw.id, () => { for (let i = 1; i <= big; i++) add(arc, raw.id, 'file', `sample-${String(i).padStart(5, '0')}.csv`, { size: 1000 + Math.floor(rand() * 9e5), holders: holdersFor('x', 0.3), mtime: NOW - Math.floor(rand() * 300 * DAY) }) })
 
+  // Handbook: I am an editor; Policies is for admins only, so the controls grey out there.
+  const hb = space('handbook', 'Team handbook', 'editor', crew([['elena', 'owner', true, 1], ['milo', 'admin', false, 1], ['june', 'editor', false, 1]], 'editor'))
+  const policies = add(hb, 'handbook', 'folder', 'Policies')
+  add(hb, 'handbook', 'folder', 'Notes')
+  add(hb, policies.id, 'file', 'Code of conduct.md', { size: 8200, by: elena, holders: [held('elena-d', 'elena', 'MacBook', true)] })
+  add(hb, 'handbook', 'file', 'Onboarding.md', { size: 4100, holders: [here('Onboarding.md')] })
+  hb.rules.set(policies.id, { minRole: 'admin' })
+  // history to look at: Roadmap Q4 was edited twice (the oldest version has no online holder), Guidelines is admins' only
+  const road = [...st.entries.values()].find((e) => e.name === 'Roadmap Q4.pdf')
+  if (road) {
+    const v = (/** @type {number} */ n, /** @type {number} */ ago, /** @type {{ identity: string, name: string }} */ by, /** @type {Change['changes']} */ changes, /** @type {number} */ size, /** @type {boolean} */ heldHere) => ({ id: road.id, kind: /** @type {const} */ ('file'), name: road.name, version: n, by, time: NOW - ago, size, hash: 'road-' + n, changes, counts: true, held: heldHere })
+    st.versions.set(road.id, [v(1, 20 * DAY, ME, ['added'], 4.1e6, false), v(2, 6 * DAY, elena, ['edited'], 4.8e6, true), v(3, 3 * HOUR, ME, ['edited'], 5.2e6, true)])
+  }
+  st.rules.set(brand.id, { minRole: 'admin' })
+  fam.noHistory = true
+
   space('scratch', 'Scratch', 'owner', crew([], 'owner'))
   space('old', 'Old team', 'editor', crew([['june', 'owner', false, 1]], 'editor'), 'offline')
 
   links = [
-    { path: '~/Studio', space: 'studio', folder: 'studio', paused: null },
+    { path: '~/Studio', space: 'studio', folder: 'studio', paused: null, blocked: [{ path: 'Brand/logo-v2.svg', folder: brand.id }] },
     { path: '~/Aurora', space: 'studio', folder: aurora.id, paused: 'mass-delete', count: 214 },
     { path: 'E:/Family', space: 'family', folder: 'family', paused: 'missing' }
   ]
@@ -225,6 +283,74 @@ export function createMock (opts = {}) {
   /** @param {Sp} [s] */
   const asSpace = (s = sps[0]) => ({ key: s.key, name: s.name, role: s.role, members: s.members.length, online: s.members.filter((m) => m.online).length, state: s.state })
 
+  /** A made entry has its first version now, not when the made-up data says. @param {Sp} s @param {Entry} e */
+  const born = (s, e) => { s.versions.set(e.id, [{ ...versionsOf(s, e)[0], time: Date.now(), by: ME }]) }
+
+  /** A version's content written back as the newest edit: its bytes first, from an online device (progress, cancel). @param {Sp} s @param {string} id @param {number} version */
+  async function restoreVersion (s, id, version) {
+    live(s)
+    const e = entry(s, id)
+    canWrite(s, e.parent)
+    const v = versionsOf(s, e).find((c) => c.version === version)
+    if (!v || !v.counts || e.kind !== 'file') throw new ApiError('NOT_FOUND')
+    if (!v.held) { await new Promise((r) => setTimeout(r, fetchMs / 4)); throw new ApiError('CONTENT_UNAVAILABLE') }
+    await fetchFile(s, e, undefined, fetchMs)
+    e.size = v.size
+    e.mtime = Date.now()
+    e.by = ME
+    record(s, e, ['restored'], { size: v.size, hash: v.hash })
+    emit('change', { space: s.key })
+    return copy(e)
+  }
+
+  /**
+   * Every file under `folder` as it stood at `asOf`: what changed since goes back, what did not exist goes to the bin,
+   * what was binned since comes back. A job (progress, cancel); the mock fakes its work in steps.
+   * @param {Sp} s @param {string} folder @param {number} asOf @returns {Promise<import('./api.js').RevertReport>}
+   */
+  async function revert (s, folder, asOf) {
+    await tick()
+    canManage(s)
+    if (folder !== s.key) entry(s, folder)
+    const job = 'revert-' + ++counter
+    let stopped = false
+    fetching.set(job, { stop: () => { stopped = true } })
+    const name = folder === s.key ? s.name : entry(s, folder).name
+    const tell = (/** @type {string} */ phase) => emit('progress', { space: s.key, id: job, phase, path: name, done: 0, size: 0, all: { done: 0, size: 0, files: 0, count: 0 } })
+    tell('revert')
+    /** @type {import('./api.js').RevertReport} */
+    const report = { restored: [], failed: [], skipped: 0, own: 0, note: null }
+    try {
+      const inside = [...s.entries.values()].filter((e) => e.kind === 'file' && (folder === s.key || under(s, e.id, folder)))
+      for (const e of inside) {
+        if (importMs) await new Promise((r) => setTimeout(r, importMs / 8 / inside.length)) // the whole job takes about an eighth of an import
+        if (stopped) throw new ApiError('CANCELLED')
+        const all = versionsOf(s, e)
+        const then = all.filter((c) => c.time <= asOf).pop()
+        if (!then) { // did not exist yet: to the bin
+          s.entries.delete(e.id)
+          s.kids.set(e.parent, (s.kids.get(e.parent) ?? []).filter((x) => x.id !== e.id))
+          record(s, e, ['binned'])
+          s.bin.unshift({ ...e, from: e.parent, binned: Date.now(), by: ME })
+          report.restored.push({ id: e.id, name: e.name, what: ['removed'] })
+          continue
+        }
+        const what = [...(then.name !== e.name ? ['name'] : []), ...(then.hash !== all[all.length - 1].hash ? ['content'] : [])]
+        if (!what.length) { report.skipped++; continue }
+        if (what.includes('content') && !then.held) { report.failed.push({ id: e.id, name: e.name, code: 'CONTENT_UNAVAILABLE', message: 'No device that holds this version is online.' }); continue }
+        if (all.some((c) => c.time > asOf && c.by.identity === 'me')) report.own++
+        e.name = then.name
+        e.size = then.size
+        e.mtime = Date.now()
+        record(s, e, ['restored'], { size: then.size, hash: then.hash })
+        report.restored.push({ id: e.id, name: e.name, what })
+      }
+      if (report.own) report.note = `${report.own} of the changes undone were your own.`
+      emit('change', { space: s.key })
+      return report
+    } finally { fetching.delete(job); tell('done') }
+  }
+
   /** @type {Api} */
   const api = {
     async spaces () { await tick(); return sps.map((s) => asSpace(s)) },
@@ -258,10 +384,11 @@ export function createMock (opts = {}) {
     async mkdir (space, parent, name) {
       await tick()
       const s = sp(space)
-      canWrite(s)
+      canWrite(s, parent)
       if (nameError(name)) throw new ApiError('INVALID_NAME')
       if (kidsOf(s, parent).some((e) => e.name === name.trim())) throw new ApiError('EXISTS')
       const e = add(s, parent, 'folder', name.trim())
+      born(s, e)
       emit('change', { space })
       return copy(e)
     },
@@ -270,9 +397,11 @@ export function createMock (opts = {}) {
       const s = sp(space)
       canWrite(s)
       const e = entry(s, id)
+      canWrite(s, e.parent)
       if (nameError(name)) throw new ApiError('INVALID_NAME')
       if (kidsOf(s, e.parent).some((x) => x.id !== id && x.name === name.trim())) throw new ApiError('EXISTS')
       e.name = name.trim()
+      record(s, e, ['renamed'])
       s.kids.get(e.parent)?.sort(byName)
       emit('change', { space })
       return copy(e)
@@ -282,10 +411,12 @@ export function createMock (opts = {}) {
       const s = sp(space)
       canWrite(s)
       const e = entry(s, id)
+      canWrite(s, e.parent, folder)
       if (e.kind === 'folder' && under(s, folder, id)) throw new ApiError('MOVE_INTO_SELF')
       if (kidsOf(s, folder).some((x) => x.name === e.name)) throw new ApiError('EXISTS')
       s.kids.set(e.parent, (s.kids.get(e.parent) ?? []).filter((x) => x.id !== id))
       e.parent = folder
+      record(s, e, ['moved'])
       const list = kidsOf(s, folder)
       list.push(e)
       list.sort(byName)
@@ -296,22 +427,27 @@ export function createMock (opts = {}) {
     async remove (space, id) {
       await tick()
       const s = sp(space)
-      canWrite(s)
       const e = entry(s, id)
+      canWrite(s, e.parent)
+      record(s, e, ['binned'])
       s.kids.set(e.parent, (s.kids.get(e.parent) ?? []).filter((x) => x.id !== id))
       s.entries.delete(id)
       if (s.members.length > 1) s.bin.unshift({ ...e, from: e.parent, binned: Date.now(), by: ME })
       emit('change', { space })
     },
     async bin (space) { await tick(); return sp(space).bin.map((e) => ({ ...copy(e), from: e.from, binned: e.binned, by: e.by })) },
-    async restore (space, id) {
+    async restore (space, id, version, { folder } = {}) {
       await tick()
       const s = sp(space)
+      if (version !== undefined) return restoreVersion(s, id, version)
       const i = s.bin.findIndex((e) => e.id === id)
       if (i < 0) throw new ApiError('NOT_FOUND')
-      const [b] = s.bin.splice(i, 1)
-      const parent = s.entries.has(b.from) || b.from === s.key ? b.from : s.key
-      const e = add(s, parent, b.kind, b.name, { size: b.size, mtime: b.mtime, by: b.by, holders: b.holders })
+      const b = s.bin[i]
+      const parent = folder ?? (s.entries.has(b.from) || b.from === s.key ? b.from : s.key)
+      canWrite(s, parent)
+      s.bin.splice(i, 1)
+      const e = add(s, parent, b.kind, b.name, { id: b.id, size: b.size, mtime: b.mtime, by: b.by, holders: b.holders })
+      record(s, e, ['restored'])
       emit('change', { space })
       return copy(e)
     },
@@ -347,8 +483,9 @@ export function createMock (opts = {}) {
     async addFolder (space, folder) {
       await tick()
       const s = sp(space)
-      canWrite(s)
+      canWrite(s, folder)
       const d = add(s, folder, 'folder', 'Imported ' + ++counter)
+      born(s, d)
       add(s, d.id, 'file', 'one.txt', { size: 900, holders: [here('one.txt')] })
       emit('change', { space })
       return [copy(d)]
@@ -356,7 +493,7 @@ export function createMock (opts = {}) {
     async drop (space, folder, files) {
       await tick()
       const s = sp(space)
-      canWrite(s)
+      canWrite(s, folder)
       const id = 'import-' + ++counter
       const size = files.reduce((n, f) => n + f.size, 0)
       let stopped = false
@@ -375,7 +512,9 @@ export function createMock (opts = {}) {
           }
           if (importMs) { tell('hash', f, 0, out.length); await new Promise((r) => setTimeout(r, importMs / 4)) }
           const name = kidsOf(s, folder).some((x) => x.name === f.name) ? f.name.replace(/(\.[^.]*)?$/, ' 2$1') : f.name
-          out.push(copy(add(s, folder, 'file', name, { size: f.size, mtime: Date.now(), holders: [here(name)] })))
+          const made = add(s, folder, 'file', name, { size: f.size, mtime: Date.now(), holders: [here(name)] })
+          born(s, made)
+          out.push(copy(made))
         }
       } finally { fetching.delete(id); tell('done', null, 0, out.length); emit('change', { space }) }
       return out
@@ -395,7 +534,51 @@ export function createMock (opts = {}) {
       return all.sort((a, b) => /** @type {number} */ (b.entry.mtime) - /** @type {number} */ (a.entry.mtime)).slice(0, limit)
     },
 
-    async members (space) { await tick(); return sp(space).members.map((m) => ({ ...m })) },
+    async members (space, folder) {
+      await tick()
+      const s = sp(space)
+      return s.members.map((m) => ({ ...m, ...(folder ? { write: decide(s, m.identity, m.role, folder) } : {}) }))
+    },
+    async folderRule (space, folder) {
+      await tick()
+      const s = sp(space)
+      const own = s.rules.get(folder)
+      return { rule: own ? structuredClone(own) : null, effective: structuredClone(effective(s, folder)) }
+    },
+    async setFolderRule (space, folder, rule) {
+      await tick()
+      const s = sp(space)
+      canManage(s)
+      if (folder !== s.key) entry(s, folder)
+      if (rule.minRole && !['admin', 'moderator', 'member', ...s.members.map((m) => m.role)].includes(rule.minRole)) throw new ApiError('NOT_FOUND', `No role "${rule.minRole}" in this space`)
+      if (rule.minRole || rule.members?.length) s.rules.set(folder, structuredClone(rule)); else s.rules.delete(folder)
+      emit('members', { space, joined: [], left: [] })
+      return true
+    },
+    async canWrite (space, folder) { await tick(); const s = sp(space); return decide(s, 'me', s.role, folder).allowed },
+    async history (space, id, { author, limit = PAGE, after } = {}) {
+      await tick()
+      const s = sp(space)
+      if (s.noHistory) throw new ApiError('NOT_ALLOWED', 'This space does not keep a history.')
+      const root = id === s.key ? null : s.entries.get(id) ?? s.bin.find((b) => b.id === id)
+      if (root === undefined) throw new ApiError('NOT_FOUND')
+      /** @type {Entry[]} */
+      const all = root && root.kind === 'file' ? [root] : [...s.entries.values(), ...s.bin].filter((e) => !root || e.id === root.id || under(s, e.id, root.id))
+      const rows = all.flatMap((e) => versionsOf(s, e)).filter((c) => !author || c.by.identity === author).sort((a, b) => b.time - a.time || b.version - a.version)
+      const from = after ? Number(after) : 0
+      const items = rows.slice(from, from + limit).map(({ held, ...c }) => ({ ...c, by: { ...c.by } }))
+      return { items, next: from + limit < rows.length ? String(from + limit) : null }
+    },
+    async revertFolder (space, folder, asOf) { return revert(sp(space), folder, asOf) },
+    async keepVersions (space) { await tick(); return sp(space).keep },
+    async setKeepVersions (space, days) {
+      await tick()
+      const s = sp(space)
+      canManage(s)
+      if (!Number.isInteger(days) || days < 0 || days > 3650) throw new ApiError('INVALID_PARAMS', 'days: 0 to 3650')
+      s.keep = days
+      return true
+    },
     async invite (space, { role }) {
       await tick()
       const s = sp(space)

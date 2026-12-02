@@ -16,6 +16,8 @@ declare namespace Hyper {
     name: 'HyperError'
     code: string
     message: string
+    /** A `files` write a folder rule refused (`NOT_ALLOWED`): the id of the folder the rule is set on. */
+    folder?: string
   }
 
   /** Stops a subscription (live queries, events). */
@@ -317,9 +319,15 @@ declare namespace Hyper {
     popup?: boolean
   }
 
+  /** Who writes in a folder and below (SwarmFS's `FolderRule`): `minRole` is the lowest role that writes, `members` decide per person. */
+  interface FilesRule { minRole?: string | null, members?: Array<{ identity: Key, write: boolean }> }
+  /** One version of an entry (SwarmFS's `Change`), newest first from `files.history`; `version` 1 is the oldest. */
+  interface FilesChange { id: string, kind: 'folder' | 'file', name: string, version: number, by: { identity: Key | null, name: string | null }, time: number, size: number | null, hash: string | null, changes: Array<'added' | 'edited' | 'renamed' | 'moved' | 'binned' | 'restored'>, counts: boolean }
+  /** What `files.revertFolder` did (SwarmFS's `RevertReport`). */
+  interface FilesRevert { restored: Array<{ id: string, name: string, what: string[] }>, failed: Array<{ id: string, name: string, code: string, message: string }>, skipped: number, own: number, note: string | null }
   interface FilesSpace { key: Key, name: string, role: string, members: number, online: number, state: 'ok' | 'offline' }
   interface FilesEntry { id: string, kind: 'folder' | 'file', name: string, parent: string, size: number | null, hash?: string, mtime: number | null, by: { identity: Key, name: string } | null, seeders?: number | null, holders: Array<{ device: Key, identity?: Key, name: string, online: boolean, path?: string }> }
-  interface FilesLink { path: string, space: Key, folder: string, mode?: 'all' | 'chosen', paused: null | 'missing' | 'mass-delete' | 'removed' | 'in-bin' }
+  interface FilesLink { path: string, space: Key, folder: string, mode?: 'all' | 'chosen', paused: null | 'missing' | 'mass-delete' | 'removed' | 'in-bin', blocked?: Array<{ path: string, folder: string }> }
   /** The whole API: the site's own space, its app's instances, and HyperBrowser's services. */
   interface Site extends Place {
     /** An instance of this app (a forum, a conversation), by its key. */
@@ -405,7 +413,8 @@ declare namespace Hyper {
       move (space: Key, id: string, folder: string): Promise<FilesEntry>
       remove (space: Key, id: string): Promise<true>
       bin (space: Key): Promise<Array<FilesEntry & { from: string, binned: number }>>
-      restore (space: Key, id: string): Promise<FilesEntry>
+      /** No `version`: out of the bin (`folder`: where to, else where it was). With a `version` from `history`: that content written back as the newest (a new edit; needs write there); `cancel(id)` stops the fetch of its bytes. `CONTENT_UNAVAILABLE`: no online device holds them. */
+      restore (space: Key, id: string, version?: number, opts?: { folder?: string }): Promise<FilesEntry>
       emptyBin (space: Key): Promise<{ removed: number, kept: number }>
       trash (): Promise<Array<{ folder: string, path: string, size: number, trashed: number }>>
       emptyTrash (): Promise<{ files: number, bytes: number }>
@@ -422,11 +431,25 @@ declare namespace Hyper {
       swarm (space: Key): Promise<{ devices: number, online: number, available: number }>
       recent (limit: number): Promise<Array<{ space: Key, spaceName: string, entry: FilesEntry }>>
       storage (): Promise<{ free: number, total: number, held: number }>
-      members (space: Key, folder?: string): Promise<Array<{ identity: Key, name: string, role: string, you: boolean, online: boolean, devices: number }>>
-      invite (space: Key, opts: { role?: 'editor' | 'reader', uses?: number, expires?: number, folder?: string }): Promise<string>
+      /** With a `folder`, each person also says whether they write there and why: `from` is `'role'` (the space's roles; owner and admins always), `'minRole'` or `'override'` (a rule), `folder` the one the rule is set on. */
+      members (space: Key, folder?: string): Promise<Array<{ identity: Key, name: string, role: string, you: boolean, online: boolean, devices: number, write?: { allowed: boolean, from: 'role' | 'minRole' | 'override', folder: string | null } }>>
+      invite (space: Key, opts: { role?: 'editor' | 'reader', uses?: number, expires?: number }): Promise<string>
       revokeInvite (space: Key, code: string): Promise<true>
-      setRole (space: Key, identity: Key, role: string, folder?: string): Promise<true>
-      removeMember (space: Key, identity: Key, folder?: string): Promise<true>
+      setRole (space: Key, identity: Key, role: string): Promise<true>
+      removeMember (space: Key, identity: Key): Promise<true>
+      /** The rule set on a folder (the space's key: the top), and the one that applies there (`effective.folder`: where it is set); null: none, the space's roles decide. */
+      folderRule (space: Key, folder: string): Promise<{ rule: FilesRule | null, effective: (FilesRule & { folder: string }) | null }>
+      /** Owner and admins only (`NOT_ALLOWED`); `{}` removes the rule. Reading is never restricted. */
+      setFolderRule (space: Key, folder: string, rule: FilesRule): Promise<true>
+      /** May this person write in that folder (or change that entry)? Grey the controls out when not. */
+      canWrite (space: Key, folder: string): Promise<boolean>
+      /** The versions of a file, or of everything under a folder, newest first; `next` goes to `after`. `NOT_ALLOWED` in a space that hides its history. */
+      history (space: Key, id: string, opts?: { author?: Key, limit?: number, after?: string }): Promise<{ items: FilesChange[], next: string | null }>
+      /** Owner and admins: everything under the folder as it stood at `asOf` (ms), changes by anyone undone. A job: 'progress' says `phase: 'revert'` with its id; `cancel(id)` stops it. */
+      revertFolder (space: Key, folder: string, asOf: number): Promise<FilesRevert>
+      /** Days that owner and admin devices keep old versions' content (30). Setting it: owner and admins. */
+      keepVersions (space: Key): Promise<number>
+      setKeepVersions (space: Key, days: number): Promise<true>
       links (): Promise<FilesLink[]>
       link (space: Key, folder: string): Promise<FilesLink>
       unlink (path: string): Promise<true>
@@ -452,7 +475,7 @@ declare namespace Hyper {
       bandwidth (): Promise<{ up: number, down: number, upRate: number, downRate: number, limit: number | null }>
       /**
        * 'progress' gives a download as { space, id, path, done, size } and an import (the copy into this device's
-       * folder, then the add) as { space, id, phase: 'copy' | 'hash' | 'announce' | 'done', path, done, size, all: { done, size, files, count } },
+       * folder, then the add) or a folder revert as { space, id, phase: 'copy' | 'hash' | 'announce' | 'revert' | 'done', path, done, size, all: { done, size, files, count } },
        * at most 4 a second a job: done and size are the current file's, all the whole import's (hash has no bytes yet).
        * 'bandwidth' is what `bandwidth()` returns, twice a second while somebody listens.
        */

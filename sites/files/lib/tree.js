@@ -43,6 +43,8 @@ export function folderTree (el, { label, open }) {
   let focused = null
   /** @type {Set<string>} */
   const expanded = new Set()
+  /** @type {Set<string>} folders that carry a rule: a lock after the name */
+  let locked = new Set()
   const list = document.createElement('div')
   list.className = 'tree'
   list.setAttribute('role', 'tree')
@@ -80,6 +82,7 @@ export function folderTree (el, { label, open }) {
       name.textContent = r.name
       row.title = r.path
       row.append(twisty, icon('folder'), name)
+      if (locked.has(r.path)) { const l = icon('lock'); l.setAttribute('role', 'img'); l.setAttribute('aria-label', 'has its own rule for who writes'); l.title = 'Has its own rule for who writes'; row.append(l) }
       row.addEventListener('click', () => choose(r.path))
       row.addEventListener('keydown', key)
       return row
@@ -120,8 +123,8 @@ export function folderTree (el, { label, open }) {
   }
 
   return {
-    /** @param {string[]} paths the folders known so far */
-    set (paths) { nodes = nest(paths); draw() },
+    /** @param {string[]} paths the folders known so far @param {Set<string>} [rules] those among them with a rule */
+    set (paths, rules = new Set()) { nodes = nest(paths); locked = rules; draw() },
     /** Highlight a folder and open the ones above it. @param {string | null} path */
     select (path) {
       selected = path

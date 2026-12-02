@@ -218,6 +218,17 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
 .role-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px dotted var(--ink); }
 .role-row .person { flex: 1; min-width: 0; }
 .role-row select { width: 120px; flex: none; }
+.overrides, .history { list-style: none; margin: 0; padding: 0; }
+.overrides li::before, .history li::before { content: none; }
+.override, .history .change { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px dotted var(--ink); text-indent: 0; }
+.override .copy, .history .copy { flex: 1; min-width: 0; }
+.override select { width: 140px; flex: none; }
+.history .meta { display: block; }
+.who { border: 1px solid var(--ink); margin: 14px 0; padding: 4px 12px; }
+.only { display: flex; align-items: center; gap: 12px; }
+.only select { width: auto; flex: 1; }
+.reason { display: flex; align-items: center; gap: 8px; font-weight: 700; opacity: 1; }
+.lock { display: inline-flex; margin-left: 8px; vertical-align: middle; }
 .copyrow { display: flex; gap: 10px; align-items: center; }
 .sendto { margin-top: 14px; }
 .sendto input { width: 100%; }
@@ -279,5 +290,5 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
   #app > .hb-sidebar.is-open { display: flex; }
   .hb-panels > .hb-side { z-index: 15; }
   .toasts { bottom: 64px; }
-  .role-row { flex-wrap: wrap; }
+  .role-row, .override { flex-wrap: wrap; }
 }

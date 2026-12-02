@@ -49,6 +49,7 @@ Then open `http://localhost:5179/scripts/files-preview.html#files/studio`. The h
 | `lib/files.js` | the Files screen: list and grid, virtual scrolling, selection, menus, dialogs, drag and drop |
 | `lib/pages.js` | Home, Bin, Settings, the Help dialog |
 | `lib/people.js` | the People panel, invite and roles dialogs (the invite dialog's "Send to" search sends it into a Chat conversation), the swarm card, the activity list |
+| `lib/rules.js`, `lib/permissions.js` | folder permissions (spec 041): the pure part (role choices, the dialog's draft, the reason a folder is read-only, history lines, revert wording and report) and the parts with a DOM (the permissions dialog, the History drawer, the revert dialog and its report) |
 | `lib/activity.js` | sync events and members coming and going as lines, for the bell, Home and the panel |
 | `lib/ui.js`, `lib/menu.js` | dialogs (a sheet on a phone), menus, toasts; `menu.js` is `sites/menu.js` copied (a site loads only its own files) |
 | `lib/tree.js` | the sidebar's folder tree: the IDE's `fileTree` copied and cut to folders |
@@ -71,9 +72,11 @@ space's key for the top). Errors are `ApiError` with SwarmFS's codes (`NOT_FOUND
 | Bin and trash | `bin(space)`, `restore(space, id)`, `emptyBin(space)` → `{ removed, kept }`, `trash()`, `emptyTrash()` |
 | Bytes | `open(space, id)` → `{ path, opened }` (fetches, then opens; `opened: false`: an executable, only shown), `reveal(space, id)`, `download(space, ids)` → `{ path, count }` (copies to a folder the person picks, keeping a folder's structure; not the cache), `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
 | Reach | `swarm(space)` → `{ devices, online, available }`, `recent(limit)`, `storage()` → `{ free, total, held }` |
-| People | `members(space, folder?)`, `invite(space, { role, uses, expires, folder? })` → code, `revokeInvite`, `setRole(space, identity, role, folder?)`, `removeMember(space, identity, folder?)` |
+| People | `members(space, folder?)` (with a folder each person has `write: { allowed, from, folder }`), `invite(space, { role, uses, expires })` → code, `revokeInvite`, `setRole(space, identity, role)`, `removeMember(space, identity)` (roles are per space) |
+| Folder rules | `folderRule(space, folder)` → `{ rule, effective }`, `setFolderRule(space, folder, rule)`, `canWrite(space, folder)`: who writes in a folder and below |
+| History | `history(space, id, { author, limit, after })` → `{ items, next }`, `restore(space, id, version?, { folder? })`, `revertFolder(space, folder, asOf)` → report, `keepVersions(space)`, `setKeepVersions(space, days)` |
 | Send an invite | not `hyper.files`: `lib/api.js` adds `chats()` and `sendInvite(chat, code)` to the adapter over `hyper.contacts.chats` and `hyper.contacts.inviteToSpace` ([chat.md](chat.md#files-space-invitations)); `site.json` lists `"contacts"`, asked when the dialog first needs it (the mock has three fake conversations) |
-| Linked folders | `links()` → `{ path, space, folder, paused, count? }`, `link(space, folder)`, `unlink(path)`, `confirm(path)`, `ignore(path)`, `setIgnore(path, text)` |
+| Linked folders | `links()` → `{ path, space, folder, paused, count?, blocked? }`, `link(space, folder)`, `unlink(path)`, `confirm(path)`, `ignore(path)`, `setIgnore(path, text)` |
 | Settings | `settings()` → `{ deviceName, minFree }`, `setSettings(patch)`, `devices()` |
 | Seed | `seed.status({ files })`, `seed.setMode(space, mode)`, `seed.setCap(space \| null, bytes \| null)`, `seed.setPriority(space, id, level)`, `seed.pin(space, id)`, `seed.unpin(space, id)`: what this device holds for others (spec 032) |
 | Events | `bandwidth()`, `on('change' \| 'sync' \| 'progress' \| 'members' \| 'spaces' \| 'seed' \| 'bandwidth', fn)` → off |
@@ -154,15 +157,47 @@ refuses `history` the places still work, without Back. Up (the app's own button)
 under 700 px the sidebar is a drawer, the bottom nav is Home, Files, +, Activity, People, dialogs and menus are bottom
 sheets and targets are 40 px. Dialogs trap focus (native `showModal`) and give it back.
 
+## Folder permissions, history and revert
+
+Writing (never reading) can be limited per folder; the nearest rule up the tree wins; owner and admins always write.
+`files.js` asks `canWrite` and `folderRule` of the folder it shows (on opening it, and on a `members` or `change`
+event): when the person can't write, New, Upload, Move, Rename, Delete and the rest grey out, the header says why
+("Only admins can change files here, set on Policies.", `writeReason` in `rules.js`), and the drop zone says the same
+instead of "Drop to add". A refused write that still happens (a race) is `NOT_ALLOWED` with the folder the rule is
+set on; `errorText` names it from `knownRules`, which the app fills whenever it learns a rule (a folder's name and
+role, never a path). A lock marks a folder with a rule in the list and the tree (`folderRule` of each folder seen, once,
+until a rule changes).
+
+- **Permissions…** (a folder's menu, and the lock button in the header; everyone sees it, owner and admins change it):
+  where the rule comes from, "As the space says" or "Only" + a role, exceptions per person (each with what it does
+  against the rule above: a reader stays a reader, admins always write), Save and Remove rule. The "Only" choices are
+  the ranks the people of the space hold (`roleChoices`): admins, moderators if anyone is one, members; a custom role such
+  as trusted ranks as a member in hypergraph, so it is not a choice of its own.
+- **History** (a file's or folder's menu, and the header button): a drawer in People's place, newest first, who, when,
+  what, size, a filter by person, paged. **Restore** a version needs write in its folder; the bytes are fetched from an
+  online holder with a progress bar and Cancel; no holder gives "No device that holds this version is online". A binned
+  entry offers "Restore to its place". A space that hides its history says so. A restore is a new write: history only grows.
+- **Revert folder…** (owner and admins; a folder's menu and the History drawer): a point in time, a sentence saying what
+  it does, a confirm, then one report (restored, could not restore and why, already as it was; copyable). It runs as a job
+  in the Transfers panel (an unmeasured bar, Cancel). The History of the whole space (the top) is merged by the engine from
+  its entries' histories, because SwarmFS's `history` does not take the top itself yet.
+- **Settings → Old versions** (owner and admins): days that owner and admin devices keep old versions (default 30).
+- A linked folder's change that a rule forbids is listed in Settings under its link, and Home says "blocked", never "Synced".
+
+The mock has the same behaviour (rules with inheritance, history, restore, revert, a space where you are a member held out of
+*Policies*, a space that hides its history); `test/files-rules.test.js` tests the app's logic and the mock, the contract test
+runs the new calls on mock and real, and `test/files-api.test.js` has the two-engine scenario.
+
 ## Tests
 
+- `test/files-rules.test.js`: folder rules in the app (dialog state, the reason line, history lines, revert wording) and in the mock.
 - `test/files.test.js`: sorting, filters, the history stack, the virtual window, search, text helpers, the icon grids, and the mock's behaviour.
 - `shell/selftest/files.cjs` (in `npm run test:sandbox`): every screen at 375, 768 and 1440 px, light and dark; no page
   scroll, no script error, 40 px targets on a phone; the 10 000-entry folder draws a window of rows. `FILES_SHOTS=<folder>`
   saves a screenshot of each case.
 - `test/files-api.test.js`: the real handler against SwarmFS, one and two engines: spaces, entries, drop, fetch with
   progress and cancel, bin and restore, invites and roles, linked folders, settings, `seed.*`, and the app's own
-  two-device scenario (holders shown, rename, role change, pin, bin and restore).
+  two-device scenario (holders shown, rename, role change, pin, bin and restore), and the folder-rules scenario (a rule set, the member refused with the folder, an override, restore, the admin's revert).
 - `npm run perf:files`: the 10 000-entry scenario in that window (all pages in for a size sort, rows drawn: 11 to 16
   of 10 000) and `perf/files-engine.mjs` on the real engine (10 000 folders made, the first page, a walk of every page
   as the search does, a 100 MB fetch between two engines with its progress events). Both append to `perf/history.jsonl`.

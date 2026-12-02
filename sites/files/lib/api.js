@@ -11,14 +11,17 @@ import { createMock } from './mock.js'
  * @typedef {{ key: string, name: string, role: Role, members: number, online: number, state: 'ok' | 'offline' }} Space
  *   `offline`: no device that holds the space is reachable, so its tree can't be read now
  * @typedef {{ key: string, name: string, identity: string | null }} Chat identity: set for a friend's direct conversation, null for a group
- * @typedef {{ identity: string, name: string, role: Role, you: boolean, online: boolean, devices: number, seen?: number }} Member
+ * @typedef {{ identity: string, name: string, role: Role, you: boolean, online: boolean, devices: number, seen?: number, write?: { allowed: boolean, from: 'role' | 'minRole' | 'override', folder: string | null } }} Member with a folder: whether the person writes there and why (`folder`: where the rule is set)
+ * @typedef {{ minRole?: string | null, members?: Array<{ identity: string, write: boolean }> }} FolderRule who writes in a folder and below: the lowest role, and per person
+ * @typedef {{ id: string, kind: 'folder' | 'file', name: string, version: number, by: { identity: string | null, name: string | null }, time: number, size: number | null, hash: string | null, changes: Array<'added' | 'edited' | 'renamed' | 'moved' | 'binned' | 'restored'>, counts: boolean }} Change one version of an entry, as SwarmFS's `history` says
+ * @typedef {{ restored: Array<{ id: string, name: string, what: string[] }>, failed: Array<{ id: string, name: string, code: string, message: string }>, skipped: number, own: number, note: string | null }} RevertReport
  * @typedef {{ id: string, name: string, current: boolean, online: boolean }} Device
- * @typedef {{ path: string, space: string, folder: string, paused: null | 'missing' | 'mass-delete' | 'removed' | 'in-bin', mode?: 'all' | 'chosen', count?: number }} Link
+ * @typedef {{ path: string, space: string, folder: string, paused: null | 'missing' | 'mass-delete' | 'removed' | 'in-bin', mode?: 'all' | 'chosen', count?: number, blocked?: Array<{ path: string, folder: string }> }} Link blocked: local changes a folder rule forbids, with the folder whose rule it is
  * @typedef {Entry & { from: string, binned: number, by: Person }} BinEntry
  * @typedef {{ folder: string, path: string, size: number, trashed: number }} TrashEntry
  * @typedef {{ done: number, size: number, id: string, space: string, path: string }} Progress
  * @typedef {{ up: number, down: number, upRate: number, downRate: number, limit: number | null }} Bandwidth bytes since the engine started, bytes per second now, the upload limit in force
- * @typedef {{ phase: 'copy' | 'hash' | 'announce' | 'done', done: number, size: number, id: string, space: string, path: string, all: { done: number, size: number, files: number, count: number } }} ImportProgress an import (Add files, Add folder, a drop): `done` and `size` are the current file's, `all` the whole job's; `id` is what `cancel` takes
+ * @typedef {{ phase: 'copy' | 'hash' | 'announce' | 'revert' | 'done', done: number, size: number, id: string, space: string, path: string, all: { done: number, size: number, files: number, count: number } }} ImportProgress an import (Add files, Add folder, a drop): `done` and `size` are the current file's, `all` the whole job's; `id` is what `cancel` takes
  * @typedef {{ action: string, space?: string, path?: string, to?: string, reason?: string, count?: number, free?: number, floor?: number, id?: string, who?: string }} SyncEvent
  * @typedef {{ deviceName: string, minFree: number, showHoldings: boolean }} Settings minFree: bytes a fetch leaves free; showHoldings: members of a space see which of this person's devices hold a file
  * @typedef {{ pinned: number, requested: number, helping: number, cache: number, total: number }} Used bytes held on this device, by why
@@ -39,7 +42,7 @@ import { createMock } from './mock.js'
  * @property {(space: string, id: string, folder: string) => Promise<Entry>} move
  * @property {(space: string, id: string) => Promise<void>} remove to the bin in a shared space
  * @property {(space: string) => Promise<BinEntry[]>} bin
- * @property {(space: string, id: string) => Promise<Entry>} restore
+ * @property {(space: string, id: string, version?: number, o?: { folder?: string }) => Promise<Entry>} restore without a version: out of the bin; with one (from `history`): that content as a new edit, `cancel(id)` stops the fetch
  * @property {(space: string) => Promise<{ removed: number, kept: number }>} emptyBin
  * @property {() => Promise<TrashEntry[]>} trash this device's: what syncing replaced or removed
  * @property {() => Promise<{ files: number, bytes: number }>} emptyTrash
@@ -53,13 +56,20 @@ import { createMock } from './mock.js'
  * @property {(space: string, folder: string, files: File[]) => Promise<Entry[]>} drop
  * @property {(space: string) => Promise<{ devices: number, online: number, available: number }>} swarm available: percent of the files with a reachable copy
  * @property {(limit: number) => Promise<Array<{ space: string, spaceName: string, entry: Entry }>>} recent files across spaces, latest first
- * @property {(space: string, folder?: string) => Promise<Member[]>} members folder: the optional scope for per-folder permissions
- * @property {(space: string, o: { role: Role, uses: number, expires: number, folder?: string }) => Promise<string>} invite
+ * @property {(space: string, folder?: string) => Promise<Member[]>} members with a folder, each person also has `write`
+ * @property {(space: string, folder: string) => Promise<{ rule: FolderRule | null, effective: (FolderRule & { folder: string }) | null }>} folderRule the rule set on the folder, and the one that applies (`effective.folder`: where it is set)
+ * @property {(space: string, folder: string, rule: FolderRule) => Promise<true>} setFolderRule owner and admins; `{}` removes the rule
+ * @property {(space: string, folder: string) => Promise<boolean>} canWrite
+ * @property {(space: string, id: string, o?: { author?: string, limit?: number, after?: string }) => Promise<{ items: Change[], next: string | null }>} history newest first; a folder: everything under it
+ * @property {(space: string, folder: string, asOf: number) => Promise<RevertReport>} revertFolder owner and admins; a job: `progress` says `phase: 'revert'`, `cancel(id)` stops it
+ * @property {(space: string) => Promise<number>} keepVersions days
+ * @property {(space: string, days: number) => Promise<true>} setKeepVersions owner and admins
+ * @property {(space: string, o: { role: Role, uses: number, expires: number }) => Promise<string>} invite
  * @property {(space: string, code: string) => Promise<void>} revokeInvite
  * @property {() => Promise<Chat[]>} chats the conversations an invite can be sent into: friends' and groups (needs the person's yes to contacts)
  * @property {(chat: string, code: string) => Promise<true>} sendInvite writes the invite into that conversation as a card to accept or decline
- * @property {(space: string, identity: string, role: Role, folder?: string) => Promise<void>} setRole
- * @property {(space: string, identity: string, folder?: string) => Promise<void>} removeMember
+ * @property {(space: string, identity: string, role: Role) => Promise<void>} setRole
+ * @property {(space: string, identity: string) => Promise<void>} removeMember
  * @property {() => Promise<Link[]>} links
  * @property {(space: string, folder: string) => Promise<Link>} link the shell's folder dialog
  * @property {(path: string) => Promise<void>} unlink

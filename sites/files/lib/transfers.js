@@ -9,7 +9,7 @@ import { sizeText } from './logic.js'
 /** @typedef {import('./api.js').Bandwidth} Bandwidth */
 
 const KEEP = 60 // samples: half a minute at the engine's two a second
-const PHASE = { copy: 'Copying', hash: 'Hashing', announce: 'Announcing', done: '' }
+const PHASE = { copy: 'Copying', hash: 'Hashing', announce: 'Announcing', revert: 'Reverting', done: '' }
 
 /** @param {number} n */
 export const rateText = (n) => sizeText(n) + '/s'
@@ -98,6 +98,10 @@ export function jobList (t) {
   const list = h('div', { class: 'jobs', role: 'status' })
   return live(t, list, () => {
     fill(list, ...[...t.jobs.values()].map((j) => {
+      if (j.phase === 'revert') { // SwarmFS tells nothing while it reverts: a bar with no value, and a way to stop
+        return h('div', { class: 'job' }, h('div', { class: 'job-head' }, h('span', null, `Reverting ${j.path}`), h('button', { type: 'button', onclick: () => t.cancel(j.id) }, 'Cancel')),
+          h('progress', { class: 'hb-progress', 'aria-label': 'Reverting ' + j.path }))
+      }
       const file = Math.min(j.all.files + 1, j.all.count)
       const cancelable = j.phase === 'copy' // hashing and the announce can't be stopped, only the copies that follow
       return h('div', { class: 'job' },

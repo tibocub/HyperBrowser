@@ -32,9 +32,9 @@ async function invoke (msg) {
 
 // An error as the page gets it: a plain { name, code, message }. An Error crossing the context bridge keeps its
 // message only (Electron copies nothing else), so the page could never read `err.code`.
-/** @param {{ code: string, message: string }} err @returns {Hyper.Failure} */
-function failure ({ code, message }) {
-  return { name: 'HyperError', code, message }
+/** @param {{ code: string, message: string, folder?: string }} err @returns {Hyper.Failure} */
+function failure ({ code, message, folder }) {
+  return { name: 'HyperError', code, message, ...(typeof folder === 'string' ? { folder } : {}) }
 }
 
 /** @param {object} msg @param {(data: any) => void} fn @returns {Hyper.Unsubscribe & { started: Promise<unknown> }} */
@@ -118,7 +118,7 @@ function api (sub, instance = null) {
     o.files = { seed: {} }
     for (const m of ['spaces', 'create', 'join', 'leave', 'list', 'get', 'mkdir', 'rename', 'move', 'remove', 'bin', 'restore', 'emptyBin', 'trash',
       'emptyTrash', 'open', 'reveal', 'cancel', 'download', 'addFiles', 'addFolder', 'swarm', 'recent', 'storage', 'members', 'invite', 'revokeInvite', 'setRole',
-      'removeMember', 'links', 'link', 'unlink', 'confirm', 'ignore', 'setIgnore', 'settings', 'setSettings', 'devices', 'bandwidth']) {
+      'removeMember', 'folderRule', 'setFolderRule', 'canWrite', 'history', 'revertFolder', 'keepVersions', 'setKeepVersions', 'links', 'link', 'unlink', 'confirm', 'ignore', 'setIgnore', 'settings', 'setSettings', 'devices', 'bandwidth']) {
       o.files[m] = (/** @type {unknown[]} */ ...args) => invoke({ op: 'call', ...at, method: 'files.' + m, args })
     }
     o.files.drop = async (/** @type {unknown} */ space, /** @type {unknown} */ folder, /** @type {File[]} */ list) =>
