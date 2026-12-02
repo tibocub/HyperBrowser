@@ -183,3 +183,11 @@ What HyperBrowser needs from SwarmFS and doesn't work around (constitution IV). 
 - **Ask**: a `list` whose cost is the page's, not the folder's (an index by parent and name, or by the cursor), and a
   `mkdir`/`add` whose name check does not read the whole folder.
 
+## F23. Progress of `add`'s hashing (2026-12-02)
+
+- **Need**: the Files app shows an import as copy, hash, announce. The copy counts bytes (the engine copies the file
+  itself, chunk by chunk); `drive.add` hashes the file with no callback, so the app can only show the hashing of a
+  large file as unmeasured.
+- **Today**: the engine tells `hash` with no bytes, then waits for `add` to return.
+- **Ask**: `drive.add(path, { onprogress({ bytes, total }) })` (swarmwire's `downloadCollection` has the same shape),
+  called at most a few times a second, and an abort `signal` if the hashing can stop.

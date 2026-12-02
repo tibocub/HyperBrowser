@@ -7,6 +7,7 @@ import { icon } from './lib/icon.js'
 import { initials, sizeText, fileKind, search } from './lib/logic.js'
 import { createActivity } from './lib/activity.js'
 import { createFiles } from './lib/files.js'
+import { createTransfers, meterButton, jobList, transferPanel } from './lib/transfers.js'
 import { createSide, inviteDialog, rolesDialog, activityList } from './lib/people.js'
 import { createHome, createBin, createSettings, helpDialog } from './lib/pages.js'
 import { folderTree } from './lib/tree.js'
@@ -37,6 +38,7 @@ let members = new Map()
 
 const activity = createActivity(api, (key) => spaces.find((s) => s.key === key)?.name ?? key)
 const say = (/** @type {string} */ text) => activity.log({ icon: 'check', kind: 'info', text })
+const transfers = createTransfers(api)
 
 // ---------------------------------------------------------------- the parts
 const files = createFiles({
@@ -129,7 +131,7 @@ const bell = h('button', { type: 'button', class: 'icon-btn bell', 'aria-haspopu
 const deviceBtn = h('button', { type: 'button', class: 'devicebtn', 'aria-haspopup': 'menu', onclick: () => popMenu([{ label: 'This device: ' + deviceName, disabled: true, run () {} }, null, { label: 'Settings', run: () => go('settings') }, { label: 'How it works', run: () => helpDialog(pages) }], { ...anchor(deviceBtn), label: 'Device', back: deviceBtn }) })
 const peopleBtn = h('button', { type: 'button', class: 'icon-btn only-medium', 'aria-label': 'People', 'aria-expanded': 'false', onclick: () => toggleDrawer('side') }, icon('people'))
 let deviceName = 'Laptop'
-const topbar = h('header', { class: 'topbar' }, menuBtn, searchBox, h('div', { class: 'topactions' }, peopleBtn, bell, deviceBtn))
+const topbar = h('header', { class: 'topbar' }, menuBtn, searchBox, h('div', { class: 'topactions' }, peopleBtn, meterButton(transfers, () => showTransfers()), bell, deviceBtn))
 
 function drawBell () {
   const n = activity.unread
@@ -146,9 +148,14 @@ async function drawDevice () {
   deviceBtn.setAttribute('aria-label', `This device: ${deviceName}. Menu`)
 }
 
+function showTransfers () {
+  return modal('Transfers', (close) => [transferPanel(transfers), actions(h('button', { type: 'button', class: 'primary', onclick: () => close() }, 'Close'))])
+}
+
 function showActivity () {
   activity.markRead()
   return modal('Activity', (close) => [
+    jobList(transfers),
     h('div', { class: 'scrollbox' }, activityList(activity.items, { limit: 100 })),
     actions(h('button', { type: 'button', onclick: () => { activity.clear(); close() } }, 'Clear'), h('button', { type: 'button', class: 'primary', onclick: () => close() }, 'Close'))])
 }
@@ -208,7 +215,7 @@ async function runSearch () {
 
 // ---------------------------------------------------------------- the layout
 const view = h('div', { class: 'view' }, files.el, home.el, bin.el, settings.el)
-const content = h('main', { class: 'hb-content' }, topbar, view)
+const content = h('main', { class: 'hb-content' }, topbar, view, jobList(transfers))
 const nav = h('nav', { class: 'hb-nav', 'aria-label': 'Main' },
   h('button', { type: 'button', 'data-route': 'home', onclick: () => go('home') }, icon('home'), h('span', null, 'Home')),
   h('button', { type: 'button', 'data-route': 'files', onclick: () => go('files') }, icon('folder'), h('span', null, 'Files')),

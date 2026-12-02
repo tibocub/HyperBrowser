@@ -11,8 +11,8 @@ import { ApiError, PAGE, nameError, compareNames } from './logic.js'
  * @typedef {import('./api.js').Role} Role
  * @typedef {import('./api.js').Member} Member
  * @typedef {import('./api.js').Link} Link
- * @typedef {{ latency?: number, fetchMs?: number, big?: number, events?: boolean, now?: number }} MockOptions
- *   latency: ms per call (0: none); fetchMs: a whole fetch; big: entries in the big folder; events: the scripted live events
+ * @typedef {{ latency?: number, fetchMs?: number, importMs?: number, big?: number, events?: boolean, now?: number }} MockOptions
+ *   latency: ms per call (0: none); fetchMs: a whole fetch; importMs: one imported file's copy and hash (default fetchMs); big: entries in the big folder; events: the scripted live events
  */
 
 const ME = { identity: 'me', name: 'You' }
@@ -36,7 +36,7 @@ function rng (seed) {
 
 /** @param {MockOptions} [opts] @returns {Api} */
 export function createMock (opts = {}) {
-  const { latency = 120, fetchMs = 3000, big = 10000, events = true } = opts
+  const { latency = 120, fetchMs = 3000, big = 10000, events = true, importMs = fetchMs } = opts
   const NOW = opts.now ?? Date.now()
   const MIN = 60000
   const HOUR = 3600000
@@ -47,6 +47,8 @@ export function createMock (opts = {}) {
   const listeners = new Map()
   /** @param {string} event @param {unknown} payload */
   const emit = (event, payload) => { for (const fn of listeners.get(event) ?? []) fn(payload) }
+  /** @type {import('./api.js').Bandwidth} */
+  const meter = { up: 0, down: 0, upRate: 0, downRate: 0, limit: 500000 }
   const tick = () => (latency ? new Promise((r) => setTimeout(r, latency * (0.5 + rand()))) : Promise.resolve())
 
   /** @typedef {{ key: string, name: string, role: Role, state: 'ok' | 'offline', members: Member[], invites: Map<string, { role: Role }>, entries: Map<string, Entry>, kids: Map<string, Entry[]>, lazy: Map<string, () => void>, incomplete: Set<string>, bin: Array<Entry & { from: string, binned: number, by: { identity: string, name: string } }> }} Sp */
@@ -343,11 +345,27 @@ export function createMock (opts = {}) {
       await tick()
       const s = sp(space)
       canWrite(s)
-      const out = files.map((f) => {
-        const name = kidsOf(s, folder).some((x) => x.name === f.name) ? f.name.replace(/(\.[^.]*)?$/, ' 2$1') : f.name
-        return copy(add(s, folder, 'file', name, { size: f.size, mtime: Date.now(), holders: [here(name)] }))
-      })
-      emit('change', { space })
+      const id = 'import-' + ++counter
+      const size = files.reduce((n, f) => n + f.size, 0)
+      let stopped = false
+      if (importMs) fetching.set(id, { stop: () => { stopped = true } })
+      let done = 0
+      const tell = (/** @type {string} */ phase, /** @type {File | null} */ f, /** @type {number} */ at, /** @type {number} */ n) => emit('progress', { space, id, phase, path: f?.name ?? '', done: at, size: f?.size ?? 0, all: { done, size, files: n, count: files.length } })
+      /** @type {Entry[]} */
+      const out = []
+      try {
+        for (const f of files) {
+          for (let i = 1; importMs && i <= 8; i++) {
+            await new Promise((r) => setTimeout(r, importMs / 8))
+            if (stopped) throw new ApiError('CANCELLED')
+            done += f.size / 8
+            tell('copy', f, f.size * i / 8, out.length)
+          }
+          if (importMs) { tell('hash', f, 0, out.length); await new Promise((r) => setTimeout(r, importMs / 4)) }
+          const name = kidsOf(s, folder).some((x) => x.name === f.name) ? f.name.replace(/(\.[^.]*)?$/, ' 2$1') : f.name
+          out.push(copy(add(s, folder, 'file', name, { size: f.size, mtime: Date.now(), holders: [here(name)] })))
+        }
+      } finally { fetching.delete(id); tell('done', null, 0, out.length); emit('change', { space }) }
       return out
     },
 
@@ -443,6 +461,7 @@ export function createMock (opts = {}) {
       const heldBytes = sps.reduce((n, s) => n + [...s.entries.values()].filter(onDevice).reduce((m, e) => m + (e.size ?? 0), 0), 0)
       return { free: 284e9, total: 500e9, held: heldBytes }
     },
+    async bandwidth () { return { ...meter } },
     on (event, fn) {
       const list = listeners.get(event) ?? []
       list.push(fn)
@@ -462,6 +481,14 @@ export function createMock (opts = {}) {
       [3500, 'sync', { action: 'error', space: 'old', reason: 'Nobody who holds Old team is online.' }]
     ]
     for (const [at, event, payload] of script) setTimeout(() => emit(event, payload), at)
+    // a swarm that moves bytes: the meter has something to draw
+    setInterval(() => {
+      meter.downRate = Math.round(rand() * 1.8e6 * (1 + Math.sin(Date.now() / 4000)))
+      meter.upRate = Math.round(rand() * 500000)
+      meter.down += meter.downRate / 2
+      meter.up += meter.upRate / 2
+      emit('bandwidth', { ...meter })
+    }, 500)
     // a download that is already under way when the app opens
     setTimeout(() => { fetchFile(st, video, undefined, 30000).catch(() => {}) }, 1500)
   }
