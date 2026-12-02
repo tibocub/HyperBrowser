@@ -44,6 +44,8 @@ async function contract (t, api) {
   t.ok((await api.devices()).some((d) => d.current), 'devices')
   t.ok((await api.members(space.key)).some((m) => m.you && m.role === 'owner'), 'members')
   await api.cancel('nothing-is-fetching')
+  const bw = await api.bandwidth()
+  t.alike(Object.keys(bw).sort(), ['down', 'downRate', 'limit', 'up', 'upRate'], 'bandwidth')
   const off = api.on('change', () => {})
   t.is(typeof off, typeof (() => {}), 'on gives an off function')
   await api.seed.setMode(space.key, 'mirror')

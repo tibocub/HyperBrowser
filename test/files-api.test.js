@@ -206,3 +206,49 @@ test('two devices as the app uses them: holders shown, rename, role change, pin,
   t.is(bin[0].name, 'plan v2.txt')
   t.is((await a.f('restore', s.key, bin[0].id)).name, 'plan v2.txt', 'restored by the other device')
 })
+
+test('an import tells its copy, hashing and announce, rate-bounded, and can be cancelled; the bandwidth meter', async (t) => {
+  t.timeout(120000)
+  const a = await filer(t)
+  const s = await a.f('create', 'Imports')
+  const got = []
+  const sub = await a.rpc.request('site.on', { key: a.site, event: 'files:progress' })
+  const meter = await a.rpc.request('site.on', { key: a.site, event: 'files:bandwidth' })
+  const beats = []
+  a.listeners.add((event, data) => {
+    if (event !== 'event') return
+    if (data.id === sub.id) got.push({ ...data.data, at: Date.now() })
+    if (data.id === meter.id) beats.push(data.data)
+  })
+
+  const size = 20 * 1024 * 1024
+  const start = Date.now()
+  const [one] = await a.f('drop', s.key, s.key, [write(t, 'one.bin', Buffer.alloc(size, 1))])
+  const spent = Date.now() - start
+  const mine = got.filter((p) => p.phase)
+  t.alike([...new Set(mine.map((p) => p.phase))], ['copy', 'hash', 'announce', 'done'], 'the phases, in order')
+  t.ok(mine.every((p) => p.space === s.key && p.id === mine[0].id), 'one job')
+  const copied = mine.filter((p) => p.phase === 'copy')
+  t.alike([copied[0].done, copied.at(-1).done, copied.at(-1).size, copied.at(-1).all.size, copied.at(-1).all.done], [0, size, size, size, size], 'the copy counts to the end')
+  t.ok(mine.length <= 6 + Math.ceil(spent / 250) + 1, `at most 4 a second a job: ${mine.length} in ${spent} ms`)
+  t.is((await a.f('list', s.key, s.key)).items[0].id, one.id)
+
+  // cancel at the first copy event: the drop fails, nothing is added and no copy is left
+  const seen = got.length
+  const dropping = a.f('drop', s.key, s.key, [write(t, 'two.bin', Buffer.alloc(150 * 1024 * 1024, 2))])
+  let settled = false
+  dropping.then(() => { settled = true }, () => { settled = true })
+  while (!settled) { const job = got.slice(seen).find((p) => p.phase === 'copy'); if (job) await a.f('cancel', job.id); await sleep(10) }
+  t.is(await codeOf(dropping), 'CANCELLED')
+  t.alike((await a.f('list', s.key, s.key)).items.map((e) => e.name), ['one.bin'], 'nothing added')
+  t.is(got.at(-1).phase, 'done', 'and the job is over')
+
+  const bw = await a.f('bandwidth')
+  t.alike([typeof bw.up, typeof bw.downRate, bw.limit], ['number', 'number', null], 'bandwidth')
+  await eventually(() => beats.length >= 1, 5000, 50)
+  const n = beats.length
+  await sleep(2100)
+  t.ok(beats.length - n <= 5, `at most 2 a second: ${beats.length - n} in 2.1 s`)
+  t.ok(beats.length - n >= 2, 'and it goes on')
+  t.alike(Object.keys(beats.at(-1)).sort(), ['down', 'downRate', 'limit', 'up', 'upRate'])
+})

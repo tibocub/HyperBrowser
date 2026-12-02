@@ -16,6 +16,8 @@ import { createMock } from './mock.js'
  * @typedef {Entry & { from: string, binned: number, by: Person }} BinEntry
  * @typedef {{ folder: string, path: string, size: number, trashed: number }} TrashEntry
  * @typedef {{ done: number, size: number, id: string, space: string, path: string }} Progress
+ * @typedef {{ up: number, down: number, upRate: number, downRate: number, limit: number | null }} Bandwidth bytes since the engine started, bytes per second now, the upload limit in force
+ * @typedef {{ phase: 'copy' | 'hash' | 'announce' | 'done', done: number, size: number, id: string, space: string, path: string, all: { done: number, size: number, files: number, count: number } }} ImportProgress an import (Add files, Add folder, a drop): `done` and `size` are the current file's, `all` the whole job's; `id` is what `cancel` takes
  * @typedef {{ action: string, space?: string, path?: string, to?: string, reason?: string, count?: number, free?: number, floor?: number, id?: string, who?: string }} SyncEvent
  * @typedef {{ deviceName: string, minFree: number, showHoldings: boolean }} Settings minFree: bytes a fetch leaves free; showHoldings: members of a space see which of this person's devices hold a file
  * @typedef {{ pinned: number, requested: number, helping: number, cache: number, total: number }} Used bytes held on this device, by why
@@ -42,7 +44,8 @@ import { createMock } from './mock.js'
  * @property {() => Promise<{ files: number, bytes: number }>} emptyTrash
  * @property {(space: string, id: string) => Promise<{ path: string, opened: boolean }>} open fetches into the cache, then opens (`opened: false`: an executable type, only shown in its folder); `cancel(id)` stops it
  * @property {(space: string, id: string) => Promise<void>} reveal show the file on this device in the system's file manager
- * @property {(id: string) => Promise<void>} cancel a fetch in progress
+ * @property {(id: string) => Promise<void>} cancel a fetch in progress, or an import by its progress id
+ * @property {() => Promise<Bandwidth>} bandwidth
  * @property {(space: string, folder: string) => Promise<Entry[]>} addFiles the shell's picker
  * @property {(space: string, folder: string) => Promise<Entry[]>} addFolder
  * @property {(space: string, folder: string, files: File[]) => Promise<Entry[]>} drop
@@ -64,7 +67,7 @@ import { createMock } from './mock.js'
  * @property {() => Promise<Device[]>} devices
  * @property {() => Promise<{ free: number, total: number, held: number }>} storage
  * @property {{ status: (o?: { files?: boolean }) => Promise<SeedStatus>, setMode: (space: string, mode: SeedMode) => Promise<boolean>, setCap: (space: string | null, bytes: number | null) => Promise<boolean>, setPriority: (space: string, id: string, level: 'critical' | 'normal' | 'low') => Promise<boolean>, pin: (space: string, id: string) => Promise<boolean>, unpin: (space: string, id: string) => Promise<boolean> }} seed what this device holds for others (spec 032): modes, caps, priority, pins, health; null space: the device
- * @property {(event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed', fn: (e: any) => void) => () => void} on returns the off function
+ * @property {(event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed' | 'bandwidth', fn: (e: any) => void) => () => void} on returns the off function; 'progress' is a Progress for a download, an ImportProgress for an import (it has `phase`)
  */
 
 export { ApiError, errorText, codeOf } from './logic.js'

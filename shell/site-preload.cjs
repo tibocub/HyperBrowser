@@ -118,7 +118,7 @@ function api (sub, instance = null) {
     o.files = { seed: {} }
     for (const m of ['spaces', 'create', 'join', 'leave', 'list', 'get', 'mkdir', 'rename', 'move', 'remove', 'bin', 'restore', 'emptyBin', 'trash',
       'emptyTrash', 'open', 'reveal', 'cancel', 'addFiles', 'addFolder', 'swarm', 'recent', 'storage', 'members', 'invite', 'revokeInvite', 'setRole',
-      'removeMember', 'links', 'link', 'unlink', 'confirm', 'ignore', 'setIgnore', 'settings', 'setSettings', 'devices']) {
+      'removeMember', 'links', 'link', 'unlink', 'confirm', 'ignore', 'setIgnore', 'settings', 'setSettings', 'devices', 'bandwidth']) {
       o.files[m] = (/** @type {unknown[]} */ ...args) => invoke({ op: 'call', ...at, method: 'files.' + m, args })
     }
     o.files.drop = async (/** @type {unknown} */ space, /** @type {unknown} */ folder, /** @type {File[]} */ list) =>

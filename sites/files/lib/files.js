@@ -641,7 +641,7 @@ export function createFiles (ctx) {
     if (row && e) row.replaceWith(rowFor(e, index.get(id) ?? 0))
   }
   api.on('progress', (p) => {
-    if (p.space !== space.key) return
+    if (p.space !== space.key || p.phase) return // an import's: the transfers panel shows it
     const had = progress.has(p.id)
     progress.set(p.id, { done: p.done, size: p.size })
     if (p.done >= p.size) progress.delete(p.id)
