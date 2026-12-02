@@ -160,3 +160,26 @@ What HyperBrowser needs from SwarmFS and doesn't work around (constitution IV). 
 - **Ask**: in `rare` mode a device may hold only the rarest groups of a file above a threshold (256 MB to start), kept
   as a seeder and not completed (swarmwire already serves a download in progress; check that a restarted partial is
   served again). Per group rarity from swarmwire's `have`. After F14-F16.
+
+## F21. Holdings records after `add`, `fetch` and `pin` (2026-12-02, spec 039)
+
+- **Need**: the Files app shows a file as Unavailable when no *visible* holder is online. Another person's devices show
+  as holders only through their `has` records (`showHoldings`), and those are written when holdings are turned on and
+  after a linked folder's pass, not after `drive.add`, `drive.fetch` or `seed.pin`. A file added or fetched later is not
+  announced, though its holder serves it.
+- **Today**: the engine calls `showHoldings(true)` again after each of those (it rewrites the same setting): a stub.
+- **Ask**: `syncHas` after `add`, `fetch` and `seed.pin` / `unpin` when the space's holdings are shown; and, for the
+  shared spaces of the Files app, a default of showing holdings (or an entry flag `reachable` that says "a connected
+  device of another person may serve it" without naming devices), so that a file is not Unavailable only because
+  holdings are private.
+
+## F22. `list` and `mkdir` cost grows with the folder's size (2026-12-02, spec 039)
+
+- **Measured** (`npm run perf:files`, one engine, a folder of folders): 1 000 entries: first page 29 ms, a walk of every
+  page 0.3 s, a `mkdir` 14 ms. 10 000 entries: first page 223 ms, a walk of every page 26 s (about 260 ms a page),
+  a `mkdir` 124 ms (making all 10 000 took 20 minutes).
+- **Need**: the Files app walks pages for a sort by size or date and for search; a big folder takes half a minute to
+  load fully and each page waits as long as the whole folder takes to read.
+- **Ask**: a `list` whose cost is the page's, not the folder's (an index by parent and name, or by the cursor), and a
+  `mkdir`/`add` whose name check does not read the whole folder.
+

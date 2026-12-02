@@ -202,6 +202,7 @@ export function errorText (err) {
     NOT_FOUND: 'It isn\'t there anymore.',
     MOVE_INTO_SELF: 'A folder can\'t move into itself.',
     CANCELLED: 'Cancelled.',
+    NEEDS_CAP: 'Helping with rare files needs a budget: set one first.',
     INVITE_INVALID: 'That invite code doesn\'t work.',
     INVITE_EXPIRED: 'That invite has expired.'
   }

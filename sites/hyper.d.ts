@@ -425,8 +425,8 @@ declare namespace Hyper {
       confirm (path: string): Promise<true>
       ignore (path: string): Promise<string>
       setIgnore (path: string, text: string): Promise<true>
-      settings (): Promise<{ deviceName: string, minFree: number }>
-      setSettings (patch: { deviceName?: string, minFree?: number }): Promise<{ deviceName: string, minFree: number }>
+      settings (): Promise<{ deviceName: string, minFree: number, showHoldings: boolean }>
+      setSettings (patch: { deviceName?: string, minFree?: number, showHoldings?: boolean }): Promise<{ deviceName: string, minFree: number, showHoldings: boolean }>
       devices (): Promise<Array<{ id: string, name: string, current: boolean, online: boolean }>>
       /** What this device holds for others (SwarmFS's seed policy). A null space is the device. */
       seed: {

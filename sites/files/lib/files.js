@@ -447,14 +447,18 @@ export function createFiles (ctx) {
   const newMenu = (btn) => menuUnder(btn, newItems(), 'New')
 
   /** @param {number} x @param {number} y @param {Entry} e */
-  function entryMenu (x, y, e) {
+  async function entryMenu (x, y, e) {
     const list = sel.has(e.id) && sel.size > 1 ? selected() : [e]
     const many = list.length > 1
+    const files = list.filter((f) => f.kind === 'file')
+    const kept = files.length ? await pinnedIds() : new Set()
+    const unkeep = files.length > 0 && files.every((f) => kept.has(f.id))
     const why = canEdit() ? undefined : NOT_EDITOR
     const here = e.holders.some((hd) => hd.path)
     popMenu([
       { label: 'Open', disabled: many, run: () => openEntry(e) },
       { label: 'Show in folder', disabled: many || e.kind === 'folder' || !here, why: here || many || e.kind === 'folder' ? undefined : 'Not on this device', run: () => reveal(e) },
+      { label: unkeep ? 'Stop keeping on this device' : 'Keep on this device', disabled: !files.length, why: files.length ? undefined : 'Files only', run: () => keep(files, !unkeep) },
       null,
       { label: 'Rename', disabled: many || !canEdit(), why, run: () => renameDialog(e) },
       { label: many ? `Move ${list.length} items` : 'Move', disabled: !canEdit(), why, run: () => moveDialog(list) },
@@ -465,6 +469,17 @@ export function createFiles (ctx) {
   }
 
   // ---- actions
+  /** What this device keeps on purpose (the seed policy's pins): the ids in the open space. */
+  async function pinnedIds () {
+    try { return new Set((await api.seed.status({ files: true })).spaces.find((s) => s.key === space.key)?.files?.filter((f) => f.pinned).map((f) => f.id)) } catch { return new Set() }
+  }
+  /** @param {Entry[]} files @param {boolean} on */
+  async function keep (files, on) {
+    try {
+      for (const f of files) await (on ? api.seed.pin(space.key, f.id) : api.seed.unpin(space.key, f.id))
+      ctx.say(on ? `Keeping ${files.length > 1 ? files.length + ' files' : files[0].name} on this device` : 'Stopped keeping')
+    } catch (err) { toast(errorText(err), { error: true }) }
+  }
   /** @param {Entry} e */
   async function openEntry (e) {
     if (e.kind === 'folder') { show(space, e.id); return }
@@ -558,7 +573,7 @@ export function createFiles (ctx) {
       detailList(e, here),
       e.kind === 'file' && h('h3', null, 'Held by'),
       e.kind === 'file' && (e.holders.length
-        ? h('ul', { class: 'holders' }, ...e.holders.map((hd) => h('li', null, h('span', { class: 'dot' + (hd.online ? ' on' : '') }), `${hd.path ? 'This device' : hd.name}${hd.identity && hd.identity !== 'me' ? ' · ' + ctx.nameOf(hd.identity) : ''}`, h('small', null, hd.online ? ' online' : ' offline'))))
+        ? h('ul', { class: 'holders' }, ...e.holders.map((hd) => h('li', null, h('span', { class: 'dot' + (hd.online ? ' on' : '') }), `${hd.path ? 'This device' : hd.name || 'Another device'}${hd.identity && hd.identity !== 'me' ? ' · ' + ctx.nameOf(hd.identity) : ''}`, h('small', null, hd.online ? ' online' : ' offline'))))
         : h('p', null, 'No device holds the bytes. The record stays in the space.')),
       actions(h('button', { type: 'button', class: 'primary', onclick: () => close() }, 'Close'))
     ])
@@ -570,7 +585,7 @@ export function createFiles (ctx) {
     const rows = [['Kind', e.kind === 'folder' ? 'Folder' : (fileKind(e.name) === 'file' ? 'File' : fileKind(e.name))]]
     if (e.size != null) rows.push(['Size', `${sizeText(e.size)} (${e.size.toLocaleString('en')} bytes)`])
     if (e.mtime) rows.push(['Modified', new Date(e.mtime).toLocaleString()])
-    if (e.by) rows.push(['Changed by', e.by.identity === 'me' ? 'You' : e.by.name])
+    if (e.by) rows.push(['Changed by', ctx.nameOf(e.by.identity) || e.by.name || 'Someone'])
     rows.push(['Where', [space.name, ...trail.map((t) => t.name), e.name].join(' / ')])
     if (e.kind === 'file') rows.push(['On this device', here ? 'Yes' : 'No'])
     return h('dl', { class: 'details' }, ...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]))

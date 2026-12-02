@@ -1,11 +1,31 @@
 # Files (the file manager)
 
-`sites/files` is the official file manager, a SwarmFS client: vanilla ES modules, no build step, no framework. It is
-a site like the IDE, loaded from disk until it is registered (spec 039). Today it runs on a **mock adapter**; the
-engine side (`hyper.files`, spec 038, [site-api.md](site-api.md#files)) has the same shape, so it drops in
-(`test/files-contract.test.js` runs the same assertions on both).
+`sites/files` is the official file manager ("Hyper Files"), a SwarmFS client: vanilla ES modules, no build step, no
+framework. It is an official app (`preset:files` in `scripts/apps.js` and `shell/preset.json`; the preset line has no
+key until the owner runs `npm run apps:publish`, as for the IDE). Its `site.json` asks for `space` (only a site with
+it gets `window.hyper`) and `files` (the permission of `hyper.files`, [site-api.md](site-api.md#files)).
 
-## Open it in a browser
+`lib/api.js` `connect()` gives the real `hyper.files` when HyperBrowser provides one, else the **mock** (`lib/mock.js`),
+which has the same shape (`test/files-contract.test.js` runs the same assertions on both). The mock stays for the tests
+and the browser-less preview. User documentation: `sites/home/files.hmd` (the Help dialog links to it).
+
+## Run it for real
+
+The app is a site: publish it into a throwaway engine folder and open it in the shell started on that folder, so
+nothing of yours is touched:
+
+```bash
+node engine/cli.js publish sites/files --dir /tmp/hb-files --once   # prints the site's key, then stops (the shell needs the folder)
+npx electron . --dir /tmp/hb-files                                     # paste the key in the address field
+```
+
+Another device is another engine on the same machine (`engine/index.js` `start` over `engine/protocol.js` `pair`, a
+site with `permissions: ['space', 'files']` allowed through `site.consent` and `site.permit`; see `test/files-api.test.js`).
+`--remote-debugging-port=<n>` lets a script drive the page (a drag with `files: [paths]` through
+`Input.dispatchDragEvent` is a real drop with real paths). The pickers (Upload, Sync to a folder) are native dialogs and
+cannot be driven; `test/files-bridge.test.js` covers them with the dialogs passed in.
+
+## Open it in a browser (the mock)
 
 Outside HyperBrowser there is no `window.hyper` and nothing injects the theme, so a small dev server does both:
 
@@ -71,6 +91,22 @@ only by offline devices (Unavailable); a folder listed with `complete: false` (R
 says why); an empty space; a conflict copy, paused links (mass delete, missing folder), a low-space event, a member
 joining; and a folder of 10 000 entries (Field archive › Raw).
 
+### Who holds a file
+
+SwarmFS shows another person's devices as holders only when they chose to show their holdings (`has` records), and writes
+those records when holdings are turned on and after a linked folder's pass, not after `add`, `fetch` or `pin`. So
+`engine/files.js` turns them on for each listed space and again after those calls (`settings().showHoldings`, a switch in
+Settings; request F21 in `specs/requests-to-swarmfs.md`). Without it every file of someone else reads Unavailable even
+though fetching works.
+
+### Keeping files for others (seed)
+
+Settings has "Keeping files for others": the device budget (`seed.setCap(null, bytes)`), and per space the mode
+(`seed.setMode`: *Only what I open or keep* = `browse`, *Also help with files few others have* = `rare`, *Keep everything* =
+`mirror`) and its budget; `rare` without a budget is refused (`NEEDS_CAP`, said in words). The entry menu has *Keep on this
+device* / *Stop keeping on this device* (`seed.pin` / `unpin`, read from `seed.status({ files: true })`). The page redraws
+on the `seed` event.
+
 ## The screens
 
 Home (spaces, recent files, the swarm card, recent activity), Files (breadcrumbs, filters, sort, list and grid, the New
@@ -97,5 +133,12 @@ sheets and targets are 40 px. Dialogs trap focus (native `showModal`) and give i
 - `shell/selftest/files.cjs` (in `npm run test:sandbox`): every screen at 375, 768 and 1440 px, light and dark; no page
   scroll, no script error, 40 px targets on a phone; the 10 000-entry folder draws a window of rows. `FILES_SHOTS=<folder>`
   saves a screenshot of each case.
-- `npm run perf:files`: the 10 000-entry scenario in that window: all pages in for a size sort (about half a second on the mock with no latency) and the rows drawn
-  (11 to 16 of 10 000).
+- `test/files-api.test.js`: the real handler against SwarmFS, one and two engines: spaces, entries, drop, fetch with
+  progress and cancel, bin and restore, invites and roles, linked folders, settings, `seed.*`, and the app's own
+  two-device scenario (holders shown, rename, role change, pin, bin and restore).
+- `npm run perf:files`: the 10 000-entry scenario in that window (all pages in for a size sort, rows drawn: 11 to 16
+  of 10 000) and `perf/files-engine.mjs` on the real engine (10 000 folders made, the first page, a walk of every page
+  as the search does, a 100 MB fetch between two engines with its progress events). Both append to `perf/history.jsonl`.
+  The engine part takes about 25 minutes, nearly all of it making 10 000 entries (`mkdir` costs about 124 ms at that size);
+  `node perf/files-engine.mjs --entries 1000 --mb 20` is the quick form. On this size: first page 223 ms, a walk of every
+  page 26 s (request F22), 32 progress events for 100 MB.

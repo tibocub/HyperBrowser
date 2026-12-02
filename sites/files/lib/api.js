@@ -17,7 +17,7 @@ import { createMock } from './mock.js'
  * @typedef {{ folder: string, path: string, size: number, trashed: number }} TrashEntry
  * @typedef {{ done: number, size: number, id: string, space: string, path: string }} Progress
  * @typedef {{ action: string, space?: string, path?: string, to?: string, reason?: string, count?: number, free?: number, floor?: number, id?: string, who?: string }} SyncEvent
- * @typedef {{ deviceName: string, minFree: number }} Settings minFree: bytes a fetch leaves free
+ * @typedef {{ deviceName: string, minFree: number, showHoldings: boolean }} Settings minFree: bytes a fetch leaves free; showHoldings: members of a space see which of this person's devices hold a file
  * @typedef {{ pinned: number, requested: number, helping: number, cache: number, total: number }} Used bytes held on this device, by why
  * @typedef {{ id: string, name: string, path: string, size: number, pinned: boolean, held: boolean, partial: boolean, seeders: number | null, priority: 'critical' | 'normal' | 'low' }} SeedFile with `status({ files: true })`
  * @typedef {{ key: string, name: string, kind: 'files' | 'site', mode: 'browse' | 'rare' | 'mirror', cap: number | null, used: Used, health: number | null, atRisk: unknown[], atRiskCount: number, queue: Array<{ id: string, done?: number }>, files?: SeedFile[] }} SeedSpace health: an estimate, null where unknown

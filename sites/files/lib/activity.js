@@ -19,7 +19,7 @@ const PAUSED = {
  * @returns {Pick<Note, 'icon' | 'text' | 'kind'> | null}
  */
 export function describe (e, nameOf) {
-  const file = e.path?.split('/').pop() ?? ''
+  const file = e.path?.split(/[\\/]/).pop() ?? ''
   const where = e.space ? ' in ' + nameOf(e.space) : ''
   const who = e.who ?? 'You'
   switch (e.action) {
@@ -46,10 +46,15 @@ export function createActivity (api, nameOf) {
   const subs = new Set()
   /** @param {Omit<Note, 'at' | 'unread'>} n */
   const push = (n) => { items.unshift({ ...n, at: Date.now(), unread: true }); if (items.length > 100) items.pop(); for (const f of subs) f() }
-  api.on('sync', (e) => { const d = describe(e, nameOf); if (d) push({ ...d, space: e.space }) })
+  // a fetched file's path is its cache name: the entry has the real one
+  api.on('sync', async (e) => {
+    const name = e.space && e.id && (e.action === 'fetched' || e.action === 'cancelled') ? (await api.get(e.space, e.id).catch(() => null))?.name : null
+    const d = describe(name ? { ...e, path: name } : e, nameOf)
+    if (d) push({ ...d, space: e.space })
+  })
   api.on('members', (e) => {
-    for (const m of e.joined ?? []) push({ icon: 'people', kind: 'info', text: `${m.name} joined ${nameOf(e.space)}.`, space: e.space })
-    for (const m of e.left ?? []) push({ icon: 'people', kind: 'info', text: `${m.name} left ${nameOf(e.space)}.`, space: e.space })
+    for (const m of e.joined ?? []) push({ icon: 'people', kind: 'info', text: `${m.name || 'Someone'} joined ${nameOf(e.space)}.`, space: e.space })
+    for (const m of e.left ?? []) push({ icon: 'people', kind: 'info', text: `${m.name || 'Someone'} left ${nameOf(e.space)}.`, space: e.space })
   })
   return {
     items,

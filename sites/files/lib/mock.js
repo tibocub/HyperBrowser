@@ -64,6 +64,7 @@ export function createMock (opts = {}) {
   /** @type {Set<string>} */
   const pins = new Set()
   let minFree = 5e9
+  let showHoldings = true
   /** @type {Array<{ id: string, name: string, current: boolean, online: boolean }>} */
   const devices = [{ id: 'd1', name: 'Laptop', current: true, online: true }, { id: 'd2', name: 'Phone', online: true, current: false }, { id: 'd3', name: 'Desktop', online: false, current: false }]
   const trash = [
@@ -411,12 +412,13 @@ export function createMock (opts = {}) {
     },
     async ignore (path) { await tick(); return ignores.get(path) ?? '' },
     async setIgnore (path, text) { await tick(); ignores.set(path, text) },
-    async settings () { await tick(); return { deviceName, minFree } },
+    async settings () { await tick(); return { deviceName, minFree, showHoldings } },
     async setSettings (patch) {
       await tick()
       if (patch.deviceName !== undefined) { if (nameError(patch.deviceName)) throw new ApiError('INVALID_NAME'); deviceName = patch.deviceName.trim(); /** @type {{ name: string }} */ (devices[0]).name = deviceName }
       if (patch.minFree !== undefined) minFree = patch.minFree
-      return { deviceName, minFree }
+      if (patch.showHoldings !== undefined) showHoldings = patch.showHoldings
+      return { deviceName, minFree, showHoldings }
     },
     async devices () { await tick(); return devices.map((d) => ({ ...d })) },
     seed: {
