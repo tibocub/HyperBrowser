@@ -124,6 +124,13 @@ test('the Chat app on its stub: phone sizes show the list or the conversation, 4
   t.is(code, 0)
 })
 
+test('the shell page on made-up state at phone sizes: three-button bar, tab sheet, desktop that flows, dialogs that fit, 44px targets, wide unchanged', { timeout: 150000 }, async (t) => {
+  const { code, out } = await run(['shell/selftest/shell.cjs'])
+  t.is(fails(out).length, 0, fails(out).join('; '))
+  t.ok(out.includes('SHELL PASS'))
+  t.is(code, 0)
+})
+
 test('the tray: closing keeps it running, a second launch shows it, Quit ends it; turned off, closing quits', { timeout: 300000 }, async (t) => {
   const tmp = process.env.HG_TEST_TMP || os.tmpdir()
   fs.mkdirSync(tmp, { recursive: true })

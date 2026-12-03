@@ -1357,6 +1357,13 @@ async function checkSplit (win, inspect, dock, undock, key, file) {
   const typed = await wc.executeJavaScript("(() => { const t = document.getElementById('typing'); return t.value + '|' + (t.selectionStart === t.value.length) })()")
   out.push(['typing while the preview reloads: the focus stays in the page, every key and the caret where they were', kept.every(Boolean) && typed === 'abcdefghijkl|true'])
   undock(wc)
+  const [fullW, fullH] = win.getContentSize() // a phone has no room for two views: the preview is a tab, nothing docks
+  win.setContentSize(600, fullH)
+  await wait(200)
+  dock(wc, key)
+  await wait(300)
+  out.push(['a window under 700 px docks nothing', !inspect().side && !inspect().handle])
+  win.setContentSize(fullW, fullH)
   return out
 }
 

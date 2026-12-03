@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Split</title>
 <!-- The line between the IDE and its preview. Drag it, or focus it (F6) and use the arrows. While dragging,
      the frame makes this view cover both (so the pointer never leaves it) and says where the strip is (`at`). -->
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
-  #h { position: absolute; top: 0; bottom: 0; left: 0; width: 6px; box-sizing: border-box; cursor: col-resize;
+  #h { position: absolute; top: 0; bottom: 0; left: 0; width: 6px; box-sizing: border-box; cursor: col-resize; touch-action: none;
     background: #fff; border-left: 1px solid #000; border-right: 1px solid #000; outline: none; }
   #h:focus-visible { background: repeating-linear-gradient(to bottom, #000 0 1px, #fff 1px 2px); }
   body.dragging { cursor: col-resize; }

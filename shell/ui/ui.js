@@ -67,6 +67,10 @@ const send = async (op, args) => {
   if (r?.error) say(r.error.message)
   return r
 }
+// a phone (or a phone turned sideways): the bar is the menu, "+" and the tab count; same query as ui.css
+const phone = matchMedia('(max-width: 699px), (pointer: coarse) and (max-height: 500px)')
+const touch = matchMedia('(max-width: 699px), (pointer: coarse)')
+phone.addEventListener('change', () => S && !S.current && drawDesktop())
 const currentTab = () => /** @type {TabView} */ (S.tabs.find((t) => t.id === S.current)) // the current tab is always listed
 
 /** @param {number} n */
@@ -123,6 +127,23 @@ function render () {
     return b
   }))
   sizeTabs()
+  $('tabs-n').textContent = S.tabs.length + (S.tabs.length === 1 ? ' tab' : ' tabs')
+  $('sheet').replaceChildren(...S.tabs.map((t) => {
+    const row = el('div', 'trow' + (t.id === S.current ? ' cur' : ''))
+    const go = el('button', 'go')
+    go.setAttribute('role', 'menuitem')
+    go.append(t.id === 0 ? picture(null, 'desktop') : picture(t.icon, 'site'), el('span', 'name', t.title))
+    go.onclick = () => { closeMenus(); send('select', { id: t.id }) }
+    row.append(go)
+    if (t.id !== 0) {
+      const x = el('button', 'x')
+      x.setAttribute('aria-label', 'Close ' + t.title)
+      x.append(glyph('close'))
+      x.onclick = () => send('close', { id: t.id })
+      row.append(x)
+    }
+    return row
+  }))
   $('w-max').setAttribute('aria-label', S.maximized ? 'Restore' : 'Maximize')
   setGlyph($('w-max').firstElementChild, S.maximized ? 'restore' : 'max')
 
@@ -164,10 +185,12 @@ function render () {
 function drawDesktop () {
   $('grid').replaceChildren(...S.desktop.icons.map((i) => {
     const li = el('li')
-    li.style.gridColumn = String(i.col + 1)
-    li.style.gridRow = String(i.row + 1)
-    const b = el('button', 'icon ' + i.kind + (selected === i.id ? ' sel' : ''))
-    b.draggable = true
+    if (!phone.matches) { // on a phone the icons flow in order; the stored place stays for the wide window
+      li.style.gridColumn = String(i.col + 1)
+      li.style.gridRow = String(i.row + 1)
+    }
+    const b = el('button', 'icon ' + i.kind + (i.key ? '' : ' unpub') + (selected === i.id ? ' sel' : ''))
+    b.draggable = !phone.matches // no drag and drop on touch
     b.title = i.key ? i.title + ' · ' + i.key : i.title + ' (not published yet)'
     const box = el('span', 'box')
     box.append(picture(i.icon, i.glyph || 'site'))
@@ -178,13 +201,17 @@ function drawDesktop () {
       box.append(badge)
     }
     b.append(box, el('span', 'label', i.title), el('span', 'kind', i.key ? i.kind : 'not published'))
-    b.onclick = () => { selected = i.id; drawDesktop() }
+    b.onclick = () => { if (touch.matches) send('icon.open', { id: i.id }); else { selected = i.id; drawDesktop() } }
     b.ondblclick = () => send('icon.open', { id: i.id })
     b.onkeydown = (e) => { if (e.key === 'Enter') send('icon.open', { id: i.id }) }
     b.oncontextmenu = (e) => { e.preventDefault(); selected = i.id; drawDesktop(); openCtx(i, e.clientX, e.clientY) }
     b.ondragstart = (e) => { /** @type {DataTransfer} */ (e.dataTransfer).setData('text/x-icon', i.id); /** @type {DataTransfer} */ (e.dataTransfer).effectAllowed = 'move'; b.classList.add('dragging') }
     b.ondragend = () => b.classList.remove('dragging')
     li.append(b)
+    const more = el('button', 'more', '…') // long press does the same; this one can be seen
+    more.setAttribute('aria-label', 'More for ' + i.title)
+    more.onclick = () => { const r = more.getBoundingClientRect(); selected = i.id; openCtx(i, r.left, r.bottom) }
+    li.append(more)
     return li
   }))
 }
@@ -209,8 +236,8 @@ function showMenu (which, x, y) {
   $('backdrop').hidden = false
   which.hidden = false
   if (x !== undefined) {
-    which.style.left = Math.min(x, innerWidth - which.offsetWidth - 4) + 'px'
-    which.style.top = Math.min(/** @type {number} */ (y), innerHeight - which.offsetHeight - 4) + 'px'
+    which.style.left = Math.max(4, Math.min(x, innerWidth - which.offsetWidth - 4)) + 'px'
+    which.style.top = Math.max(4, Math.min(/** @type {number} */ (y), innerHeight - which.offsetHeight - 4)) + 'px'
   }
   if (which === $('menu')) $('hb').setAttribute('aria-expanded', 'true')
   frame.send('cover', { full: true })
@@ -223,10 +250,12 @@ function closeMenus () {
   $('backdrop').hidden = true
   $('hb').setAttribute('aria-expanded', 'false')
   $('bell').setAttribute('aria-expanded', 'false')
+  $('tabs-btn').setAttribute('aria-expanded', 'false')
   frame.send('cover', { full: false })
 }
 $('backdrop').onclick = closeMenus
 $('backdrop').oncontextmenu = (e) => { e.preventDefault(); closeMenus() }
+$('tabs-btn').onclick = () => menuOpen === $('sheet') ? closeMenus() : (showMenu($('sheet')), $('tabs-btn').setAttribute('aria-expanded', 'true'))
 $('hb').onclick = () => menuOpen === $('menu') ? closeMenus() : showMenu($('menu'))
 
 function drawMenu () {

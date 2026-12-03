@@ -65,6 +65,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const NO_IDENTITIES = { list: () => [], create: () => { throw new Error('no identities here') }, rename: () => {}, open: async () => {}, restore: () => { throw new Error('no identities here') }, remove: async () => {}, phrase: async () => ({ words: null }) }
 const HANDLE = 6
 const SPLIT_MIN = 240
+const NARROW = 700 // a window narrower than this (a phone) has no room for two views side by side
 const POLL = 2000
 const HELD = 10000 // site.held reads every file record of the site: every 10 s, not every poll
 /** @type {Set<unknown>} */
@@ -361,6 +362,11 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
   function dock (wc, key) {
     const tab = tabs.find((t) => t.wc === wc)
     if (!tab) return false
+    if (win.getContentBounds().width < NARROW) { // the preview becomes a tab of its own; the IDE stays in its tab
+      tabs.find((t) => t.key === key)?.wc?.reload()
+      openKey(key)
+      return true
+    }
     // A (re)load of the preview must not take the keyboard from the IDE: give it back, while loading and 300ms after.
     const had = wc.isFocused()
     /** @param {Side & { wc: WebContents }} side */
