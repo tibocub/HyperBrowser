@@ -5,6 +5,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { parseAddress, nameError, shortKey, upsert, move, remove, checkShare, gb, joinError, inviteRows, invitedLine, storageText, totalText } from './model.js'
 import { startTray, hasTray } from './tray.js'
+import { trackPixel } from './pixel.cjs'
 
 /**
  * @typedef {import('electron').WebContents} WebContents
@@ -140,6 +141,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
   frame.setBackgroundColor('#00000000')
   fwc.setWindowOpenHandler(() => ({ action: 'deny' }))
   fwc.on('will-navigate', (e) => e.preventDefault())
+  trackPixel(fwc)
   fwc.loadFile(path.join(HERE, 'ui', 'index.html'))
   win.contentView.addChildView(frame)
 
@@ -391,6 +393,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
       side.handle.setBackgroundColor('#00000000')
       side.handle.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
       side.handle.webContents.on('will-navigate', (e) => e.preventDefault())
+      trackPixel(side.handle.webContents)
       side.handle.webContents.loadFile(path.join(HERE, 'ui', 'split.html'))
       side.handle.webContents.on('before-input-event', (e, input) => { if (keys(input, /** @type {View} */ (side.handle).webContents)) e.preventDefault() })
       side.handle.webContents.once('did-finish-load', layout)

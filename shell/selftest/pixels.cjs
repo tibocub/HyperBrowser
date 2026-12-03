@@ -2,6 +2,7 @@
 // Run with --force-device-scale-factor=1.25 (or 1, 1.5…); used by test/sandbox.electron.js.
 const { app, BrowserWindow } = require('electron')
 const fs = require('fs')
+const { PIXEL } = require('../pixel.cjs')
 const path = require('path')
 
 const ROOT = path.join(__dirname, '..', '..')
@@ -24,12 +25,19 @@ async function grab (w, area, cell) {
   const img = await w.webContents.capturePage(area)
   const { width, height } = img.getSize()
   const px = img.toBitmap()
-  let bad = 0
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const v = px[(y * width + x) * 4]
-      const want = px[0] ^ ((Math.floor(x / cell) + Math.floor(y / cell)) & 1 ? 255 : 0)
-      if (Math.abs(v - want) > 8) bad++
+  // the grid's phase: the area's corner is anywhere in a cell (40 CSS px is 105 device px at 2.625)
+  let bad = Infinity
+  for (let ox = 0; ox < 2 * cell; ox++) {
+    for (let oy = 0; oy < 2 * cell; oy++) {
+      let n = 0
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const v = px[(y * width + x) * 4]
+          const want = px[0] ^ ((Math.floor((x + ox) / cell) + Math.floor((y + oy) / cell)) & 1 ? 255 : 0)
+          if (Math.abs(v - want) > 8) n++
+        }
+      }
+      bad = Math.min(bad, n)
     }
   }
   return { bad, bytes: px }
@@ -42,6 +50,7 @@ app.whenReady().then(async () => {
     await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<!doctype html>' + html))
     if (user) await w.webContents.insertCSS(user, { cssOrigin: 'user' })
     const frame = () => w.webContents.executeJavaScript('new Promise((resolve) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), 150))')
+    await w.webContents.executeJavaScript(PIXEL) // the shell sets --px (shell/pixel.cjs)
     await frame()
     const dpr = await w.webContents.executeJavaScript('devicePixelRatio')
     const before = await grab(w, area, Math.floor(dpr))

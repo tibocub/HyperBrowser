@@ -13,11 +13,6 @@
   --ink: #000; --paper: #fff; --accent: #1f4fd1; color-scheme: light;
   /* --px: one device pixel, so textures stay on whole pixels at Windows' 125 %, 150 %, 175 % */
   --px: 1px;
-  @media (resolution: 1.25dppx) { --px: calc(1px / 1.25); }
-  @media (resolution: 1.5dppx) { --px: calc(1px / 1.5); }
-  @media (resolution: 1.75dppx) { --px: calc(1px / 1.75); }
-  @media (resolution: 2.25dppx) { --px: calc(2px / 2.25); }
-  @media (resolution: 2.5dppx) { --px: calc(2px / 2.5); }
   @media (prefers-color-scheme: dark) { --ink: #fff; --paper: #000; --accent: #8ea8ff; color-scheme: dark; }
 
   /* the dithered desk: fixed to the window, so it never moves when the page scrolls (no moiré) */
@@ -101,11 +96,6 @@
    Square, whole pixels, 2px hard shadows; own tokens, dark through prefers-color-scheme. Keys: sites/menu.js */
 :root {
   --hb-ink: #000; --hb-paper: #fff; --hb-accent: #1f4fd1; --hb-dim: #767676; --hb-px: 1px;
-  @media (resolution: 1.25dppx) { --hb-px: calc(1px / 1.25); }
-  @media (resolution: 1.5dppx) { --hb-px: calc(1px / 1.5); }
-  @media (resolution: 1.75dppx) { --hb-px: calc(1px / 1.75); }
-  @media (resolution: 2.25dppx) { --hb-px: calc(2px / 2.25); }
-  @media (resolution: 2.5dppx) { --hb-px: calc(2px / 2.5); }
   @media (prefers-color-scheme: dark) { --hb-ink: #fff; --hb-paper: #000; --hb-accent: #8ea8ff; --hb-dim: #999; }
 }
 /* scrollbars, for every page and every scroll box: the desk's dither for the track, a paper box for the thumb, whole
@@ -221,4 +211,11 @@ input.hb-switch:checked::before { left: 18px; background: var(--hb-paper); }
   input.hb-switch { width: 48px; height: 40px; }
   input.hb-switch::before { top: 13px; width: 12px; height: 12px; }
   input.hb-switch:checked::before { left: 34px; }
+}
+/* touch targets for every app page (old apps have no narrow rules of their own; a rule of an app's own wins, it is
+   more specific or later): 40px controls, 24px checkboxes and radios with the label filling the row */
+@media (pointer: coarse), (width < 700px) {
+  .hb-app :where(button, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), summary, a[href]) { min-height: 40px; box-sizing: border-box; }
+  .hb-app :where(input[type="checkbox"]:not(.hb-switch), input[type="radio"]) { width: 24px; height: 24px; }
+  .hb-app label:has(> input:is([type="checkbox"], [type="radio"])) { display: flex; align-items: center; gap: 8px; min-height: 40px; }
 }

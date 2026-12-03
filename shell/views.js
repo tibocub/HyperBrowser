@@ -3,6 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { app, WebContentsView, session } from 'electron'
+import { trackPixel } from './pixel.cjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PRELOAD = path.join(HERE, 'site-preload.cjs')
@@ -88,6 +89,7 @@ export function createSiteView (key, { dynamic, serve, guards = true, persist = 
   wc.on('will-navigate', (e, url) => { if (!url.startsWith(origin)) e.preventDefault() })
   // as a user stylesheet: the page's own CSS always wins (and theme.css applies only to pages without any)
   wc.on('dom-ready', () => wc.insertCSS(THEME, { cssOrigin: 'user' }).catch(() => {}))
+  trackPixel(wc)
   proxied.then(() => wc.loadURL(origin + query))
   return { view, webContents: wc, close: () => wc.close() }
 }
