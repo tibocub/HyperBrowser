@@ -45,6 +45,9 @@ let data = { complete: {}, boards: [], threads: [], comments: [], votes: [], pro
 let names = new Map()
 let peers = 0
 let notice = ''
+// the width where the forum shows one pane at a time (style.css has the same number)
+const NARROW = matchMedia('(max-width: 760px)')
+NARROW.addEventListener('change', () => schedule())
 let title = 'Forum'
 /** @type {Record<string, Draft>} */
 const drafts = {}
@@ -164,12 +167,13 @@ async function loadFollows () {
 }
 
 function forumsColumn () {
+  const slim = collapsed && !NARROW.matches // one pane at a time: the rail is a whole pane, never a strip
   const toggle = h('button', {
     class: 'link fold-col',
-    'aria-expanded': String(!collapsed),
-    'aria-label': collapsed ? 'Show your forums' : 'Hide your forums',
+    'aria-expanded': String(!slim),
+    'aria-label': slim ? 'Show your forums' : 'Hide your forums',
     onclick: () => { collapsed = !collapsed; schedule(); site.mine.set('panel', collapsed ? 'collapsed' : 'open').catch(() => {}) }
-  }, collapsed ? '»' : '«')
+  }, slim ? '»' : '«')
   /** @param {Forum} i */
   const row = (i) => {
     const c = /** @type {{ count?: number, dot?: boolean }} */ (counts[i.key] || {})
@@ -177,9 +181,9 @@ function forumsColumn () {
     return h('li', {},
       h('div', { class: 'forum-row' },
         h('a', { class: 'forum', href: '?instance=' + i.key, 'aria-current': i.key === at ? 'page' : null, title: label },
-          h('span', { class: 'grow name' }, collapsed ? label.slice(0, 2) : label),
+          h('span', { class: 'grow name' }, slim ? label.slice(0, 2) : label),
           c.count ? h('span', { class: 'num', 'aria-label': c.count + ' unread' }, String(c.count)) : c.dot ? h('span', { class: 'dot', 'aria-label': 'new posts' }, '●') : null),
-        collapsed ? null : h('details', { class: 'menu', open: ui.menu === i.key ? '' : null, ontoggle: (e) => { if (e.target.open) { if (ui.menu !== i.key) readAbout(i); ui.menu = i.key } else if (ui.menu === i.key) ui.menu = null } },
+        slim ? null : h('details', { class: 'menu', open: ui.menu === i.key ? '' : null, ontoggle: (e) => { if (e.target.open) { if (ui.menu !== i.key) readAbout(i); ui.menu = i.key } else if (ui.menu === i.key) ui.menu = null } },
           h('summary', { 'aria-label': 'Menu of ' + label }, '…'),
           h('div', { class: 'drop' }, ...aboutLines(i), h('button', { class: 'link', onclick: () => askLeave(i) }, 'Leave')))),
       ui.confirm === 'secure' + i.key ? secureBox(i) : null,
@@ -188,10 +192,10 @@ function forumsColumn () {
         h('p', {}, ui.leaveWarning || 'Leave ' + label + '? Its posts stay with its members; your notifications, unread marks and follows here go.'),
         h('button', { class: 'link', onclick: () => leave(i) }, 'Leave'), h('button', { class: 'link', onclick: () => { ui.confirm = null; schedule() } }, 'Cancel')) : null)
   }
-  return h('nav', { class: collapsed ? 'forums collapsed' : 'forums', 'aria-label': 'Your forums' },
-    h('div', { class: 'col-head' }, collapsed ? null : h('span', { class: 'grow' }, 'Forums'), toggle),
+  return h('nav', { class: slim ? 'forums collapsed' : 'forums', 'aria-label': 'Your forums' },
+    h('div', { class: 'col-head' }, slim ? null : h('span', { class: 'grow' }, 'Forums'), toggle),
     h('ul', {}, ...forums.map(row)),
-    h('button', { class: 'link add', 'aria-label': 'Join or make a forum', onclick: () => { ui.joining = { name: '', public: false, link: '', error: '', busy: false }; schedule() } }, collapsed ? '+' : '+ Join or make'))
+    h('button', { class: 'link add', 'aria-label': 'Join or make a forum', onclick: () => { ui.joining = { name: '', public: false, link: '', error: '', busy: false }; schedule() } }, slim ? '+' : '+ Join or make'))
 }
 
 /** @param {Forum} i */
@@ -362,7 +366,7 @@ function boardsColumn (r) {
     h('span', { class: 'grow' }, (sub ? '▸ ' : '') + b.name),
     h('span', { class: 'small' }, String(sums.filter((x) => x.thread.board === b.id).length))))
   return h('nav', { class: 'boards', 'aria-label': 'Boards' },
-    h('div', { class: 'col-head' }, h('span', { class: 'grow' }, 'Boards')),
+    h('div', { class: 'col-head' }, backLink('#/forums'), h('span', { class: 'grow' }, 'Boards')),
     boards.length ? h('ul', {}, ...boards.flatMap((b) => [boardRow(b.board), ...b.subs.map((x) => boardRow(x, true))])) : h('p', { class: 'pad small' }, data.complete.boards ? 'No board yet.' : 'Loading…'),
     ADMINS.has(me.role) ? h('p', { class: 'pad' }, h('a', { href: '#/board/new' }, '+ New board')) : null)
 }
@@ -460,8 +464,9 @@ function draw () {
   const active = /** @type {HTMLElement | null} */ (document.activeElement)?.dataset?.k
   const sel = active ? /** @type {[number, number]} */ ([/** @type {HTMLInputElement} */ (document.activeElement).selectionStart, /** @type {HTMLInputElement} */ (document.activeElement).selectionEnd]) : null
   const r = route()
+  const pane = r.page === 'forums' || r.page === 'boards' ? r.page : 'desk'
   const page = /** @type {Record<string, (id: string) => HTMLElement>} */ ({ b: frontPage, t: threadPage, new: newThreadPage, mentions: mentionsPage, you: youPage, members: membersPage, mod: moderationPage, board: boardPage })[r.page] || frontPage
-  app.replaceChildren(h('div', { class: 'layout' }, forumsColumn(), boardsColumn(r),
+  app.replaceChildren(h('div', { class: 'layout at-' + pane }, forumsColumn(), boardsColumn(r),
     h('div', { class: 'desk' }, bar(), notice ? h('p', { class: 'notice', role: 'alert' }, notice, ' ', h('button', { class: 'link', onclick: () => { notice = ''; schedule() } }, 'Dismiss')) : null, suggestion(), nameBanner(),
       ui.joining ? joinBox() : null, page(/** @type {string} */ (r.id)))))
   if (active) {
@@ -475,7 +480,9 @@ function draw () {
 function bar () {
   /** @type {Person} */
   const p = names.get(me.identity) || {}
+  const up = parent()
   return h('nav', { class: 'bar', 'aria-label': 'Forum' },
+    up ? backLink(up) : null,
     h('a', { href: '#/', class: 'brand' }, h('img', { src: 'icon.svg', alt: '', width: 16, height: 16 }), title),
     h('a', { href: './', title: 'Your forums, make one, join one' }, 'All forums'),
     h('span', { class: 'grow' }),
@@ -483,6 +490,18 @@ function bar () {
     h('a', { href: '#/members', 'aria-current': route().page === 'members' ? 'page' : null }, 'Members'),
     MODERATORS.has(me.role) ? h('a', { href: '#/mod', 'aria-current': route().page === 'mod' ? 'page' : null }, 'Moderation') : null,
     h('a', { href: '#/you', class: 'who', 'aria-current': route().page === 'you' ? 'page' : null, title: 'You · ' + shortKey(me.identity) }, avatar(me.identity), p.name || 'You'))
+}
+
+// Narrow, one pane shows (forums, boards, then the desk): Back goes up one, the shell's Back goes where you were.
+/** @param {string} href */
+const backLink = (href) => h('a', { class: 'back', href }, '‹ Back')
+
+function parent () {
+  const r = route()
+  if (r.page === 'forums') return null
+  if (r.page === 'boards') return '#/forums'
+  const board = currentBoard(r)
+  return board && ['t', 'new'].includes(r.page) ? '#/b/' + board.id : '#/boards'
 }
 
 function nameBanner () {

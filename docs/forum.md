@@ -50,6 +50,15 @@ page's two forms. Each forum's "…" menu has Leave (confirmed; the owner is war
 make boards or moderators any more). Switching forums is a page load (0.1 to 0.35 s with 500 threads), so the
 forum left behind is released and closes later. Below: the open forum's boards, with dots.
 
+### On a phone
+
+At 760 px and under the forum shows one pane at a time, chosen by the route: `#/forums` (the forums column, whole
+width, never collapsed), `#/boards` (the boards), anything else (the desk: threads, a thread, a form). Each deeper
+pane has a Back link (thread to its board, board to the boards, boards to the forums); the routes are ordinary hash
+entries, so the shell's Back steps the same way. The page scrolls as a whole (no `100vh` boxes), and taps are 44 px
+high on narrow widths and coarse pointers. `shell/selftest/forum.js` checks 360x740, 412x915 and 740x360. The
+breakpoint is in `style.css` and as `NARROW` in `app.js`.
+
 ### Unread
 
 Unread is counted by message numbers, never by dates. The page calls `hyper.since()` on its forum from a cursor

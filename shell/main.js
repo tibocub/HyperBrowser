@@ -669,6 +669,8 @@ async function selftest (dir) {
   step('menus')
   await checkIde(win, views, out, tmp, chat)
   step('ide')
+  await (await import('./selftest/forum.js')).checkForum({ root: path.join(HERE, '..'), tmp, win, views, out, rpc, openSite, waitFor, wait })
+  step('forum')
   for (const r of out) console.log((r.pass ? 'PASS ' : 'FAIL ') + r.site + '  ' + r.name)
   const ok = out.every((r) => r.pass)
   console.log(ok ? 'SELFTEST PASS' : 'SELFTEST FAIL')
