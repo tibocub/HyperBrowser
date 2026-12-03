@@ -10,7 +10,8 @@ export { onContextMenu }
 
 /** @typedef {import('./dom.js').Kid} Kid */
 
-export const narrow = () => matchMedia('(width < 700px)').matches
+// A phone, held either way; the drawer and bottom nav follow the width alone. Keep in step with app.css.
+export const narrow = () => matchMedia('(width < 700px), (height < 500px)').matches
 
 let ids = 0
 

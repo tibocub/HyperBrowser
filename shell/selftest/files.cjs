@@ -186,6 +186,46 @@ app.whenReady().then(async () => {
       }
     }
   }
+  // phone sizes, portrait and landscape (spec: phone audit, finding 7): the search field has room, a landscape phone
+  // gets the compact layout and a list, a long press selects, the targets are 44px
+  nativeTheme.themeSource = 'light'
+  for (const [at, width, height] of /** @type {Array<[string, number, number]>} */ ([['360x740', 360, 740], ['412x915', 412, 915], ['740x360', 740, 360]])) {
+    w.setContentSize(width, height)
+    errors = []
+    await open('files/studio')
+    await enter('Projects'); await enter('Aurora')
+    /** @type {{ scrolls: boolean, search: number, list: number, compact: boolean, crumb: number, th: number }} */
+    const m = await js(`(() => {
+      const d = document.documentElement, r = (s) => document.querySelector(s).getBoundingClientRect()
+      return { scrolls: d.scrollWidth > innerWidth || d.scrollHeight > innerHeight, search: r('.searchbox').width, list: r('.scroller').height, compact: getComputedStyle(document.querySelector('.thead')).display === 'none',
+        crumb: r('.crumb').height, th: parseFloat(getComputedStyle(document.querySelector('.th')).minHeight) }
+    })()`)
+    check(`${at}: no horizontal scroll`, !m.scrolls)
+    check(`${at}: the search field is at least 120px wide`, m.search >= 120, String(m.search))
+    check(`${at}: the compact layout`, m.compact)
+    check(`${at}: the list is at least 150px high`, m.list >= 150, String(m.list))
+    check(`${at}: breadcrumbs are 44px`, m.crumb >= 44, String(m.crumb))
+    check(`${at}: column buttons are 44px when shown`, m.th >= 44, String(m.th))
+    // a long press selects (and opens nothing); a tap then toggles; the row menu has Select
+    const first = "document.querySelectorAll('[data-id]')[0]"
+    await js(`${first}.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: 100, clientY: 100 })); 0`)
+    await wait(650)
+    await js(`${first}.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' })); ${first}.click(); 0`)
+    await wait(150)
+    check(`${at}: a long press selects the row`, await js(`${first}.getAttribute('aria-selected') === 'true' && document.querySelector('.footnote').textContent.includes('1 selected') && !document.querySelector('dialog[open], .hb-menu')`))
+    await js("document.querySelectorAll('[data-id]')[1].click(); 0"); await wait(150)
+    check(`${at}: then a tap selects another`, await js("document.querySelectorAll('[data-id][aria-selected=true]').length === 2"))
+    await js("[...document.querySelectorAll('.footnote button')].find((b) => b.textContent === 'Clear').click(); 0"); await wait(150)
+    await click('[data-id] .more'); await wait(200)
+    await js("[...document.querySelectorAll('.hb-menu button, .sheet-menu button')].find((b) => b.textContent.startsWith('Select')).click(); 0"); await wait(200)
+    check(`${at}: the row menu's Select selects`, await js("document.querySelectorAll('[data-id][aria-selected=true]').length === 1"))
+    await open('settings/studio')
+    /** @type {number[]} */
+    const small = await js("[...document.querySelectorAll('button.linkish, select')].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().height).filter((x) => x < 44)")
+    check(`${at}: Settings links and selects are 44px`, small.length === 0, small.join())
+    check(`${at}: no script error`, errors.length === 0, errors[0])
+    await shot(`phone-${at}`)
+  }
   console.log(ok ? 'FILES PASS' : 'FILES FAIL')
   app.exit(ok ? 0 : 1)
 }).catch((err) => { console.error(err); app.exit(1) })

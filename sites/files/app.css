@@ -79,7 +79,7 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
 .hit:hover .meta, .hit:focus-visible .meta { color: var(--paper); }
 .topactions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .bell { position: relative; }
-.dot-count { position: absolute; top: -3px; right: -3px; min-width: 14px; height: 14px; padding: 0 3px; background: var(--ink); color: var(--paper); font-size: 10px; line-height: 14px; text-align: center; }
+.dot-count { position: absolute; top: -3px; right: -3px; min-width: 14px; height: 14px; padding: 0 3px; background: var(--ink); color: var(--paper); font-size: 11px; line-height: 14px; text-align: center; }
 .devicebtn { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px; border: 0; box-shadow: none; background: none; }
 .devicebtn:hover { box-shadow: inset 0 0 0 1px var(--ink); }
 
@@ -100,7 +100,6 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
 .job-file { display: flex; align-items: center; gap: 10px; font-size: 11px; }
 .job-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .job-file progress { flex: 1; }
-@media (width < 700px) { .meter .rates, .meter canvas { display: none; } }
 
 /* files */
 .f-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--gap); flex-wrap: wrap; margin-bottom: 20px; }
@@ -262,19 +261,20 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
   .hb-side { z-index: 15; }
   .home-extra { display: block; }
 }
-@media (width < 700px) {
-  .only-narrow { display: inline-flex !important; }
+/* Compact: a phone, held either way (a landscape phone is wide but only about 360px high: sidebar and drawer stay
+   with the theme's width rule, the list gets the room). Keep in step with narrow() in lib/ui.js. */
+@media (width < 700px), (height < 500px) {
   :root { --gap: 12px; --pad: 16px; --space: 16px; }
   .view > section { padding: 14px var(--space); }
   .topbar { padding: 8px var(--space); gap: 8px; }
-  .searchbox { height: 40px; }
-  #app > .hb-sidebar { padding: var(--pad); }
+  .searchbox { height: 40px; flex: 1 1 0; min-width: 0; }
+  .meter, .devicebtn > .ico { display: none; }
   .frow { padding: 0 12px; }
   .section-label { margin: 22px 0 10px; }
   .card { padding: 14px; }
-  .f-head { margin-bottom: 12px; }
+  .f-head { margin-bottom: 12px; align-items: flex-start; }
   .viewbar { padding: 10px 0; }
-  .footnote { margin-top: 10px; padding: 8px 12px; }
+  .footnote { margin-top: 10px; padding: 8px 12px; min-height: 0; }
   .searchbox kbd { display: none; }
   .bell, .icon-btn, .more, .devicebtn { min-width: 40px; min-height: 40px; }
   .thead { display: none; }
@@ -282,13 +282,30 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
   .frow .size, .frow .mod { display: none; }
   .frow .meta { display: block; }
   .frow .hb-avatars { display: none; }
-  .f-head { align-items: flex-start; }
   h1 { font-size: 18px; }
   .rrow { grid-template-columns: minmax(0, 1fr) auto; } .rrow .mod { display: none; }
   .brow { grid-template-columns: minmax(0, 1fr) auto; } .brow .size { display: none; }
-  #app > .hb-sidebar { display: none; }
+  .role-row, .override { flex-wrap: wrap; }
+}
+@media (height < 500px) {
+  .view > section { padding: 6px var(--space); }
+  .topbar { padding: 4px var(--space); }
+  .f-head { margin-bottom: 4px; }
+  .crumbs { margin-bottom: 0; }
+  .f-head .sub:not(.reason) { display: none; }
+  .viewbar { padding: 4px 0; }
+  .footnote:not([role=toolbar]) { display: none; } /* the list needs the height more than the note */
+}
+@media (width < 700px), (height < 500px), (pointer: coarse) {
+  /* :root and the container outweigh the theme's 40px rule for buttons and selects */
+  :root :is(.hb-panels, .hb-dialog, .hb-sheet) :is(.crumb, .th, button.linkish, select) { min-height: 44px; }
+  .crumb { display: inline-flex; align-items: center; }
+}
+@media (width < 700px) {
+  .only-narrow { display: inline-flex !important; }
+  #app > .hb-sidebar { padding: var(--pad); display: none; }
   #app > .hb-sidebar.is-open { display: flex; }
   .hb-panels > .hb-side { z-index: 15; }
   .toasts { bottom: 64px; }
-  .role-row, .override { flex-wrap: wrap; }
+  #app .only-medium { display: none !important; } /* People is in the bottom nav */
 }
