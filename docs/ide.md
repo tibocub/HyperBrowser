@@ -50,6 +50,10 @@ It syncs with your other computers while they are online.
   - Files changed since your last git commit are marked •.
   - The line under the title shows the git branch and how many files changed. The IDE reads git; it never runs it.
 - **Hide file explorer** (top right) gives the editor the whole width; **Show file explorer** brings it back. Remembered.
+  Under 700 px (a phone) the explorer is closed at first and the button reads **Files**: the explorer opens over the editor
+  and closes when a file is chosen (not remembered). There the header is one row (Publish moves into the "…" menu), and
+  buttons, fields and tree rows are 44 px high (also on a touch screen of any width). The preview is still docked
+  beside the page by the shell (`projects.preview`); a phone needs the shell to open it as its own tab instead.
 - **…** → **Editor settings**: wrap long lines, line numbers, tab size (2, 4, 8), text size (12 to 20 px). Saved for
   you, on all your devices.
 - Code opens in an editor with search (Ctrl+F), undo and redo. It knows JS, HTML, CSS, JSON and Markdown/HyperMD.

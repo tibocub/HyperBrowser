@@ -17,6 +17,23 @@ const IMAGE = /\.(png|jpe?g|gif|webp|svg|ico)$/i
 const TEXT = /\.(hmd|md|html?|css|m?js|json|txt|svg|xml|wat)$|^[^.]+$/i
 const PERMISSIONS = ['space', 'contacts', 'notifications', 'projects']
 const KINDS = ['string', 'text', 'number', 'boolean']
+// Adopted, not a <style>: a page with a <style> loses the default theme (shell/ui/theme.css).
+const sheet = new CSSStyleSheet()
+sheet.replaceSync(`
+  input, select, textarea { max-width: 100%; box-sizing: border-box; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .bar h1 { margin: 0; font-size: 1.2em; }
+  @media (width < 700px) {
+    .bar { flex-wrap: nowrap; gap: 4px; }
+    .bar h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bar .grow { display: none; }
+    .bar button { padding-inline: 8px; }
+  }
+  @media (width < 700px), (pointer: coarse) {
+    button, select, input:not([type=checkbox], [type=file]), [role=treeitem] { min-height: 44px; }
+    button { min-width: 44px; }
+    [role=menu] { max-height: calc(100vh - 80px); overflow: auto; }
+  }`)
 
 /** @type {Hyper.Project[]} */
 let list = []
@@ -59,6 +76,10 @@ let tree = null
 /** @type {HTMLElement | null} */
 let treeBox = null
 let treeShown = true
+// Under 700px the explorer is an overlay, closed by default and by choosing a file; the saved choice is the wide layout's.
+const narrow = matchMedia('(width < 700px)')
+let drawer = false
+const treeOpen = () => (narrow.matches ? drawer : treeShown)
 /** @type {{ op: 'cut' | 'copy', path: string, kind: string | null } | null} */
 let clip = null
 /** @type {Prefs} */
@@ -71,6 +92,8 @@ start().catch((err) => {
 
 async function start () {
   if (!projects) return root.replaceChildren(h('p', {}, 'Open the IDE in HyperBrowser.'))
+  document.adoptedStyleSheets = [sheet]
+  narrow.addEventListener('change', () => { drawer = false; draw() })
   document.addEventListener('click', (e) => { if (menu && !/** @type {Element} */ (e.target).closest('[data-menu]')) { menu = null; draw() } })
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && menu) {
@@ -117,6 +140,7 @@ async function openProject (p) {
   open = null
   panel = null
   previewing = false
+  drawer = false
   clip = null
   treeBox = h('div', { style: 'min-height:100%' })
   tree = fileTree(treeBox, { label: 'Files', open: (path) => choose(path), rename: renameTo, menu: treeMenu, mark: (path) => (status?.git?.changed || []).some((c) => c.path === path) ? '•' : '' })
@@ -237,6 +261,7 @@ async function choose (path) {
   await flush()
   open = path
   panel = null
+  drawer = false
   await load()
 }
 
@@ -277,16 +302,20 @@ function home () {
         ])))))
 }
 
+const publish = () => act(async () => { await flush(); const r = await ide.publish(projects, cur.key); await reload(); return r }, (r) => `Published: version ${r.version}. Its address: ${r.site}` + hiding(r.hidden))
+
 function project () {
+  const explorer = treeOpen() ? 'Hide file explorer' : 'Show file explorer'
   return h('div', { style: 'display:grid; grid-template-rows:auto auto 1fr; flex:1; min-height:0; gap:6px' },
-    h('header', { style: 'display:flex; gap:8px; align-items:center; flex-wrap:wrap' },
+    h('header', { class: 'bar' },
       h('button', { onclick: () => act(closeProject), 'aria-label': 'Back to your projects' }, '←'),
-      h('h1', { style: 'margin:0; font-size:1.2em' }, cur.name),
-      h('span', { style: 'flex:1' }),
-      h('button', { onclick: toggleTree, 'aria-pressed': String(treeShown), title: 'More room for the editor' }, treeShown ? 'Hide file explorer' : 'Show file explorer'),
+      h('h1', {}, cur.name),
+      h('span', { class: 'grow', style: 'flex:1' }),
+      h('button', { onclick: toggleTree, 'aria-pressed': String(treeOpen()), 'aria-label': narrow.matches ? explorer : null, title: 'More room for the editor' }, narrow.matches ? 'Files' : explorer),
       h('button', { onclick: () => act(async () => { await flush(); previewing = !previewing; if (previewing) return ide.preview(projects, cur.key); else await projects.closePreview() }, (/** @type {{ hidden?: string[] } | undefined} */ r) => hiding(r?.hidden)), 'aria-pressed': String(previewing) }, 'Preview'),
-      h('button', { onclick: () => act(async () => { await flush(); const r = await ide.publish(projects, cur.key); await reload(); return r }, (r) => `Published: version ${r.version}. Its address: ${r.site}` + hiding(r.hidden)) }, 'Publish'),
+      narrow.matches ? null : h('button', { onclick: publish }, 'Publish'),
       more('project', [
+        ...(narrow.matches ? [/** @type {Item} */ (['Publish', publish])] : []),
         [mode === 'pages' ? 'Show the files' : 'Show the pages', () => act(async () => { await flush(); mode = mode === 'pages' ? 'files' : 'pages'; await load() })],
         ['Site setup', () => { panel = 'settings'; draw() }],
         ['Editor settings', () => { panel = 'editor'; draw() }],
@@ -297,8 +326,8 @@ function project () {
         ['Delete this project…', async () => (await sure('Delete "' + cur.name + '"? Its files are deleted from this computer (a .git folder stays), and it leaves your list on every device.', 'Delete')) && act(async () => { await projects.leave(cur.key, { deleteFiles: true }); await closeProject() })]
       ])),
     h('p', { id: 'state', class: 'small', style: 'margin:0; min-height:1.3em', role: 'status' }, stateLine()),
-    h('div', { style: 'display:grid; grid-template-columns:' + (treeShown ? '240px ' : '') + '1fr; gap:6px; min-height:0' },
-      treeShown ? h('nav', { 'aria-label': mode === 'pages' ? 'Pages' : 'Files', style: 'overflow:auto; min-height:0' }, mode === 'pages' ? pagesNav() : filesNav()) : null,
+    h('div', { style: 'position:relative; display:grid; grid-template-columns:' + (treeOpen() && !narrow.matches ? '240px ' : '') + '1fr; gap:6px; min-height:0' },
+      treeOpen() ? h('nav', { 'aria-label': mode === 'pages' ? 'Pages' : 'Files', style: 'overflow:auto; min-height:0' + (narrow.matches ? '; position:absolute; top:0; bottom:0; left:0; z-index:5; width:min(280px, 85%); box-sizing:border-box; padding:4px; background:var(--paper, Canvas); border-right:1px solid; box-shadow:2px 0 0 var(--ink, CanvasText)' : '') }, mode === 'pages' ? pagesNav() : filesNav()) : null,
       // a div, not <main>: the theme gives <main> a HyperMD page's window (1140px at most, margins)
       h('div', { role: 'main', style: 'display:flex; flex-direction:column; min-height:0; min-width:0' }, panel ? panelView() : fileView())))
 }
@@ -446,8 +475,11 @@ async function paste (dir) {
 }
 
 function toggleTree () {
-  treeShown = !treeShown
-  hyper.mine.set('tree', treeShown).catch(() => {})
+  if (narrow.matches) drawer = !drawer
+  else {
+    treeShown = !treeShown
+    hyper.mine.set('tree', treeShown).catch(() => {})
+  }
   draw()
 }
 

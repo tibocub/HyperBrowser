@@ -983,6 +983,56 @@ async function checkMenus (win, views, out, tmp, chat) {
 }
 
 // Prints PERF lines that perf/ide.mjs records: start, the editor's load, memory, a preview's reload.
+/**
+ * The IDE at 360x740, 412x915 and 740x360, a touch screen (the mouse sends touch events, so (pointer: coarse)):
+ * no sideways scroll, a header of one row, the editor 240px wide at least with the explorer closed (under 700px)
+ * or opened as an overlay that a chosen file closes, every header and tree control 44px.
+ * @param {SiteView} v
+ * @param {Pass} pass
+ */
+async function phoneChecks (v, pass) {
+  const dbg = v.webContents.debugger
+  dbg.attach('1.3')
+  /** @param {string} s */
+  const run = (s) => v.webContents.executeJavaScript(s, true)
+  const measure = `(() => {
+    const box = (s) => document.querySelector(s)?.getBoundingClientRect()
+    const small = [...document.querySelectorAll('header button, nav button, nav [role=treeitem]')].filter((e) => e.getClientRects().length && (e.getBoundingClientRect().height < 43.5 || (e.tagName === 'BUTTON' && e.getBoundingClientRect().width < 43.5))).map((e) => (e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 14))
+    const e = document.scrollingElement
+    return { inner: innerWidth, sideways: e.scrollWidth > innerWidth + 1, editor: Math.round(box('#editor')?.width || 0), header: Math.round(box('header')?.height || 0),
+      nav: !!document.querySelector('nav[aria-label=Files]'), navPosition: document.querySelector('nav[aria-label=Files]') && getComputedStyle(document.querySelector('nav[aria-label=Files]')).position,
+      coarse: matchMedia('(pointer: coarse)').matches, small }
+  })()`
+  try {
+    await dbg.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
+    for (const [width, height] of [[360, 740], [412, 915], [740, 360]]) {
+      const at = `ide at ${width}×${height}`
+      v.view.setBounds({ x: 0, y: 0, width, height })
+      await dbg.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }) // the view keeps the size it had when the emulation started
+      await waitFor(async () => (await run('innerWidth')) === width, 5000)
+      await wait(400)
+      let r = await run(measure)
+      const narrow = width < 700
+      pass(`${at}: no sideways scroll, the header on one row, the editor 240px at least${narrow ? ', the explorer closed' : ''} (${JSON.stringify(r)})`,
+        !r.sideways && r.header <= 60 && r.editor >= 240 && (narrow ? !r.nav : r.nav))
+      pass(`${at}: the header's and the tree's controls are 44px (${r.small.join(', ')})`, r.coarse && !r.small.length)
+      if (!narrow) continue
+      await run("document.querySelector('[title=\"More room for the editor\"]').click(); 0")
+      await wait(300)
+      r = await run(measure)
+      pass(`${at}: the explorer opens over the editor, which keeps its width (${JSON.stringify(r)})`, r.nav && r.navPosition === 'absolute' && r.editor >= 240 && !r.sideways && !r.small.length)
+      await run("document.querySelector('nav[aria-label=Files] [role=treeitem]:not([aria-expanded])').click(); 0")
+      await wait(500)
+      pass(`${at}: choosing a file closes it`, !(await run(measure)).nav)
+    }
+  } finally {
+    await dbg.sendCommand('Emulation.clearDeviceMetricsOverride').catch(() => {})
+    await dbg.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: false }).catch(() => {})
+    dbg.detach()
+    v.view.setBounds({ x: 0, y: 0, width: 900, height: 800 })
+  }
+}
+
 /** @param {BaseWindowT} win @param {SiteView[]} views @param {Check[]} out @param {string} tmp @param {{ key: string, view: SiteView }} chat */
 async function checkIde (win, views, out, tmp, chat) {
   /** @type {Pass} */
@@ -1006,6 +1056,10 @@ async function checkIde (win, views, out, tmp, chat) {
   const homeMenu = await waitFor(() => run(inside('[data-menu=home] [role=menu]')), 3000)
   await run("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 0")
   pass('ide: the home page\'s "…" menu is inside the window', homeMenu)
+  v.view.setBounds({ x: 0, y: 0, width: 360, height: 740 })
+  await wait(500)
+  pass('ide: the projects screen at 360px: the form fields end inside the window, no sideways scroll', await run("(() => { const e = document.scrollingElement; return e.scrollWidth <= innerWidth && [...document.querySelectorAll('form input, form select')].every((f) => f.getBoundingClientRect().right <= innerWidth) })()"))
+  v.view.setBounds({ x: 0, y: 0, width: 900, height: 800 })
   const memory = () => (app.getAppMetrics().find((m) => m.pid === v.webContents.getOSProcessId())?.memory.workingSetSize || 0) / 1024 // MB
   /** @param {string} label */
   const button = (label) => `[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(label)})`
@@ -1133,7 +1187,11 @@ async function checkIde (win, views, out, tmp, chat) {
   /** @type {string[]} */
   const fills = []
   for (const shown of [true, false]) {
-    if (!shown) await run(`${button('Hide file explorer')}.click(); 0`)
+    if (!shown) {
+      v.view.setBounds({ x: 0, y: 0, width: 900, height: 700 }) // the wide layout's button
+      await wait(400)
+      await run(`${button('Hide file explorer')}.click(); 0`)
+    }
     for (const width of [1400, 900, 600]) {
       v.view.setBounds({ x: 0, y: 0, width, height: 700 })
       await wait(400)
@@ -1141,6 +1199,8 @@ async function checkIde (win, views, out, tmp, chat) {
       if (r !== 'ok') fills.push(`${shown ? 'list' : 'no list'} ${width}: ${r}`)
     }
   }
+  v.view.setBounds({ x: 0, y: 0, width: 900, height: 700 })
+  await wait(400)
   await run(`${button('Show file explorer')}.click(); 0`)
   pass('ide: the editor fills the space left over, the list shown or hidden, at 1400, 900, 600 px' + (fills.length ? ' (' + fills.join('; ') + ')' : ''), !fills.length)
   await run("window.hyper.projects.list().then(([p]) => window.hyper.projects.write(p.key, 'long.js', '// ' + 'x'.repeat(3000) + '\\n')).then(() => 0)")
@@ -1170,6 +1230,7 @@ async function checkIde (win, views, out, tmp, chat) {
     return null
   }
   const ideStuck = await fitsAll(v)
+  await phoneChecks(v, pass)
   pass('ide: no page scrollbar at 1400×800, 1000×700, 700×500, 480×360' + (ideStuck ? ' (scrolls at ' + ideStuck + ')' : ''), !ideStuck)
   const c = chat.view
   win.contentView.addChildView(c.view)
