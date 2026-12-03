@@ -344,9 +344,33 @@ The tray depends on the desktop: KDE, Cinnamon, XFCE and most others show it; GN
 AppIndicator extension. HyperBrowser asks the desktop at start (`gdbus`); with no tray, closing the window
 quits, rather than leaving a HyperBrowser running that you can't see or stop.
 
+## On a phone
+
+The shell's own page (`shell/ui`) has a phone layout under 700 CSS px, or on a touch screen (`(pointer: coarse)`) shorter
+than 500 px (a phone turned sideways); wide windows are unchanged. The same query is `PHONE` in `ui.js` and in `ui.css`.
+
+- **The bar** is three buttons: "HyperBrowser ▾", "+" and "N tabs". The window buttons and the drag area are hidden.
+  "N tabs" opens the tab list as a sheet under the bar: rows of 48 px, a tap switches, a 44 px × closes. The toolbar's
+  targets are 44 px; the site's state shows only when it says something bad (an error, a notice).
+- **The desktop** is `repeat(auto-fill, 96px)` in the order of the icons: the stored `col`/`row` are ignored there, not
+  rewritten. A tap opens an icon (also on any touch screen); each icon has a visible "…" button for its menu (a long
+  press does the same); moving icons is not offered.
+- **Menus and dialogs** (`.window`, `#menu`, `#notes`) have a `max-height` and scroll inside, from `top: 8px`, so no
+  Close button or item is off the screen at 740×360 or 360×740. Buttons, menu rows and fields are 44 px on narrow
+  or coarse screens.
+- **The split** is not shown on a window under 700 px: `dock` (`frame.js`) opens the IDE's preview as its own tab (the
+  same key again reloads it). The handle page has `touch-action: none`. A window resized narrow while a preview is
+  docked keeps it docked (a desktop case, not handled).
+- Both pages have `<meta name="viewport" content="width=device-width, initial-scale=1">`.
+
+`shell/selftest/shell.cjs` (in `npm run test:sandbox`) loads `shell/ui/index.html` with `shell-preload.cjs`, a stub of the
+frame's API on made-up state, at 360×740, 412×915 and 740×360 (touch emulated), 740×360 with a mouse and 1200×700:
+no horizontal scroll, the bar fits, 44 px targets, dialogs end inside the window with Close reachable, the sheet, the
+desktop. `SHELL_SHOTS=<folder>` saves two screenshots.
+
 ## Not yet
 
-Mentions, folders on the desktop, starting with the system, `hyper://` links from the system, phone layout.
+Mentions, folders on the desktop, starting with the system, `hyper://` links from the system, the Android shell itself.
 
 ## Updates
 

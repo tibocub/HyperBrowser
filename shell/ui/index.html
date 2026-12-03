@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:">
 <title>HyperBrowser</title>
 <link rel="stylesheet" href="ui.css">
@@ -13,6 +14,7 @@
     <span id="anon" class="badge" hidden title="This identity is anonymous: over I2P, your IP is hidden">Anonymous</span>
     <nav id="tabs" aria-label="Open tabs"></nav>
     <button id="plus" class="btn" aria-label="Open a site" title="Open a site (Ctrl+T)"><span class="g g10" data-g="plus"></span></button>
+    <button id="tabs-btn" class="btn" aria-haspopup="menu" aria-expanded="false"><span id="tabs-n">1 tab</span></button>
     <div id="drag"></div>
     <div id="win" role="group" aria-label="Window">
       <button id="w-min" class="wb" aria-label="Minimize"><span class="g g10" data-g="min"></span></button>
@@ -132,6 +134,7 @@
   <div class="head">Notifications</div>
   <div id="notes-list"></div>
 </div>
+<div id="sheet" role="menu" aria-label="Open tabs" hidden></div>
 <div id="menu" role="menu" aria-label="HyperBrowser" hidden>
   <div class="who"><span class="g" data-g="me"></span><strong id="me-name">You</strong><span class="fill"></span><span id="me"></span></div>
   <div id="switch"></div>

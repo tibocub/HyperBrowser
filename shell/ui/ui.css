@@ -58,6 +58,7 @@ button:disabled { cursor: default; opacity: .35; }
 #desktop { position: absolute; inset: 68px 0 0 0; overflow: auto; padding: 24px; box-sizing: border-box; background-color: var(--paper);
   background-image: repeating-conic-gradient(var(--ink) 0 25%, var(--paper) 0 50%);
   background-size: calc(2 * var(--px)) calc(2 * var(--px)); background-attachment: fixed; }
+#tabs-btn, .more { display: none; }
 #grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(8, 112px); grid-auto-rows: 112px; }
 .icon { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 112px; padding-top: 4px; border: 0; background: transparent; }
 .icon .box { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; background: var(--paper); border: 1px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); }
@@ -70,11 +71,11 @@ button:disabled { cursor: default; opacity: .35; }
 .icon:focus-visible { outline: none; }
 .icon.dragging { opacity: .4; }
 
-.window { position: absolute; top: 140px; left: 50%; transform: translateX(-50%); width: min(520px, calc(100% - 32px)); background: var(--paper); border: 1px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); z-index: 1; }
-.window .title { display: flex; justify-content: center; padding: 2px 8px; border-bottom: 1px solid var(--ink);
+.window { --top: 140px; position: absolute; top: var(--top); display: flex; flex-direction: column; max-height: calc(100vh - var(--top) - 8px); left: 50%; transform: translateX(-50%); width: min(520px, calc(100% - 32px)); background: var(--paper); border: 1px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); z-index: 1; }
+.window .title { flex: none; display: flex; justify-content: center; padding: 2px 8px; border-bottom: 1px solid var(--ink);
   background-image: repeating-linear-gradient(to bottom, var(--paper) 0 var(--px), var(--ink) var(--px) calc(2 * var(--px))); }
 .window .title span { padding: 0 8px; background: var(--paper); font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.window .body { padding: 16px 20px; }
+.window .body { min-height: 0; overflow: auto; padding: 16px 20px; }
 .window p { margin: 0 0 16px; user-select: text; word-break: break-all; }
 .row { display: flex; gap: 12px; justify-content: flex-end; }
 .push { padding: 4px 14px; border: 1px solid var(--ink); background: var(--paper); box-shadow: 2px 2px 0 var(--ink); font-weight: 700; }
@@ -82,7 +83,7 @@ button:disabled { cursor: default; opacity: .35; }
 
 #backdrop { position: fixed; inset: 0; z-index: 3; -webkit-app-region: no-drag; }
 #menu, #ctx { -webkit-app-region: no-drag; position: fixed; z-index: 4; min-width: 220px; padding: 6px 0; background: var(--paper); border: 1px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); }
-#menu { top: 31px; left: 0; width: 290px; }
+#menu { top: 31px; left: 0; width: 290px; max-height: calc(100vh - 54px); overflow: auto; } /* room for its padding and border, and 8px under it */
 .who { display: flex; align-items: center; gap: 8px; padding: 6px 14px; }
 .fill { flex: 1 1 auto; }
 .sep { padding: 0 14px; white-space: pre; overflow: hidden; }
@@ -98,7 +99,7 @@ button:disabled { cursor: default; opacity: .35; }
 .swatch i { display: block; width: 18px; height: 14px; }
 .swatch[aria-pressed="true"] { background: var(--paper); outline: 2px solid var(--ink); outline-offset: 1px; }
 
-#devices, #circles, #identities { top: 60px; z-index: 5; -webkit-app-region: no-drag; }
+#devices, #circles, #identities { --top: 60px; z-index: 5; -webkit-app-region: no-drag; }
 #devices ul, #circles ul, #identities ul { list-style: none; margin: 4px 0 12px; padding: 0; }
 #devices li, #circles li, #identities li { display: flex; align-items: center; gap: 8px; padding: 2px 0 2px 8px; }
 #devices li .choice { margin-left: auto; }
@@ -134,8 +135,7 @@ button:disabled { cursor: default; opacity: .35; }
 #notes .item.read { opacity: .6; }
 .icon .box { position: relative; }
 .icon .badge { position: absolute; top: -8px; right: -10px; min-width: 18px; padding: 0 4px; background: var(--accent); color: var(--paper); border: 1px solid var(--ink); font-size: 12px; line-height: 16px; text-align: center; }
-#config { top: 60px; z-index: 5; -webkit-app-region: no-drag; }
-#config .body { max-height: calc(100vh - 140px); overflow: auto; }
+#config { --top: 60px; z-index: 5; -webkit-app-region: no-drag; }
 #config .head { padding: 8px 0 2px; }
 #config .app { padding: 4px 0 4px 8px; }
 #config .app .choices { padding-left: 8px; flex-wrap: wrap; }
@@ -145,3 +145,53 @@ button:disabled { cursor: default; opacity: .35; }
 /* anonymous identities */
 #anon.badge, #id-list .badge { padding: 0 6px; border: 1px solid var(--ink); background: var(--accent); color: var(--paper); font-size: 12px; line-height: 18px; align-self: center; }
 #identities .check { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Phone: a short bar (menu, "+", the tab count) with the tab list as a sheet, a desktop that reflows, dialogs
+   that fit. The same query is PHONE in ui.js. */
+#sheet { -webkit-app-region: no-drag; position: fixed; z-index: 4; top: 45px; left: 0; right: 0; max-height: calc(100% - 53px); overflow: auto; background: var(--paper); border-bottom: 1px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.trow { box-sizing: border-box; display: flex; height: 48px; border-bottom: 1px solid var(--ink); }
+.trow:last-child { border-bottom: 0; }
+.trow .go { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; padding: 0 14px; border: 0; background: transparent; text-align: left; }
+.trow .go .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trow .go img { width: 16px; height: 16px; image-rendering: pixelated; }
+.trow .x { display: flex; align-items: center; justify-content: center; flex: 0 0 44px; padding: 0; border: 0; background: transparent; }
+.trow.cur { background: var(--ink); color: var(--paper); }
+
+@media (max-width: 699px), (pointer: coarse) and (max-height: 500px) {
+  #top { height: 44px; }
+  #tabs, #drag, #win { display: none; }
+  #hb { flex: 1 1 0; min-width: 0; max-width: none; }
+  #plus { flex: 0 0 44px; }
+  #tabs-btn { display: flex; flex: 0 0 auto; border-right: 0; }
+  #toolbar { flex-wrap: wrap; gap: 4px; padding: 4px 6px; }
+  #address { flex: 1 1 0; }
+  #state { display: none; }
+  #state.bad { display: block; flex: 1 0 100%; order: 9; }
+  #desktop { padding: 12px; }
+  #grid { grid-template-columns: repeat(auto-fill, 96px); grid-auto-rows: minmax(144px, auto); justify-content: center; }
+  #grid li { display: flex; flex-direction: column; align-items: center; }
+  .icon { width: 96px; }
+  .icon .label { max-width: 88px; }
+  .icon:not(.unpub) .kind { display: none; }
+  .more { display: flex; flex: none; margin-top: auto; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--ink); background: var(--paper); }
+  .window { --top: 100px; width: calc(100% - 16px); }
+  #devices, #circles, #identities, #config { --top: 8px; }
+  .window .body { padding: 12px 14px; }
+  #menu { top: 8px; left: 8px; width: calc(100% - 16px); max-width: 360px; max-height: calc(100% - 30px); }
+  #notes { top: 8px; max-height: calc(100% - 30px); }
+}
+
+/* touch: every button, row and field is at least 44 px high */
+@media (max-width: 699px), (pointer: coarse) {
+  .tool { width: 44px; height: 44px; }
+  #bell { min-width: 44px; height: 44px; }
+  #address { height: 44px; }
+  .push, .choice { min-height: 44px; }
+  .choice { min-width: 44px; }
+  .choices { flex-wrap: wrap; }
+  .item { padding-top: 12px; padding-bottom: 12px; }
+  .swatch { padding: 15px 10px; }
+  #circles summary, #identities summary { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 44px; min-height: 44px; }
+  #devices textarea, #devices input:not([type=checkbox]), #circles input:not([type=checkbox]), #identities input:not([type=checkbox]), #identities textarea, #cf-share { min-height: 44px; }
+  #identities .check, #config .place { min-height: 44px; }
+}
