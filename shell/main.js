@@ -31,6 +31,8 @@ import { i2p as makeI2P, admit } from './i2p.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const SELFTEST = process.argv.includes('--selftest')
+// A window another program covers is "occluded": its pages turn hidden and stop resizing, so a check that grows a view fails.
+if (SELFTEST) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 const FRAMECHECK = process.argv.includes('--framecheck')
 const GUARDS = !process.argv.includes('--no-guards')
 const TRAYCHECK = process.argv.includes('--traycheck') ? process.argv[process.argv.indexOf('--traycheck') + 1] : null
