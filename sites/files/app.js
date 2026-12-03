@@ -12,7 +12,7 @@ import { createSide, inviteDialog, rolesDialog, activityList } from './lib/peopl
 import { createHistory, ruleDialog, revertDialog } from './lib/permissions.js'
 import { createHome, createBin, createSettings, helpDialog } from './lib/pages.js'
 import { folderTree } from './lib/tree.js'
-import { ask, modal, actions, popMenu, menuUnder, narrow } from './lib/ui.js'
+import { ask, modal, actions, popMenu, menuUnder } from './lib/ui.js'
 
 /** @typedef {import('./lib/api.js').Space} Space */
 
@@ -277,7 +277,7 @@ function closeDrawers () {
   const was = sidebar.classList.contains('is-open') ? menuBtn : side.el.classList.contains('is-open') ? peopleBtn : null
   sidebar.classList.remove('is-open'); side.el.classList.remove('is-open'); hist.el.classList.remove('is-open')
   for (const b of [menuBtn, peopleBtn, /** @type {HTMLElement} */ (nav.lastElementChild)]) b.setAttribute('aria-expanded', 'false')
-  if (was && (sidebar.contains(document.activeElement) || side.el.contains(document.activeElement))) (narrow() ? menuBtn : was).focus()
+  if (was && (sidebar.contains(document.activeElement) || side.el.contains(document.activeElement))) (menuBtn.offsetParent ? menuBtn : was).focus()
 }
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && (sidebar.classList.contains('is-open') || side.el.classList.contains('is-open'))) closeDrawers()

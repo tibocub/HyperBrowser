@@ -139,7 +139,7 @@ page). Only the rows in view (plus a few) are in the DOM: `windowRows` in `logic
 
 **Selection and keys.** Click selects; Ctrl and Shift extend; double-click or Enter opens; Space toggles; arrows, Home,
 End, Page keys move; F2 renames; Delete deletes; Ctrl A selects all; Menu or Shift F10 opens the actions menu. A tap
-opens on a phone until something is selected, then it selects. Rows drag onto folders (rows, breadcrumbs, the tree) to move;
+opens on a phone until something is selected, then it selects; a long press (or Select in the row menu) starts the selection. Rows drag onto folders (rows, breadcrumbs, the tree) to move;
 files dropped from the system upload. Double-click is read from the click's `detail`, not a `dblclick` listener: the first
 click redraws the rows. The List and Grid buttons are a radio group (`aria-checked`, arrows move the choice), saved per
 device. **Download** (the menu and the footer) calls `download(space, ids)`: the shell's folder dialog gives the
@@ -155,7 +155,9 @@ refuses `history` the places still work, without Back. Up (the app's own button)
 
 **Responsive** (the theme's `.hb-panels`): wide, three columns; under 1100 px the People panel slides over the content;
 under 700 px the sidebar is a drawer, the bottom nav is Home, Files, +, Activity, People, dialogs and menus are bottom
-sheets and targets are 40 px. Dialogs trap focus (native `showModal`) and give it back.
+sheets and targets are 40 px (44 px for breadcrumbs, links, selects). Under 500 px high (a landscape phone) the compact
+list layout applies too (`narrow()` in `lib/ui.js` and the `app.css` media queries agree), keeping the sidebar, and the
+footnote shows only while something is selected. Dialogs trap focus (native `showModal`) and give it back.
 
 ## Folder permissions, history and revert
 
@@ -193,7 +195,8 @@ runs the new calls on mock and real, and `test/files-api.test.js` has the two-en
 - `test/files-rules.test.js`: folder rules in the app (dialog state, the reason line, history lines, revert wording) and in the mock.
 - `test/files.test.js`: sorting, filters, the history stack, the virtual window, search, text helpers, the icon grids, and the mock's behaviour.
 - `shell/selftest/files.cjs` (in `npm run test:sandbox`): every screen at 375, 768 and 1440 px, light and dark; no page
-  scroll, no script error, 40 px targets on a phone; the 10 000-entry folder draws a window of rows. `FILES_SHOTS=<folder>`
+  scroll, no script error, 40 px targets on a phone; at 360x740, 412x915 and 740x360 the search field, the list height,
+  long press and 44 px targets; the 10 000-entry folder draws a window of rows. `FILES_SHOTS=<folder>`
   saves a screenshot of each case.
 - `test/files-api.test.js`: the real handler against SwarmFS, one and two engines: spaces, entries, drop, fetch with
   progress and cancel, bin and restore, invites and roles, linked folders, settings, `seed.*`, and the app's own

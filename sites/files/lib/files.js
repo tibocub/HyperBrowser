@@ -439,7 +439,7 @@ export function createFiles (ctx) {
     if (shift && anchor && index.has(anchor)) {
       const [a, b] = [index.get(anchor) ?? 0, index.get(id) ?? 0].sort((x, y) => x - y)
       sel = new Set(shown.slice(a, b + 1).map((e) => e.id))
-    } else if (ctrl || sel.size > 0 && narrow()) {
+    } else if (ctrl || sel.size > 0 && touchy()) {
       if (sel.has(id)) sel.delete(id)
       else sel.add(id)
       anchor = id
@@ -448,6 +448,8 @@ export function createFiles (ctx) {
     paint(true)
   }
   const selected = () => shown.filter((e) => sel.has(e.id))
+  /** A phone or a tablet: a tap opens, until something is selected, then it toggles. */
+  const touchy = () => narrow() || matchMedia('(pointer: coarse)').matches
 
   function drawFoot () {
     if (!sel.size) { fill(foot, ...footNote()); foot.removeAttribute('role'); return }
@@ -463,12 +465,29 @@ export function createFiles (ctx) {
       h('button', { type: 'button', onclick: () => { sel.clear(); paint(true) } }, 'Clear'))
   }
 
+  // A long press with a finger selects the row (a tap then toggles). Chromium sends a contextmenu at about the same
+  // moment: `held` drops it and the click that ends the press, so neither opens a menu or the entry.
+  let hold = 0
+  let held = false
+  let from = [0, 0]
+  const letGo = () => clearTimeout(hold)
+  scroller.addEventListener('pointerdown', (ev) => {
+    held = false
+    letGo()
+    const row = ev.pointerType === 'touch' ? /** @type {HTMLElement | null} */ (/** @type {Element} */ (ev.target).closest('[data-id]')) : null
+    const id = row?.dataset.id
+    if (!id) return
+    from = [ev.clientX, ev.clientY]
+    hold = window.setTimeout(() => { held = true; if (!sel.has(id)) pick(id, { ctrl: true }) }, 450)
+  })
+  scroller.addEventListener('pointermove', (ev) => { if (Math.hypot(ev.clientX - from[0], ev.clientY - from[1]) > 10) letGo() })
+  for (const t of ['pointerup', 'pointercancel', 'scroll']) scroller.addEventListener(t, letGo)
   scroller.addEventListener('click', (ev) => {
     const row = /** @type {HTMLElement | null} */ (/** @type {Element} */ (ev.target).closest('[data-id]'))
     if (!row) { if (!ev.ctrlKey && !ev.shiftKey) { sel.clear(); paint(true) } return }
     const e = shown[Number(row.dataset.i)]
-    // on a phone or a tablet a tap opens; once something is selected a tap selects
-    if ((narrow() || matchMedia('(pointer: coarse)').matches) && sel.size === 0 && !ev.ctrlKey && !ev.shiftKey) { openEntry(e); return }
+    if (held) { held = false; return }
+    if (touchy() && sel.size === 0 && !ev.ctrlKey && !ev.shiftKey) { openEntry(e); return }
     pick(e.id, { ctrl: ev.ctrlKey || ev.metaKey, shift: ev.shiftKey })
     // not a `dblclick` listener: the first click redraws the rows, so the browser has no second click on the same row to double
     if (ev.detail === 2 && !ev.ctrlKey && !ev.shiftKey && !ev.metaKey) openEntry(e)
@@ -494,6 +513,7 @@ export function createFiles (ctx) {
     ev.preventDefault()
   })
   onContextMenu(scroller, (x, y, target) => {
+    if (held) return
     const row = /** @type {HTMLElement | null} */ (target.closest('[data-id]'))
     const e = row ? shown[Number(row.dataset.i)] : (cursor ? shown[index.get(cursor) ?? 0] : undefined)
     if (!e) { popMenu(newItems(), { x, y, label: 'New' }); return }
@@ -524,6 +544,7 @@ export function createFiles (ctx) {
     const here = e.holders.some((hd) => hd.path)
     popMenu([
       { label: 'Open', disabled: many, run: () => openEntry(e) },
+      { label: 'Select', run: () => { for (const f of list) sel.add(f.id); paint(true) } },
       { label: 'Show in folder', disabled: many || e.kind === 'folder' || !here, why: here || many || e.kind === 'folder' ? undefined : 'Not on this device', run: () => reveal(e) },
       { label: many ? `Download ${list.length} items` : 'Download', run: () => download(list) },
       { label: unkeep ? 'Stop keeping on this device' : 'Keep on this device', disabled: !files.length, why: files.length ? undefined : 'Files only', run: () => keep(files, !unkeep) },
