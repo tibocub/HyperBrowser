@@ -644,6 +644,9 @@ async function selftest (dir) {
   const wc = views[0].webContents
   const bar = await wc.executeJavaScript("(() => { const d = document.createElement('div'); d.style.cssText = 'overflow:scroll;width:50px;height:50px'; document.body.append(d); const w = getComputedStyle(d, '::-webkit-scrollbar').width; d.remove(); return w })()")
   out.push({ site: 'shell', name: "the theme's scrollbar reaches a page with its own CSS, in a scroll box", pass: bar === '16px' })
+  // --px is one whole device pixel (floor(dpr) / dpr), set by the shell even where the page's CSS says 1px (shell/pixel.cjs)
+  const px = await wc.executeJavaScript("(() => { const d = devicePixelRatio, s = getComputedStyle(document.documentElement); return [s.getPropertyValue('--px'), s.getPropertyValue('--hb-px'), Math.max(1, Math.floor(d)) / d + 'px'] })()")
+  out.push({ site: 'shell', name: "--px and --hb-px follow the device pixel ratio in a site's page", pass: px[0].trim() === px[2] && px[1].trim() === px[2] })
   const at = await wc.executeJavaScript("(() => { const b = document.createElement('button'); b.className = 'hb-btn'; b.id = 'hbtest'; b.textContent = 'x'; b.style.cssText = 'position:fixed;left:20px;top:20px'; document.body.append(b); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2].map(Math.round) })()")
   const press = () => wc.executeJavaScript("(() => { const s = getComputedStyle(document.getElementById('hbtest')); return s.boxShadow + '|' + s.transform })()")
   const rest = await press()

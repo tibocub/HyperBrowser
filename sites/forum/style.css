@@ -9,13 +9,8 @@
   :root { --ink: #fff; --paper: #000; --accent: #8ea8ff; --hover: #1a1a1a; color-scheme: dark; }
 }
 
-/* --px: one device pixel, so the textures stay on whole pixels at Windows' 125 %, 150 %, 175 % */
+/* --px: one whole device pixel in CSS px (floor(dpr) / dpr), set by the shell (shell/pixel.cjs); 1px elsewhere */
 :root { --px: 1px; }
-@media (resolution: 1.25dppx) { :root { --px: calc(1px / 1.25); } }
-@media (resolution: 1.5dppx) { :root { --px: calc(1px / 1.5); } }
-@media (resolution: 1.75dppx) { :root { --px: calc(1px / 1.75); } }
-@media (resolution: 2.25dppx) { :root { --px: calc(2px / 2.25); } }
-@media (resolution: 2.5dppx) { :root { --px: calc(2px / 2.5); } }
 /* the dithered desk, fixed to the window: it never moves when the page scrolls (no moiré) */
 html { background-color: var(--paper); background-image: repeating-conic-gradient(var(--ink) 0 25%, var(--paper) 0 50%);
   background-size: calc(2 * var(--px)) calc(2 * var(--px)); background-attachment: fixed; }

@@ -35,7 +35,7 @@ onContextMenu(document.getElementById('rows'), (x, y, t) => { from = t.closest('
 // an app that doesn't use the components (the IDE, Chat) must look as before them: the same pixels with the block cut out
 const THEME = read('shell/ui/theme.css')
 const BEFORE = THEME.replace(/\/\* Components for apps[\s\S]*$/, '').replace(':not(script, dialog)', ':not(script)')
-const PLAIN = '<!doctype html><meta charset="utf-8"><body class="hb-app"><div id="app"><h1>Plain</h1><p>Text <a href="#">link</a> <button>Go</button> <button aria-pressed="true">On</button> <input value="x"> <select><option>a</option></select></p><ul><li>one</li><li>two</li></ul><aside>note</aside><table><tr><th>a</th><td>b</td></tr></table><div hidden>gone</div><div role="tablist"><button role="tab" aria-selected="true">T</button></div><dialog>d</dialog></div>'
+const PLAIN = '<!doctype html><meta charset="utf-8"><body class="hb-app"><div id="app"><h1>Plain</h1><p>Text <a href="#">link</a> <button>Go</button> <button aria-pressed="true">On</button> <input value="x"> <label><input type="checkbox"> opt</label> <select><option>a</option></select></p><ul><li>one</li><li>two</li></ul><aside>note</aside><table><tr><th>a</th><td>b</td></tr></table><div hidden>gone</div><div role="tablist"><button role="tab" aria-selected="true">T</button></div><dialog>d</dialog></div>'
 
 // a page with its own CSS (the Files app): no default theme, the components all the same
 const STYLED = PAGE.replace('<body class="hb-app">', '<style>:root { color-scheme: light dark } html, body { height: 100%; margin: 0 } body { display: flex; flex-direction: column } #p { flex: 1; min-height: 0 }</style><body class="hb-app">')
@@ -69,7 +69,14 @@ app.whenReady().then(async () => {
         await frame()
         return (await w.webContents.capturePage()).toBitmap()
       }
-      check(`${at}: an app without the components looks as before`, (await grab(BEFORE)).equals(await grab(THEME)))
+      if (width >= 700) check(`${at}: an app without the components looks as before`, (await grab(BEFORE)).equals(await grab(THEME)))
+      else {
+        // the old apps (no CSS of their own) get the touch targets: controls 40px, the checkbox 24px with its label
+        await grab(THEME)
+        const t = await js(`(() => { const h = (s) => document.querySelector(s).getBoundingClientRect().height
+          return [h('button'), h('input[value]'), h('select'), h('input[type=checkbox]'), h('label')] })()`)
+        check(`${at}: an app without the components gets 40px controls and a 24px checkbox`, t[0] >= 40 && t[1] >= 40 && t[2] >= 40 && t[3] >= 24 && t[4] >= 40)
+      }
       await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(page))
       await w.webContents.insertCSS(THEME, { cssOrigin: 'user' })
       await frame()

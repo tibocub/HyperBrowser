@@ -2,13 +2,8 @@
 @font-face { font-family: 'Cozette'; src: url(fonts/cozette-bold.woff2) format('woff2'); font-weight: 700; }
 
 :root { --accent: #1f4fd1; --ink: #000; --paper: #fff; }
-/* --px: one device pixel, so the textures stay on whole pixels at Windows' 125 %, 150 %, 175 % */
+/* --px: one whole device pixel in CSS px (floor(dpr) / dpr), set by the shell (shell/pixel.cjs); 1px elsewhere */
 :root { --px: 1px; }
-@media (resolution: 1.25dppx) { :root { --px: calc(1px / 1.25); } }
-@media (resolution: 1.5dppx) { :root { --px: calc(1px / 1.5); } }
-@media (resolution: 1.75dppx) { :root { --px: calc(1px / 1.75); } }
-@media (resolution: 2.25dppx) { :root { --px: calc(2px / 2.25); } }
-@media (resolution: 2.5dppx) { :root { --px: calc(2px / 2.5); } }
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
 body { font-family: 'Cozette', ui-monospace, monospace; font-size: 13px; line-height: 1.6; color: var(--ink); user-select: none; }
 html.dark body { filter: invert(1); }
