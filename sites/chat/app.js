@@ -49,6 +49,12 @@ let notice = ''
 /** @type {{ [instance: string]: { count: number, dot: boolean } }} */
 let counts = {}
 
+// Phone: the list or the conversation, one at a time. Inline styles, not a stylesheet: a page with a style or link of its own loses the theme.
+const NARROW = matchMedia('(max-width: 699px)')
+const TOUCH = matchMedia('(pointer: coarse)')
+const SHORT = matchMedia('(max-height: 500px)') // a phone on its side
+const roomy = () => NARROW.matches || TOUCH.matches // 44px targets
+
 start().catch((err) => {
   root.replaceChildren(h('p', {}, err.code === 'NOT_ALLOWED' ? 'Chat needs your identity and your contacts. Reload the page to be asked again.' : 'Chat could not start: ' + err.message))
 })
@@ -60,6 +66,9 @@ async function start () {
   counts = (await hyper.notifications?.unread?.().catch(() => null)) || {}
   hyper.notifications?.on?.((u) => { counts = u; draw() })
   hyper.contacts.on(() => refresh().catch(() => {}))
+  for (const q of [NARROW, SHORT]) q.addEventListener('change', draw)
+  // the shell's Back: from a conversation to the list (open() pushed the entry)
+  window.addEventListener('popstate', () => { const k = new URLSearchParams(location.search).get('instance'); if (k) open(k, false); else close() })
   const shut = () => { if (view?.menu) { view.menu = null; draw() } }
   document.addEventListener('click', (e) => { if (!/** @type {Element} */ (e.target).closest('details')) shut() })
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') shut() })
@@ -83,12 +92,23 @@ function nameOf (id) {
   return view?.names.get(id) || contacts.find((x) => x.identity === id)?.name || short(id)
 }
 
-/** @param {string} key */
-function open (key) {
+/** Back to the list. */
+function close () {
+  for (const s of stops) s()
+  stops = []
+  current = null
+  view = /** @type {View} */ (/** @type {unknown} */ (null))
+  draw()
+}
+
+/** @param {string} key @param {boolean} [track] false from popstate: the entry is already there */
+function open (key, track = true) {
+  // from the list on a phone the conversation is a new history entry, so Back returns to the list
+  const push = track && NARROW.matches && !view
   for (const s of stops) s()
   stops = []
   current = key
-  history.replaceState(null, '', '?instance=' + key)
+  if (track) try { history[push ? 'pushState' : 'replaceState'](push ? { chat: 1 } : history.state, '', '?instance=' + key) } catch { /* a sandboxed frame: no Back, the screens still work */ }
   hyper.notifications?.viewing(key).catch(() => {}) // shown here, so not notified
   view = { key, messages: [], invites: [], names: new Map(), members: null, role: null, editing: null, menu: null, unread: counts[key]?.count || 0, line: null, placed: false, copies: null, gone: false, waiting: false, confirm: null, forget: false, trimN: 6, trimUnit: 'months', history: null, disappearing: null, offerSecure: false }
   const v = view
@@ -126,8 +146,10 @@ function draw () {
   const top = keepScroll(root.querySelector('[data-key]'), view?.key, view?.toEnd)
   if (view) view.toEnd = false
   // overflow-wrap: a long word (an hg: link) wraps anywhere rather than widen the page
-  root.replaceChildren(h('div', { style: 'display:flex; gap:16px; flex:1; min-height:0; padding:4px; overflow-wrap:anywhere' },
-    h('nav', { style: 'width:220px; flex:none; display:flex; flex-direction:column; min-height:0' },
+  const narrow = NARROW.matches
+  const inConv = !!(view && conv)
+  root.replaceChildren(h('div', { style: 'display:flex; gap:16px; flex:1; min-height:0; padding:4px; overflow-wrap:anywhere' + (narrow ? '; flex-direction:column' : '') },
+    h('nav', { style: (narrow ? 'flex:1; ' : 'width:220px; flex:none; ') + 'display:' + (narrow && inConv ? 'none' : 'flex') + '; flex-direction:column; min-height:0' },
       h('h2', {}, 'Chat'),
       h('p', { class: 'small' }, 'You are ', h('b', {}, me.name || '(no name yet)'), ' · ',
         h('a', { href: '#', onclick: (e) => { e.preventDefault(); act(() => hyper.people.contact(me.identity)) } }, 'Contacts')),
@@ -137,8 +159,8 @@ function draw () {
         counts[x.key]?.count ? h('b', { 'aria-label': counts[x.key].count + ' unread' }, ' (' + counts[x.key].count + ')') : null))),
       convs.length ? null : h('p', { class: 'small' }, 'No conversations yet: become friends with someone in Contacts.'),
       h('form', { onsubmit: newGroup }, h('input', { name: 'name', placeholder: 'New group name', maxlength: 200 }), ' ', h('button', {}, 'Create'))),
-    h('main', { style: 'flex:1; min-width:0; display:flex; flex-direction:column; min-height:0' }, notice ? h('p', { role: 'alert' }, notice) : null,
-      view && conv ? (view.gone ? h('p', {}, 'You no longer have access to this group: it was secured, and you were not taken along.') : conversation(conv)) : h('p', {}, 'Pick a conversation.'))))
+    h('main', { style: 'flex:1; min-width:0; display:' + (narrow && !inConv && !notice ? 'none' : 'flex') + '; flex-direction:column; min-height:0' + (narrow && !inConv ? '; flex:none' : '') }, notice ? h('p', { role: 'alert' }, notice) : null,
+      inConv ? (view.gone ? h('p', {}, 'You no longer have access to this group: it was secured, and you were not taken along.') : conversation(conv)) : narrow ? null : h('p', {}, 'Pick a conversation.'))))
   const list = root.querySelector('[data-key]')
   if (list) list.scrollTop = top ?? list.scrollHeight
   const line = /** @type {HTMLElement | null | undefined} */ (list?.querySelector('.new-line'))
@@ -156,7 +178,7 @@ function draw () {
 /** @param {Conversation} conv */
 function conversation (conv) {
   const mod = MODERATORS.has(view.role)
-  const out = [h('h2', {}, conv.direct ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); act(() => hyper.people.contact(/** @type {Hyper.Contact} */ (conv.direct).identity)) } }, titleOf(conv)) : '# ' + titleOf(conv), ' ', info())]
+  const out = [h('h2', { style: 'position:relative' }, NARROW.matches ? h('button', { 'aria-label': 'Back to the conversations', onclick: back, style: 'min-width:44px; min-height:44px; margin-right:8px' }, '←') : null, conv.direct ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); act(() => hyper.people.contact(/** @type {Hyper.Contact} */ (conv.direct).identity)) } }, titleOf(conv)) : '# ' + titleOf(conv), ' ', info())]
   for (const inv of view.invites) {
     if (inv.author === me.identity || joined['invite:' + inv.id]) continue
     out.push(h('p', {}, nameOf(inv.author), ' invites you to the group ', h('b', {}, inv.name), ' ', h('button', { onclick: () => join(inv) }, 'Join')))
@@ -177,10 +199,10 @@ function conversation (conv) {
       menu(m, mod), h('br'),
       body(m))]), noticesUntil(Infinity)))
   if (view.offerSecure) out.push(h('p', { role: 'alert' }, SUGGEST_SECURE, ' ', h('button', { onclick: () => { view.offerSecure = false; view.confirm = 'secure'; view.forget = false; view.menu = 'info'; draw() } }, 'Secure this group…')))
-  out.push(h('form', { onsubmit: send },
-    h('textarea', { name: 'text', rows: 3, style: 'width:100%', placeholder: view.editing ? 'Edit your message' : 'Write a message (Enter sends, Shift+Enter: new line)', onkeydown: enter, oninput: (e) => { view.draft = e.target.value }, value: view.draft ?? view.editing?.text ?? '' }),
-    h('button', {}, view.editing ? 'Save' : 'Send'), view.editing ? h('button', { type: 'button', onclick: () => { view.editing = view.draft = null; draw() } }, 'Cancel') : null))
-  if (!conv.direct) out.push(h('div', { style: 'flex:none; max-height:35%; overflow:auto' }, group(conv)))
+  out.push(h('form', { onsubmit: send, style: SHORT.matches ? 'display:flex; align-items:flex-end; gap:4px' : null },
+    h('textarea', { name: 'text', style: 'width:100%; box-sizing:border-box; flex:1; min-width:0; max-height:' + (SHORT.matches ? '3em' : 'none') + '; ' + (SHORT.matches ? 'field-sizing:content' : ''), rows: SHORT.matches ? 1 : 3, placeholder: view.editing ? 'Edit your message' : TOUCH.matches ? 'Write a message' : 'Write a message (Enter sends, Shift+Enter: new line)', onkeydown: enter, oninput: (e) => { view.draft = e.target.value }, value: view.draft ?? view.editing?.text ?? '' }),
+    h('button', roomy() ? { style: 'min-height:44px' } : {}, view.editing ? 'Save' : 'Send'), view.editing ? h('button', { type: 'button', onclick: () => { view.editing = view.draft = null; draw() } }, 'Cancel') : null))
+  if (!conv.direct) out.push(h('div', { style: 'flex:none; overflow:auto; max-height:' + (SHORT.matches ? '15%' : '35%') }, group(conv)))
   return out
 }
 
@@ -230,6 +252,9 @@ function body (m) {
 const MENU = 'display:inline-block; position:relative; text-indent:0'
 const DROP = 'position:absolute; top:100%; left:0; z-index:10; display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:4px 8px; white-space:nowrap; background:var(--paper, Canvas); color:var(--ink, CanvasText); border:1px solid; box-shadow:2px 2px 0 var(--ink, CanvasText)'
 
+// "…" summaries: a 44px target on a phone
+const SUMMARY = () => 'cursor:pointer; list-style:none; ' + (roomy() ? 'display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px' : 'display:inline')
+
 function info () {
   const line = view.copies && copiesLine(view.copies)
   const owner = view.role === 'owner'
@@ -238,13 +263,14 @@ function info () {
   const admin = !direct && decides
   const encrypted = view.history ? (view.history === 'hidden' ? ENCRYPTED : ENCRYPTED_KEPT) : null
   if (!line && !owner && !admin && !view.waiting && !encrypted) return null
-  return h('details', { style: MENU + '; font-size:initial; font-weight:normal', open: view.menu === 'info' ? '' : null, ontoggle: (e) => { if (e.target.open) view.menu = 'info'; else if (view.menu === 'info') view.menu = null } },
-    h('summary', { 'aria-label': 'About this conversation', style: 'display:inline; cursor:pointer; list-style:none' }, '…'),
-    h('div', { style: DROP + '; width:280px; white-space:normal' },
+  // phone: the box hangs from the header, not from the small "…", so it never runs past the edge
+  return h('details', { style: (NARROW.matches ? 'display:inline-block; text-indent:0' : MENU) + '; font-size:initial; font-weight:normal', open: view.menu === 'info' ? '' : null, ontoggle: (e) => { if (e.target.open) view.menu = 'info'; else if (view.menu === 'info') view.menu = null } },
+    h('summary', { 'aria-label': 'About this conversation', style: SUMMARY() }, '…'),
+    h('div', { style: DROP + (NARROW.matches ? '; width:100%; box-sizing:border-box' : '; width:280px') + '; white-space:normal' },
       encrypted ? h('p', { class: 'encrypted', style: 'margin:0' }, encrypted) : null,
       view.history ? h('p', { style: 'margin:0' }, 'Messages disappear: ',
         decides
-          ? h('select', { 'aria-label': 'Messages disappear after', onchange: (e) => act(async () => { const ms = DISAPPEAR[e.target.selectedIndex][0]; await c.disappearAfter(view.key, ms); view.disappearing = ms }) },
+          ? h('select', { 'aria-label': 'Messages disappear after', style: 'max-width:100%', onchange: (e) => act(async () => { const ms = DISAPPEAR[e.target.selectedIndex][0]; await c.disappearAfter(view.key, ms); view.disappearing = ms }) },
             DISAPPEAR.map(([ms, label]) => h('option', { selected: ms === view.disappearing ? '' : null }, label)))
           : disappearLabel(view.disappearing)) : null,
       view.history && (decides || view.disappearing) ? h('p', { role: 'note', class: 'small', style: 'margin:0' }, DISAPPEAR_NOTE) : null,
@@ -305,7 +331,7 @@ function menu (m, mod) {
   const mine = m.author === me.identity
   if (!mine && !mod) return null
   return h('details', { style: MENU, open: view.menu === m.id ? '' : null, ontoggle: (e) => { if (e.target.open) view.menu = m.id; else if (view.menu === m.id) view.menu = null } },
-    h('summary', { 'aria-label': 'Message actions', title: 'Edit, delete', style: 'display:inline; cursor:pointer; list-style:none' }, '…'),
+    h('summary', { 'aria-label': 'Message actions', title: 'Edit, delete', style: SUMMARY() }, '…'),
     h('div', { style: DROP },
       mine ? h('button', { class: 'small', onclick: () => { view.menu = null; view.editing = m; view.draft = m.text; draw() } }, 'Edit') : null,
       h('button', { class: 'small', onclick: () => { view.menu = null; act(() => c.remove(view.key, m, mine)) } }, 'Delete')))
@@ -334,6 +360,11 @@ function group (conv) {
     h('p', {}, h('button', { onclick: () => act(async () => { await c.leave(view.key); view = /** @type {View} */ (/** @type {unknown} */ (null)); current = null; await refresh() }) }, 'Leave the group')))
 }
 
+function back () {
+  if (history.state?.chat) history.back()
+  else { try { history.replaceState(null, '', location.pathname) } catch { /* no history here */ } close() }
+}
+
 /** @type {Set<string>} */
 const suggested = new Set()
 function suggest () {
@@ -351,6 +382,7 @@ async function act (fn) {
 
 /** @param {KeyboardEvent} e */
 function enter (e) {
+  if (TOUCH.matches) return // a soft keyboard has no Shift+Enter: Enter is a new line, Send sends
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); /** @type {HTMLFormElement} */ (/** @type {HTMLTextAreaElement} */ (e.target).form).requestSubmit() }
 }
 
