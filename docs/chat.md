@@ -137,6 +137,15 @@ secured.
 - **"X added a device"**: a line in the conversation for each device of a member after their first, at its
   `members()` device's `added` time, refreshed on the `devices` event.
 
+## On a phone
+
+Under 700 CSS px the app shows the list or the open conversation, never both: opening one from the list pushes a
+history entry (`?instance=`, state `{ chat: 1 }`), so the shell's Back (`popstate`) and the "←" button return to the
+list. The "…" menus are 44px targets on a narrow or coarse screen; on `(pointer: coarse)` Enter is a new line and Send
+sends; on a short window (landscape) the composer is one row beside Send. Inline styles and `matchMedia`, no
+stylesheet: a page with a style or link of its own loses the default theme. Checked by `shell/selftest/chat.cjs` (in
+`npm run test:sandbox`) on `scripts/chat-preview.html`, a stub of `window.hyper`, at 360x740, 412x915 and 740x360.
+
 ## Limits
 
 - A conversation shows its latest 300 messages; past that, a new message shifts your place by the one that drops.

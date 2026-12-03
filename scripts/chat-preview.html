@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat (preview)</title>
+<!-- Outside HyperBrowser there is no window.hyper: this stub gives Chat two conversations of made-up data. The selftest (shell/selftest/chat.cjs) injects the theme the way the shell does -->
+<body class="hb-app">
+<div id="app"><p>Opening Chat…</p></div>
+<script>
+const ME = 'me'.repeat(8)
+const G = 'g'.repeat(64)
+const D = 'd'.repeat(64)
+const now = Date.now()
+const msg = (i, author, text) => ({ id: 'm' + i, author, text, stamp: now - (30 - i) * 60000, edited: false })
+const MESSAGES = { [G]: [msg(1, ME, 'Hello everyone, this is a long message with an hg://link/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa that must wrap'), msg(2, 'al'.repeat(8), 'Hi!'), msg(3, ME, 'See you')], [D]: [msg(4, 'al'.repeat(8), 'Hey'), msg(5, ME, 'Hey back')] }
+const noop = () => () => {}
+const instance = (key) => ({
+  on: noop,
+  status: async () => ({ access: 'full' }),
+  members: async () => [{ identity: ME, role: 'owner', devices: [] }, { identity: 'al'.repeat(8), role: 'member', devices: [] }],
+  getRole: async () => 'owner',
+  info: async () => ({ private: true, history: 'hidden', disappearing: null }),
+  copies: async () => null,
+  put: async () => ({}),
+  query: () => ({ by: () => ({ latest: async () => ({ items: [] }) }), latest: async () => ({ items: [{ author: 'al'.repeat(8), name: 'Alex' }] }), live: (fn) => { fn({ items: (key === G || key === D) && MESSAGES[key] ? MESSAGES[key].slice().reverse() : [], complete: true }); return () => {} } })
+})
+window.hyper = {
+  info: async () => ({ identity: ME }),
+  contacts: { me: async () => ({ identity: ME, name: 'Me' }), on: noop, list: async () => [{ identity: 'al'.repeat(8), name: 'Alex', state: 'friend', chat: D }], joinSpaceInvite: async () => ({}) },
+  mine: { all: async () => ({}), set: async () => {} },
+  people: { contact: async () => {} },
+  instances: { list: async () => [{ key: G, name: 'Garden club' }, { key: D, name: null }], create: async () => ({ key: G }) },
+  instance
+}
+</script>
+<script type="module" src="../sites/chat/app.js"></script>
+</html>
