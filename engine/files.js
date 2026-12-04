@@ -294,8 +294,8 @@ export function files ({ sfs, dir, seed }) {
   }
 
   /**
-   * Each path is copied into the engine's folder of this space, then added from there: the original stays as it is.
-   * A folder becomes entries (not a linked folder).
+   * Each file is added where it lies (no copy; only a file inside a linked folder is copied into the engine's folder of
+   * this space first). A folder becomes entries (not a linked folder).
    * @param {unknown} key @param {unknown} folder @param {unknown} paths
    */
   async function drop (key, folder, paths) {
@@ -392,12 +392,23 @@ export function files ({ sfs, dir, seed }) {
       }
       return made
     }
+    if (job.stop.signal.aborted) throw error('CANCELLED', 'cancelled')
+    // Held where it lies: no second copy of the bytes. The person's own file is only read; if it is edited later,
+    // SwarmFS serves it again once rescanned.
+    try {
+      tell(job, 'hash', name, 0, st.size, true)
+      const added = await d.add(src, { parent, ...(name === base ? {} : { name }) })
+      job.done += st.size
+      job.files++
+      return added
+    } catch (err) {
+      if (/** @type {{ code?: string }} */ (err).code !== 'EXISTS') throw err // a file inside a linked folder is an entry already: copied out, it is a new one
+    }
     const home = path.join(dir, 'files', key, Date.now().toString(36) + '-' + copies++)
     await fs.promises.mkdir(home, { recursive: true })
     const at = path.join(home, name)
     try {
       await copy(src, at, job, name, st.size)
-      // shortcut: SwarmFS's add hashes with no progress (request F23), so this phase has no bytes
       tell(job, 'hash', name, 0, st.size, true)
       return await d.add(at, { parent })
     } catch (err) {

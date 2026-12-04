@@ -89,12 +89,14 @@ calls: the smart seed handler (spec 032) changes what they mean, not the UI.
 
 ### Transfers: imports and the meter
 
-An import (`addFiles`, `addFolder`, `drop`) copies each file into the engine's folder, then SwarmFS adds it, then the
-space's holdings are announced. The engine tells it on `progress` as `{ space, id, phase, path, done, size, all }`:
-`phase` is `copy` (bytes of the current file, counted as it is copied), `hash` (no bytes: SwarmFS's `add` gives none,
-request F23), `announce` or `done`; `all` is the whole job (`done` and `size` bytes, `files` finished of `count`).
-At most 4 events a second a job. `cancel(id)` takes the job's `id` (the same call as for a download) and stops the copy
-between chunks; what was added stays, the copy of the file being copied is removed, and the `drop` call rejects with
+An import (`addFiles`, `addFolder`, `drop`) adds each file where it lies (SwarmFS's `add` with the entry's name: no copy of the
+bytes, the person's file is only read), then the space's holdings are announced. A file inside a folder linked here is
+the one exception: it is an entry already, so a copy goes into the engine's folder and is added from there. The engine
+tells it on `progress` as `{ space, id, phase, path, done, size, all }`: `phase` is `copy` (that fallback only: bytes of
+the current file, counted as it is copied), `hash` (no bytes: SwarmFS's `add` gives none, request F23), `announce` or
+`done`; `all` is the whole job (`done` and `size` bytes, `files` finished of `count`).
+At most 4 events a second a job. `cancel(id)` takes the job's `id` (the same call as for a download) and stops the job
+before the next file (a file being hashed is added); what was added stays, and the `drop` call rejects with
 `CANCELLED`. A download's `progress` has no `phase`.
 
 `bandwidth()` is `{ up, down, upRate, downRate, limit }`: bytes swarmwire sent and received since the engine started
