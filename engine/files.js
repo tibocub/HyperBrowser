@@ -5,7 +5,7 @@ import path from 'path'
 import { floor, freeSpace } from 'swarmfs/lib/trash.js'
 import { BIN } from 'swarmfs/lib/types.js'
 
-const CIRCLES = 'hyperbrowser/circles'
+const CIRCLES = 'hyperscape/circles'
 const IGNORE = '.swarmfsignore'
 const KEY = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/
 const NAME_MAX = 64

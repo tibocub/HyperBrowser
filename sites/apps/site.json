@@ -1,6 +1,6 @@
 {
   "title": "Apps",
-  "description": "HyperBrowser's apps: install one in a click.",
+  "description": "Hyperscape's apps: install one in a click.",
   "entry": "index.html",
   "icon": "icon.svg",
   "permissions": ["space"],

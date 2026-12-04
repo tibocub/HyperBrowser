@@ -1,4 +1,4 @@
-const hyper = /** @type {Hyper.Site} */ (window.hyper) // undefined outside HyperBrowser: start() checks
+const hyper = /** @type {Hyper.Site} */ (window.hyper) // undefined outside Hyperscape: start() checks
 const root = /** @type {HTMLElement} */ (document.getElementById('app'))
 const KEY = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/
 // set by refresh() before any draw
@@ -19,7 +19,7 @@ start().catch((err) => {
 })
 
 async function start () {
-  if (!hyper) return root.replaceChildren(h('p', {}, 'Open Contacts in HyperBrowser.'))
+  if (!hyper) return root.replaceChildren(h('p', {}, 'Open Contacts in Hyperscape.'))
   document.addEventListener('click', (e) => { if (menu && !/** @type {Element} */ (e.target).closest('[data-menu]')) { menu = null; draw() } })
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || !menu) return
@@ -111,7 +111,7 @@ function more (c) {
       ? h('div', { role: 'menu', style: 'position:absolute; top:100%; left:0; z-index:10; margin-top:2px; padding:4px; display:flex; flex-direction:column; gap:2px; white-space:nowrap; background:var(--paper, Canvas); color:var(--ink, CanvasText); border:1px solid; box-shadow:2px 2px 0 var(--ink, CanvasText)' },
         circles.length
           ? circles.map((x) => h('button', { role: 'menuitem', style: 'text-align:left', onclick: () => choose(x) }, 'Invite to "' + x.name + '"'))
-          : h('span', { class: 'small', style: 'padding:2px 4px' }, 'No circle to invite to: make one in HyperBrowser ▾ → Configuration… → Your circles…'))
+          : h('span', { class: 'small', style: 'padding:2px 4px' }, 'No circle to invite to: make one in Hyperscape ▾ → Configuration… → Your circles…'))
       : null)
 }
 

@@ -1,6 +1,6 @@
 # The I2P router
 
-HyperBrowser runs one I2P router per install, so anonymous identities can hide their IP and every install relays
+Hyperscape runs one I2P router per install, so anonymous identities can hide their IP and every install relays
 for the I2P network. It is i2pd, built by us as a library, not the i2pd program: the official binaries were flagged
 by Windows Defender, our library build is not.
 

@@ -5,7 +5,7 @@
 **Hyper Files** keeps files in **spaces** and shares them with the people you invite, with no server in between.
 Your files stay on your devices and on the devices of the people in the space.
 
-Open **Hyper Files** on the desktop. The first time, HyperBrowser asks whether it may use your files: say **Allow**.
+Open **Hyper Files** on the desktop. The first time, Hyperscape asks whether it may use your files: say **Allow**.
 
 ## A space
 
@@ -27,7 +27,7 @@ A space holds two kinds of things:
 - the **bytes**: what is inside each file. They stay on the devices that hold them and travel straight from one
   person to another **when someone opens the file**. Nothing is uploaded to a server.
 
-Adding a file keeps a copy of it in HyperBrowser's own folder (your original is left alone), and your device
+Adding a file keeps a copy of it in Hyperscape's own folder (your original is left alone), and your device
 becomes its first holder.
 
 ## Unavailable

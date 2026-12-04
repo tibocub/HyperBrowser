@@ -1,4 +1,4 @@
-// Only what HyperBrowser uses of packages that ship no types.
+// Only what Hyperscape uses of packages that ship no types.
 
 declare module 'framed-stream' {
   import { EventEmitter } from 'events'

@@ -24,7 +24,7 @@ async function published (t) {
   return { owner, key, inst, a: await allowed(owner, key, inst) }
 }
 
-// A newcomer with an invite from `by`, pasted as HyperBrowser's address field would (site.open of the link).
+// A newcomer with an invite from `by`, pasted as Hyperscape's address field would (site.open of the link).
 async function invited (t, by, key, inst, role = 'member') {
   const e = await engine(t)
   const link = await by.invite({ role })

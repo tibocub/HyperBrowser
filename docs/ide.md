@@ -1,6 +1,6 @@
 # The IDE
 
-HyperBrowser's IDE makes sites and apps. It is a site like Chat (`sites/ide`), built on the `projects` site calls
+Hyperscape's IDE makes sites and apps. It is a site like Chat (`sites/ide`), built on the `projects` site calls
 ([site-api.md](site-api.md#projects)). It asks once for your projects, the files it edits.
 
 ## For everyone: a site with pages
@@ -16,7 +16,7 @@ HyperBrowser's IDE makes sites and apps. It is a site like Chat (`sites/ide`), b
 6. Click **Publish**. Visitors get this version; the IDE shows the site's address.
    Saving never publishes: you publish when you choose.
 
-The project is also a folder in `Documents/HyperBrowser/<name>`, so you can edit it with any program.
+The project is also a folder in `Documents/Hyperscape/<name>`, so you can edit it with any program.
 It syncs with your other computers while they are online.
 
 ### Working together
@@ -66,11 +66,11 @@ It syncs with your other computers while they are online.
 - **…** → **Site setup** edits `site.json`:
   - title, first page, icon, invite-only, permissions, and record types with their fields;
   - **Edit as JSON** for the raw file.
-  - It is checked exactly as HyperBrowser checks it before it is written.
+  - It is checked exactly as Hyperscape checks it before it is written.
   - Types and fields can only be added once published.
   - Roles are not in `site.json`: an app makes them while it runs (`hyper.defineRole`).
 - Pages written in HyperMD (`.hmd`) are built into `.html` on each save, by HyperMD running in the IDE:
-  - The built pages are kept **outside your folder**, on this computer, in HyperBrowser's own folder. So they never
+  - The built pages are kept **outside your folder**, on this computer, in Hyperscape's own folder. So they never
     sync, never reach git, and co-authors never get conflict copies of them; your folder holds only what you wrote.
   - The preview and Publish use your files plus the built pages.
   - **What you wrote wins.** If you write `about.html` yourself and also have `about.hmd`, your `about.html` is used.
@@ -102,7 +102,7 @@ compiler.
   Its editor panel is a `div role="main"`, not a `<main>`: the theme gives `<main>` a HyperMD page's window
   (1140px at most, margins), which would leave blank space beside the editor. The self-test checks the editor
   fills the space left over, with the list shown and hidden, at three widths.
-- `sites/ide/lib/tree.js` is the file tree, a component with nothing of the IDE's. HyperBrowser's file manager will
+- `sites/ide/lib/tree.js` is the file tree, a component with nothing of the IDE's. Hyperscape's file manager will
   reuse it: a site loads only its own files, so that app takes a copy.
   - `fileTree(element, { label, open(path), rename(from, to), menu(path, kind) → [[label, fn] | null], mark(path) })`
     returns `{ set(items), select(path), rename(path), selected, expanded }`.
@@ -120,10 +120,10 @@ compiler.
 - `sites/ide/lib/site.js` does the work: templates, HyperMD built in the page, pages by title, `site.json` changes,
   Publish. `test/ide.test.js` runs it on Node and Bare.
 - `sites/ide/vendor/editor.js` (CodeMirror 6: JS, HTML, CSS, JSON, Markdown, search, undo) is loaded the first time
-  code is opened. It sits in a shadow root, so its styles don't turn off HyperBrowser's default theme.
+  code is opened. It sits in a shadow root, so its styles don't turn off Hyperscape's default theme.
 - `vendor/hmd.js` holds HyperMD and the engine's `site.json` check.
-- Both bundles are made by `node scripts/ide-vendor.mjs` (pinned versions; HyperBrowser gains no dependency).
-- **The preview beside the page is HyperBrowser's.** A site can't show another site, so the shell docks the draft's
+- Both bundles are made by `node scripts/ide-vendor.mjs` (pinned versions; Hyperscape gains no dependency).
+- **The preview beside the page is Hyperscape's.** A site can't show another site, so the shell docks the draft's
   view next to the IDE in its tab (`hyper.projects.preview`). It needs the shell for that reason only.
 
 Costs, as measured by `npm run perf:ide` on one machine:

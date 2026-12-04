@@ -10,7 +10,7 @@ import { fileTree } from './lib/tree.js'
  * @typedef {{ wrap: boolean, tabSize: number, fontSize: number, lineNumbers: boolean }} Prefs
  */
 
-const hyper = /** @type {Hyper.Site} */ (window.hyper) // undefined outside HyperBrowser: start() checks
+const hyper = /** @type {Hyper.Site} */ (window.hyper) // undefined outside Hyperscape: start() checks
 const root = /** @type {HTMLElement} */ (document.getElementById('app'))
 const projects = /** @type {Projects} */ (hyper?.projects)
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|ico)$/i
@@ -91,7 +91,7 @@ start().catch((err) => {
 })
 
 async function start () {
-  if (!projects) return root.replaceChildren(h('p', {}, 'Open the IDE in HyperBrowser.'))
+  if (!projects) return root.replaceChildren(h('p', {}, 'Open the IDE in Hyperscape.'))
   document.adoptedStyleSheets = [sheet]
   narrow.addEventListener('change', () => { drawer = false; draw() })
   document.addEventListener('click', (e) => { if (menu && !/** @type {Element} */ (e.target).closest('[data-menu]')) { menu = null; draw() } })

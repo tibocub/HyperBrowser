@@ -1,8 +1,8 @@
 # The forum app and the official forum
 
-`sites/forum` is HyperBrowser's forum **app**, a dynamic site on the site API ([site-api.md](site-api.md)).
+`sites/forum` is Hyperscape's forum **app**, a dynamic site on the site API ([site-api.md](site-api.md)).
 Anyone makes forums with it: each forum is an **instance**, a space of its own owned by whoever made it; the
-app's author has no say in it. The **official forum** is the "HyperBrowser" instance, invite-only while
+app's author has no say in it. The **official forum** is the "Hyperscape" instance, invite-only while
 testing. What members see and do: `sites/home/forum.hmd`. Design: `specs/006-forum/` (the forum) and
 `specs/009-federated-apps/` (instances).
 
@@ -12,10 +12,10 @@ testing. What members see and do: `sites/home/forum.hmd`. Design: `specs/006-for
 npm run forum:publish -- --invite admin
 ```
 
-This publishes the app (public: its code loads for everyone), makes the "HyperBrowser" forum the first time (the
+This publishes the app (public: its code loads for everyone), makes the "Hyperscape" forum the first time (the
 same one after), names it the app's official forum, and prints the app's key, the forum's key (`instance:`) and
 a one-use admin invite to the forum. It stays online: it owns the app and the forum, so keep its engine folder
-(`~/.hyperbrowser` by default, `--dir` to choose). Paste the invite into your HyperBrowser's address bar: the app
+(`~/.hyperscape` by default, `--dir` to choose). Paste the invite into your Hyperscape's address bar: the app
 opens on the forum with you as an admin, and you make the boards and the next invites from its Members page.
 
 Publishing again (same folder, same engine folder) sends the edited pages to **every** forum made with the app,
@@ -98,7 +98,7 @@ For a forum's owner and admins:
 - **Change key** (`rotateKey()`), on a private forum.
 - **Secure this place…**, on a private forum: new keys now, and a new address members follow by themselves; a
   checkbox "Also delete history before now", off by default, with its warning. A short line says "Securing…",
-  then "Secured." (plus "Keep HyperBrowser open until another admin's device has joined." while that is so).
+  then "Secured." (plus "Keep Hyperscape open until another admin's device has joined." while that is so).
   Errors are in plain words ("Already renewed by Ann."). After a ban, a dismissable notice suggests Secure once.
   A page or bookmark on the old address opens the forum at its new one; someone left out sees "You no longer
   have access to this forum".

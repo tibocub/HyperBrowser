@@ -76,7 +76,7 @@ const THEMES = new Set(['system', 'light', 'dark'])
 /** @type {Set<unknown>} */
 const ACCENTS = new Set(['#1f4fd1', '#c2410c', '#0b7a52'])
 const DEV = !app.isPackaged
-const NOTICE = 'HyperBrowser keeps running in the tray to host your sites; turn this off in HyperBrowser ▾'
+const NOTICE = 'Hyperscape keeps running in the tray to host your sites; turn this off in Hyperscape ▾'
 const CIRCLES = new Set(['circles.list', 'circles.members', 'circles.invite', 'circles.rename', 'circles.setRole', 'circles.remove', 'circles.leave', 'holding.get', 'holding.set'])
 
 // Sent to the frame as SVG paths (one 1×1 run a row), so they keep currentColor.
@@ -134,7 +134,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
   const glyphs = readGlyphs()
   nativeTheme.themeSource = data.settings.theme
   Menu.setApplicationMenu(null) // no File/Edit/View: copy, paste and undo still work in pages (Windows, Linux)
-  const win = new BaseWindow({ width: 1280, height: 820, minWidth: 560, minHeight: 360, frame: false, title: 'HyperBrowser', backgroundColor: '#ffffff' })
+  const win = new BaseWindow({ width: 1280, height: 820, minWidth: 560, minHeight: 360, frame: false, title: 'Hyperscape', backgroundColor: '#ffffff' })
   const frame = new WebContentsView({
     webPreferences: { preload: path.join(HERE, 'frame-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false }
   })
@@ -314,7 +314,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
     const fresh = items.filter((x) => x.place !== lookedPlace && x.popup !== false)
     if (!fresh.length || !Notification.isSupported()) return
     /** @param {Note} x */
-    const title = (x) => (notes.apps.find((a) => a.key === x.app)?.title || 'HyperBrowser')
+    const title = (x) => (notes.apps.find((a) => a.key === x.app)?.title || 'Hyperscape')
     /** @param {string} place @param {string} head @param {string} body @param {Note | null} item */
     const show = (place, head, body, item) => {
       popups.get(place)?.close()
@@ -325,7 +325,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
       popups.set(place, n)
       popupsShown++
     }
-    if (summary) return show('*', 'HyperBrowser', summary.count + ' new notifications', null)
+    if (summary) return show('*', 'Hyperscape', summary.count + ' new notifications', null)
     /** @type {Map<string, Note[]>} */
     const byPlace = new Map()
     for (const x of fresh) byPlace.set(x.place, [...(byPlace.get(x.place) || []), x])
@@ -886,5 +886,5 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
     keepSite(key, true)
   }
   return { win, inspect, show, devices, i2p: (/** @type {FrameState['i2p']} */ state) => { i2p = state; push() }, circles: circlesChanged, joinCircle, joined: joinedNow, open: openKey, installed, install, notify: (/** @type {Parameters<typeof notify>[0]} */ d) => notify(d).catch(() => {}),
-    notice: (/** @type {string} */ text) => { if (tray) tray.notice(text); else if (Notification.isSupported()) new Notification({ title: 'HyperBrowser', body: text }).show() }, looked: () => looked().catch(() => {}), dock, undock: (/** @type {WebContents} */ wc) => undock(tabs.find((t) => t.wc === wc)) }
+    notice: (/** @type {string} */ text) => { if (tray) tray.notice(text); else if (Notification.isSupported()) new Notification({ title: 'Hyperscape', body: text }).show() }, looked: () => looked().catch(() => {}), dock, undock: (/** @type {WebContents} */ wc) => undock(tabs.find((t) => t.wc === wc)) }
 }

@@ -45,7 +45,7 @@ export function startTray ({ rpc, show, quit }) {
   let menu = null
   const draw = () => {
     menu = Menu.buildFromTemplate([
-      { label: 'Open HyperBrowser', click: show },
+      { label: 'Open Hyperscape', click: show },
       { label: status, enabled: false },
       { type: 'separator' },
       { label: 'Quit', click: quit }
@@ -56,7 +56,7 @@ export function startTray ({ rpc, show, quit }) {
     const s = 'hosting ' + sites + (sites === 1 ? ' site' : ' sites')
     if (s !== status) { status = s; draw() }
   }, () => {})
-  tray.setToolTip('HyperBrowser')
+  tray.setToolTip('Hyperscape')
   tray.on('click', show) // Windows: a click on the icon; the menu is on right-click
   draw()
   poll()
@@ -68,14 +68,14 @@ export function startTray ({ rpc, show, quit }) {
     mark (n) {
       if ((n > 0) !== (unread > 0)) tray.setImage(n > 0 ? marked : image)
       unread = n
-      tray.setToolTip(n > 0 ? `HyperBrowser: ${n} new` : 'HyperBrowser')
+      tray.setToolTip(n > 0 ? `Hyperscape: ${n} new` : 'Hyperscape')
     },
     /** @param {string} label */
     item: (label) => /** @type {import('electron').Menu} */ (menu).items.find((i) => i.label === label), // drawn at once
     /** @param {string} text */
     notice (text) {
-      if (process.platform === 'win32') tray.displayBalloon({ icon: image, title: 'HyperBrowser', content: text })
-      else if (Notification.isSupported()) new Notification({ title: 'HyperBrowser', body: text }).show()
+      if (process.platform === 'win32') tray.displayBalloon({ icon: image, title: 'Hyperscape', content: text })
+      else if (Notification.isSupported()) new Notification({ title: 'Hyperscape', body: text }).show()
     },
     destroy () {
       clearInterval(timer)

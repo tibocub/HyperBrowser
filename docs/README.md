@@ -1,6 +1,6 @@
 # Documentation
 
-How each part of HyperBrowser works, for developers. The big picture is in the [README](../README.md); how to
+How each part of Hyperscape works, for developers. The big picture is in the [README](../README.md); how to
 set up and test is in [CONTRIBUTING.md](../CONTRIBUTING.md). User documentation is the official site,
 `sites/home`.
 
@@ -13,7 +13,7 @@ set up and test is in [CONTRIBUTING.md](../CONTRIBUTING.md). User documentation 
 | [chat.md](chat.md) | Contacts and Chat |
 | [files.md](files.md) | the Files app: the adapter's contract (the real `hyper.files` or the mock), structure, virtual scrolling, seeding controls, responsive layout, tests, perf |
 | [ide.md](ide.md) | the Hyper IDE: using it, and how it is made |
-| [home-site.md](home-site.md) | the official site: building, publishing in HyperBrowser and on GitHub Pages |
+| [home-site.md](home-site.md) | the official site: building, publishing in Hyperscape and on GitHub Pages |
 | [helper.md](helper.md) | the always-on helper for a server |
 | [packaging.md](packaging.md) | building, releasing, installing and updating |
 | [router.md](router.md) | the I2P router: the i2pd addon, its process and supervisor, builds and the Defender scan, soak |

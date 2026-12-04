@@ -3,7 +3,7 @@
 import c from 'compact-encoding'
 import b4a from 'b4a'
 
-const PROTOCOL = 'hyperbrowser/live'
+const PROTOCOL = 'hyperscape/live'
 const EMPTY = b4a.alloc(0)
 const JOIN = 0
 const LEAVE = 1

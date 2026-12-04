@@ -1,7 +1,7 @@
-# HyperBrowser
+# Hyperscape
 
 A peer-to-peer browser. A site lives with its owner and its visitors, not on a server: you open it by its key
-(or a name such as `blog@bobsDNS`), and every visitor helps serve it. HyperBrowser comes with its own apps,
+(or a name such as `blog@bobsDNS`), and every visitor helps serve it. Hyperscape comes with its own apps,
 built as ordinary sites: a forum, Chat, Contacts, an app store and an IDE for making sites.
 
 <!-- TODO: screenshot of the desktop and a site open in a tab (docs/screenshot.png) -->
@@ -10,14 +10,14 @@ Status: early. Windows and Linux; macOS builds but is untested.
 
 ## Quick start
 
-HyperBrowser depends on sibling checkouts (`file:` dependencies). Put them side by side in one folder:
+Hyperscape depends on sibling checkouts (`file:` dependencies). Put them side by side in one folder:
 
 ```
 P2P/
   swarmwire/   hypergraph/   SwarmFS/   hyperDNS/   HyperMD/   HyperBrowser/
 ```
 
-Run `npm install` in each, in that order (each one's `file:` dependencies first), then in `HyperBrowser`:
+Run `npm install` in each, in that order (each one's `file:` dependencies first), then in `Hyperscape`:
 
 ```bash
 npm start
@@ -40,7 +40,7 @@ More on the tests, and on temp folders: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Types
 
-HyperBrowser is plain JavaScript typed with JSDoc and checked by TypeScript in strict mode
+Hyperscape is plain JavaScript typed with JSDoc and checked by TypeScript in strict mode
 (`npm run typecheck`), with nothing to compile; editors show the types as you write. The site API a page gets,
 `window.hyper`, is typed in [sites/hyper.d.ts](sites/hyper.d.ts): a site's own editor reads it too
 ([docs/site-api.md](docs/site-api.md), "Types for your site").

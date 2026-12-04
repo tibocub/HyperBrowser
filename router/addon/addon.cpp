@@ -62,7 +62,7 @@ static napi_value start (napi_env env, napi_callback_info info) {
     a = {"i2pd", "--datadir=" + d, "--log=file", "--logfile=" + d + "/i2pd.log", "--loglevel=warn",
          "--sam.enabled=true", "--sam.address=127.0.0.1", "--sam.port=" + std::to_string(num(env, port)),
          "--http.enabled=false", "--httpproxy.enabled=false", "--socksproxy.enabled=false",
-         "--i2pcontrol.enabled=false", "--bob.enabled=false", "--i2cp.enabled=false", "--upnp.name=HyperBrowser"};
+         "--i2pcontrol.enabled=false", "--bob.enabled=false", "--i2cp.enabled=false", "--upnp.name=Hyperscape"};
     napi_value v;
     // port: the router's TCP and UDP port; without it i2pd picks a new one at every start, so no firewall rule holds
     if ((v = prop(env, argv[0], "port"))) a.push_back("--port=" + std::to_string(num(env, v)));

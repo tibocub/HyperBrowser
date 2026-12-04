@@ -1,6 +1,6 @@
 {
-  "title": "HyperBrowser Forum",
-  "description": "Forums anyone can start; the official HyperBrowser forum.",
+  "title": "Hyperscape Forum",
+  "description": "Forums anyone can start; the official Hyperscape forum.",
   "entry": "index.html",
   "icon": "icon.svg",
   "permissions": ["space", "notifications"],

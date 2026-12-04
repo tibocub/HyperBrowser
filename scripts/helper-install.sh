@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Installs, or updates, the HyperBrowser helper on Ubuntu 24.04 x86_64 (docs/helper.md):
+# Installs, or updates, the Hyperscape helper on Ubuntu 24.04 x86_64 (docs/helper.md):
 #   sudo bash helper-install.sh
-# A `hyperbrowser` system user with no login, the code in /opt/hyperbrowser (HyperBrowser and the engine's
+# A `hyperscape` system user with no login, the code in /opt/hyperscape (Hyperscape and the engine's
 # file: dependencies beside it, as on a developer's machine), `npm ci --omit=dev` in each (`npm install` without
 # a lockfile), and the systemd service enabled and (re)started. Once package.json has the release channel ("upgrade"),
 # also Pear and a second service seeding that channel. Run it again to update. HB_GITHUB: where the repos are cloned from.
 set -euo pipefail
 
-ROOT=/opt/hyperbrowser
-HOME_DIR=/var/lib/hyperbrowser # the user's: its config (~/.config) and engine folder (~/.local/share)
+ROOT=/opt/hyperscape
+HOME_DIR=/var/lib/hyperscape # the user's: its config (~/.config) and engine folder (~/.local/share)
 GITHUB=${HB_GITHUB:-https://github.com/tibocub}
 REPOS="swarmwire hypergraph SwarmFS hyperDNS HyperBrowser" # each one's file: dependencies first
-NAME=hyperbrowser
+NAME=hyperscape
 
 if [ "$(id -u)" != 0 ]; then echo "Run it with sudo." >&2; exit 1; fi
 
@@ -21,8 +21,8 @@ if [ "${1:-}" = --purge ]; then
   shift
   purge () { sudo -u "$NAME" -H node "$ROOT/HyperBrowser/engine/cli.js" purge --helper "$@"; }
   if [[ " $* " != *" --yes "* ]]; then purge "$@"; exit; fi
-  units=hyperbrowser-helper
-  if systemctl cat hyperbrowser-seed >/dev/null 2>&1; then units="$units hyperbrowser-seed"; fi
+  units=hyperscape-helper
+  if systemctl cat hyperscape-seed >/dev/null 2>&1; then units="$units hyperscape-seed"; fi
   systemctl stop $units
   status=0
   purge "$@" || status=$?
@@ -61,21 +61,21 @@ done
 ADDON="$ROOT/HyperBrowser/router/prebuilds/linux-x64/i2pd.node"
 [ -f "$ADDON" ] || echo "No I2P router addon at $ADDON (not in git, docs/helper.md): the helper runs without I2P."
 
-install -m 644 "$ROOT/HyperBrowser/scripts/hyperbrowser-helper.service" /etc/systemd/system/hyperbrowser-helper.service
+install -m 644 "$ROOT/HyperBrowser/scripts/hyperscape-helper.service" /etc/systemd/system/hyperscape-helper.service
 systemctl daemon-reload
-systemctl enable hyperbrowser-helper
-systemctl restart hyperbrowser-helper
+systemctl enable hyperscape-helper
+systemctl restart hyperscape-helper
 
 LINK=$(cd "$ROOT/HyperBrowser" && node -p "require('./package.json').upgrade || ''")
 if [[ "$LINK" =~ ^pear://[a-z0-9]+$ ]]; then
   command -v pear >/dev/null || npm i -g pear --no-audit --no-fund
   as pear help >/dev/null || true # its first run downloads Pear itself into the user's home; seed's log shows a failure
-  echo "HB_RELEASE_LINK=$LINK" > /etc/default/hyperbrowser-seed
-  install -m 644 "$ROOT/HyperBrowser/scripts/hyperbrowser-seed.service" /etc/systemd/system/hyperbrowser-seed.service
+  echo "HB_RELEASE_LINK=$LINK" > /etc/default/hyperscape-seed
+  install -m 644 "$ROOT/HyperBrowser/scripts/hyperscape-seed.service" /etc/systemd/system/hyperscape-seed.service
   systemctl daemon-reload
-  systemctl enable hyperbrowser-seed
-  systemctl restart hyperbrowser-seed
-  echo "The release seeder runs ($LINK). Its log: journalctl -u hyperbrowser-seed -f"
+  systemctl enable hyperscape-seed
+  systemctl restart hyperscape-seed
+  echo "The release seeder runs ($LINK). Its log: journalctl -u hyperscape-seed -f"
 elif [ -n "$LINK" ]; then
   echo "package.json's \"upgrade\" is not a pear:// link ($LINK): the release seeder is not installed." >&2
 else
@@ -83,6 +83,6 @@ else
 fi
 
 echo
-echo "The helper runs. Its log: journalctl -u hyperbrowser-helper -f"
-echo "Its config: $HOME_DIR/.config/hyperbrowser-helper.conf (written at its first start; read again on change)"
+echo "The helper runs. Its log: journalctl -u hyperscape-helper -f"
+echo "Its config: $HOME_DIR/.config/hyperscape-helper.conf (written at its first start; read again on change)"
 echo "Join a circle: add a line  join = hg:...  there (sudo -u $NAME nano <that file>)"

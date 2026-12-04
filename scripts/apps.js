@@ -8,7 +8,7 @@ import { publish } from '../engine/publish.js'
 /** @type {App[]} */
 export const APPS = [
   { id: 'preset:hb', folder: 'out/home' },
-  { id: 'preset:forum', folder: 'sites/forum', instance: 'HyperBrowser' },
+  { id: 'preset:forum', folder: 'sites/forum', instance: 'Hyperscape' },
   { id: 'preset:apps', folder: 'sites/apps', store: true },
   { id: 'preset:chat', folder: 'sites/chat' },
   { id: 'preset:contacts', folder: 'sites/contacts' },

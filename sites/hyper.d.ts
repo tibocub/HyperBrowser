@@ -1,8 +1,8 @@
-// The site API: `window.hyper`, as HyperBrowser gives it to a page (shell/site-preload.cjs) and its engine answers it
+// The site API: `window.hyper`, as Hyperscape gives it to a page (shell/site-preload.cjs) and its engine answers it
 // (engine/index.js). For site authors: reference this file from a site's jsconfig.json, or with
 // /// <reference path="hyper.d.ts" />, to have every call checked and completed by the editor.
 //
-// A page gets `window.hyper` only in HyperBrowser, and only when its site.json has "permissions": ["space"]:
+// A page gets `window.hyper` only in Hyperscape, and only when its site.json has "permissions": ["space"]:
 // test for it before using it. Every call is a promise. A refused call rejects with a plain
 // `{ name: 'HyperError', code, message }` (Hyper.Failure), never an Error: read `err.code`.
 // What comes back is plain data (JSON values and Uint8Array bytes): no methods, no classes.
@@ -328,7 +328,7 @@ declare namespace Hyper {
   interface FilesSpace { key: Key, name: string, role: string, members: number, online: number, state: 'ok' | 'offline' }
   interface FilesEntry { id: string, kind: 'folder' | 'file', name: string, parent: string, size: number | null, hash?: string, mtime: number | null, by: { identity: Key, name: string } | null, seeders?: number | null, holders: Array<{ device: Key, identity?: Key, name: string, online: boolean, path?: string }> }
   interface FilesLink { path: string, space: Key, folder: string, mode?: 'all' | 'chosen', paused: null | 'missing' | 'mass-delete' | 'removed' | 'in-bin', blocked?: Array<{ path: string, folder: string }> }
-  /** The whole API: the site's own space, its app's instances, and HyperBrowser's services. */
+  /** The whole API: the site's own space, its app's instances, and Hyperscape's services. */
   interface Site extends Place {
     /** An instance of this app (a forum, a conversation), by its key. */
     instance (key: Key): Place
@@ -367,7 +367,7 @@ declare namespace Hyper {
     projects: {
       list (): Promise<Project[]>
       create (name: string): Promise<Project>
-      /** HyperBrowser asks the person to pick the folder: a page never names a path. */
+      /** Hyperscape asks the person to pick the folder: a page never names a path. */
       openFolder (): Promise<Project>
       /** A new project with a copy of a site's pages. */
       openCopy (site: Key): Promise<Project>
@@ -399,7 +399,7 @@ declare namespace Hyper {
     }
     /**
      * Needs "files" in site.json's permissions, and the person's yes. The Files app's adapter (sites/files/lib/api.js)
-     * has this shape. A page never names a path: addFiles, addFolder and link show HyperBrowser's dialogs, drop takes File objects.
+     * has this shape. A page never names a path: addFiles, addFolder and link show Hyperscape's dialogs, drop takes File objects.
      */
     files: {
       spaces (): Promise<FilesSpace[]>
@@ -421,7 +421,7 @@ declare namespace Hyper {
       /** Fetches into the cache, then the system opens it; opened is false for an executable type (only shown in its folder). */
       open (space: Key, id: string): Promise<{ path: string, opened: boolean }>
       reveal (space: Key, id: string): Promise<true>
-      /** Copies the files (a folder: its files, same structure) to a folder the person picks in HyperBrowser's dialog; `cancel` of any id stops it. CANCELLED if no folder is picked. */
+      /** Copies the files (a folder: its files, same structure) to a folder the person picks in Hyperscape's dialog; `cancel` of any id stops it. CANCELLED if no folder is picked. */
       download (space: Key, ids: string[]): Promise<{ path: string, count: number }>
       /** Stops the fetch of that entry, or the import (addFiles, addFolder, drop) whose progress event had that id. */
       cancel (id: string): Promise<true>
@@ -481,7 +481,7 @@ declare namespace Hyper {
        */
       on (event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed' | 'bandwidth', fn: (data: any) => void): Unsubscribe
     }
-    /** Any site, through HyperBrowser: opening needs a click on the page; a request, the person's yes. */
+    /** Any site, through Hyperscape: opening needs a click on the page; a request, the person's yes. */
     people: {
       /** Opens your conversation with them (Contacts, if they are not a friend). false without a click. */
       chat (identity: Key): Promise<boolean>
@@ -512,6 +512,6 @@ declare namespace Hyper {
 }
 
 interface Window {
-  /** The site API: only in HyperBrowser, for a site whose site.json asks for "space". */
+  /** The site API: only in Hyperscape, for a site whose site.json asks for "space". */
   hyper?: Hyper.Site
 }

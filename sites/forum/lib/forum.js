@@ -35,7 +35,7 @@ export const SECURE_TEXT = 'New keys now, and a new address its members follow b
 export const FORGET_TEXT = "Also delete everything written before now, on every member's device. Copies others already took can't be recalled."
 export const TRIM_TEXT = "Older posts are deleted on every member's device and every copy your circles keep. Copies others already took can't be recalled."
 export const SUGGEST_SECURE = "They can no longer read what comes next. To also hide who joins and posts from now on: Secure this place."
-export const RENEW_WAITING = "Keep HyperBrowser open until another admin's device has joined."
+export const RENEW_WAITING = "Keep Hyperscape open until another admin's device has joined."
 const DAY = 24 * 3600e3
 /** @type {Record<string, number>} */
 const UNITS = { days: DAY, weeks: 7 * DAY, months: 30 * DAY, years: 365 * DAY }

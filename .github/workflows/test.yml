@@ -1,5 +1,5 @@
 # The full suite on Linux and Windows, Node and Bare, as four parallel jobs.
-# HyperBrowser links ../hypergraph, ../hyperDNS, ../SwarmFS (which links
+# Hyperscape links ../hypergraph, ../hyperDNS, ../SwarmFS (which links
 # ../swarmwire) and ../HyperMD (file: dependencies): they are checked out side
 # by side at their default branch, installed and their types built first, in
 # dependency order. Local runs pick tests with --quick/--merge; this runs all.

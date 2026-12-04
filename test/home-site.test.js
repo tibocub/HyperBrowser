@@ -62,10 +62,10 @@ test('the built sites/home, published, loads on a second engine', async (t) => {
   const { key } = await owner.rpc.request('site.publish', { folder: out })
 
   const opened = await visitor.rpc.request('site.open', { key })
-  t.is(opened.manifest.title, 'HyperBrowser')
+  t.is(opened.manifest.title, 'Hyperscape')
   t.is(opened.dynamic, false, 'a static site: no API')
   const entry = await visitor.rpc.request('site.read', { key, path: '' })
-  t.ok(text(entry.bytes).includes('<title>HyperBrowser</title>'), 'the entry page')
+  t.ok(text(entry.bytes).includes('<title>Hyperscape</title>'), 'the entry page')
   // every page and file the build wrote, byte for byte (dotfiles aren't part of the site)
   const all = files(out).filter((f) => !f.split('/').some((p) => p.startsWith('.')))
   for (const f of all) {

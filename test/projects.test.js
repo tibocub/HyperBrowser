@@ -79,7 +79,7 @@ test('files: create, write, read, list, rename, remove; .git and node_modules ig
   t.is(await codeOf(p('read', 'y'.repeat(52), 'index.html')), 'NOT_FOUND', 'not one of the projects')
 })
 
-test('what the project never syncs is out of reach: .git, node_modules, ignored paths, .hyperbrowser.json', async (t) => {
+test('what the project never syncs is out of reach: .git, node_modules, ignored paths, .hyperscape.json', async (t) => {
   const { p } = await ide(t)
   const { key, folder } = await p('create', 'Guarded')
   fs.mkdirSync(path.join(folder, '.git', 'hooks'), { recursive: true })
@@ -98,13 +98,13 @@ test('what the project never syncs is out of reach: .git, node_modules, ignored 
   t.is(await codeOf(p('rename', key, 'secrets/k.txt', 'b.txt')), 'NOT_ALLOWED', 'rename out of an ignored folder refused')
   t.absent(fs.existsSync(path.join(folder, '.git', 'hooks', 'pre-commit')), 'no hook written')
   t.is(fs.readFileSync(path.join(folder, 'secrets', 'k.txt'), 'utf-8'), 'k', 'the ignored file untouched')
-  fs.writeFileSync(path.join(folder, '.hyperbrowser.json'), '{}')
-  t.is(await codeOf(p('write', key, '.hyperbrowser.json', '{"site":"x"}')), 'NOT_ALLOWED', '.hyperbrowser.json: no write')
-  t.is(await codeOf(p('write', key, '.HyperBrowser.json', '{}')), 'NOT_ALLOWED', 'whatever the case')
-  t.is(await codeOf(p('remove', key, '.hyperbrowser.json')), 'NOT_ALLOWED', 'no remove')
-  t.is(await codeOf(p('rename', key, '.hyperbrowser.json', 'c.txt')), 'NOT_ALLOWED', 'no rename from it')
-  t.is(await codeOf(p('rename', key, 'a.txt', '.hyperbrowser.json')), 'NOT_ALLOWED', 'no rename onto it')
-  t.is(await read(p, key, '.hyperbrowser.json'), '{}', 'read is fine')
+  fs.writeFileSync(path.join(folder, '.hyperscape.json'), '{}')
+  t.is(await codeOf(p('write', key, '.hyperscape.json', '{"site":"x"}')), 'NOT_ALLOWED', '.hyperscape.json: no write')
+  t.is(await codeOf(p('write', key, '.Hyperscape.json', '{}')), 'NOT_ALLOWED', 'whatever the case')
+  t.is(await codeOf(p('remove', key, '.hyperscape.json')), 'NOT_ALLOWED', 'no remove')
+  t.is(await codeOf(p('rename', key, '.hyperscape.json', 'c.txt')), 'NOT_ALLOWED', 'no rename from it')
+  t.is(await codeOf(p('rename', key, 'a.txt', '.hyperscape.json')), 'NOT_ALLOWED', 'no rename onto it')
+  t.is(await read(p, key, '.hyperscape.json'), '{}', 'read is fine')
   await p('write', key, '.swarmfsignore', 'dist/\n')
   const rules = fs.readFileSync(path.join(folder, '.swarmfsignore'), 'utf-8')
   t.ok(rules.includes('.git/') && rules.includes('node_modules/') && rules.includes('dist/'), 'the ignore file keeps .git/ and node_modules/: ' + JSON.stringify(rules))
@@ -171,7 +171,7 @@ test('publish: refused with a broken site.json; versions; visitors get each; rol
   fs.writeFileSync(path.join(folder, 'node_modules', 'x', 'i.js'), 'dep')
   const first = await p('publish', project)
   t.ok(first.created && first.version === 1, 'the site made, version 1')
-  t.is(JSON.parse(fs.readFileSync(path.join(folder, '.hyperbrowser.json'))).site, first.site, 'the project names its site')
+  t.is(JSON.parse(fs.readFileSync(path.join(folder, '.hyperscape.json'))).site, first.site, 'the project names its site')
   t.is((await p('list'))[0].site, first.site)
 
   const visitor = await engine(t)
@@ -179,7 +179,7 @@ test('publish: refused with a broken site.json; versions; visitors get each; rol
   const page = (p2) => visitor.rpc.request('site.read', { key: first.site, path: p2, timeout: 5000 }).then((r) => text(r.bytes), (err) => err.code)
   t.is(await page(''), 'v1', 'a visitor reads it')
   t.is(await page('node_modules/x/i.js'), 'NOT_FOUND', 'node_modules not published')
-  t.is(await page('.hyperbrowser.json'), 'NOT_FOUND', 'nor the project file')
+  t.is(await page('.hyperscape.json'), 'NOT_FOUND', 'nor the project file')
 
   await p('write', project, 'index.html', 'v2')
   await p('write', project, 'about.html', 'about')

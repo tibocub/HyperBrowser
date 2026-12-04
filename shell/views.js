@@ -16,7 +16,7 @@ const THEME = fs.readFileSync(path.join(HERE, 'ui', 'theme.css'), 'utf-8')
   .replace(/url\(fonts\/([\w.-]+)\)/g, (m, f) => 'url(data:font/woff2;base64,' + fs.readFileSync(path.join(HERE, 'ui', 'fonts', f)).toString('base64') + ')')
 
 /**
- * Before the app is ready: Chromium resolves no name, ever. HyperBrowser needs none (the engine has its own
+ * Before the app is ready: Chromium resolves no name, ever. Hyperscape needs none (the engine has its own
  * network), and DNS prefetch, WebRTC's STUN and TURN names and proxy auto-detection resolve outside webRequest.
  */
 export const resolveNoNames = () => app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND')

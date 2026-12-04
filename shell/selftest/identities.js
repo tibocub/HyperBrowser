@@ -97,7 +97,7 @@ export async function identitycheck ({ ui, ids, engine, pid, switching }) {
   ok('one engine runs, a new process', typeof pid() === 'number' && pid() !== aPid)
   const bKeys = await keys()
   ok('Work has its own identity key and device key (its swarm key pair)', !!bKeys.identity && bKeys.identity !== aKeys.identity && !!bKeys.device && bKeys.device !== aKeys.device)
-  ok('the menu and the top bar name it', await inFrame("document.getElementById('me-name').textContent + '|' + document.getElementById('hb-text').textContent") === 'Work|HyperBrowser · Work ▾')
+  ok('the menu and the top bar name it', await inFrame("document.getElementById('me-name').textContent + '|' + document.getElementById('hb-text').textContent") === 'Work|Hyperscape · Work ▾')
 
   await inFrame("document.getElementById('hb').click(); document.querySelector('#switch .item').click()")
   ok('Switch to Main: Main again, the same keys', await until(() => ids.current().id === a.id && ui() && !switching()) && JSON.stringify(await keys()) === JSON.stringify(aKeys))

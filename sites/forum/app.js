@@ -28,7 +28,7 @@ import * as icon from './lib/icon.js'
 
 const app = /** @type {HTMLElement} */ (document.getElementById('app'))
 const at = new URLSearchParams(location.search).get('instance')
-// in HyperBrowser only (start() checks): the forum shown, and the site API of the app itself
+// in Hyperscape only (start() checks): the forum shown, and the site API of the app itself
 const hyper = /** @type {Hyper.Place} */ (window.hyper && at ? window.hyper.instance(at) : null)
 const site = /** @type {Hyper.Site} */ (window.hyper)
 /** @type {Record<string, string>} */
@@ -78,13 +78,13 @@ const about = {}
 
 
 start().catch((err) => {
-  app.replaceChildren(h('div', { class: 'desk' }, windowBox('HyperBrowser Forum', h('p', { class: 'pad' },
+  app.replaceChildren(h('div', { class: 'desk' }, windowBox('Hyperscape Forum', h('p', { class: 'pad' },
     err.code === 'NOT_ALLOWED' ? 'This forum needs your identity to show who wrote what. Reload the page to be asked again.' : 'The forum could not start: ' + (err.code || '') + ' ' + err.message))))
 })
 
 async function start () {
   if (!window.hyper) {
-    app.replaceChildren(windowBox('HyperBrowser Forum', h('p', { class: 'pad' }, 'Open this forum in HyperBrowser: it lives on its members\' computers, not on a server.')))
+    app.replaceChildren(windowBox('Hyperscape Forum', h('p', { class: 'pad' }, 'Open this forum in Hyperscape: it lives on its members\' computers, not on a server.')))
     return
   }
   if (!hyper) return startPage()
@@ -898,7 +898,7 @@ function membersPage () {
     h('div', { class: 'thread' },
       admin ? h('div', { class: 'invite' },
         h('h3', {}, 'Invite someone'),
-        h('p', { class: 'small' }, 'They paste the link into HyperBrowser\'s address field. Someone with the right to let people in must be online then.'),
+        h('p', { class: 'small' }, 'They paste the link into Hyperscape\'s address field. Someone with the right to let people in must be online then.'),
         h('div', { class: 'row-end start' },
           h('button', { class: 'btn', onclick: () => act(async () => { ui.invite = { link: await f.invite({ uses: 1 }), uses: 1 } }) }, 'Invite one person'),
           h('button', { class: 'link', onclick: () => act(async () => { ui.invite = { link: await f.invite({ uses: 10 }), uses: 10 } }) }, 'A link for 10 people')),
@@ -947,7 +947,7 @@ async function startPage () {
       h('div', { class: 'thread' },
         h('h3', {}, 'Your forums'),
         s.forums === null ? h('p', {}, 'Loading…') : s.forums.length ? h('ul', { class: 'members' }, ...s.forums.map(forumRow)) : h('p', { class: 'small' }, 'None yet.'),
-        official ? h('p', {}, h('a', { href: '?instance=' + official }, 'The official HyperBrowser forum')) : null,
+        official ? h('p', {}, h('a', { href: '?instance=' + official }, 'The official Hyperscape forum')) : null,
         ...joinForms(s, run, open)),
       status('Forums made with this app', ''))))
   }

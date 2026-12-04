@@ -17,7 +17,7 @@ import phrase from 'hypergraph/lib/phrase.js'
 
 /** @typedef {{ id: string, apps: Array<{ key: string, id?: string }> }} Bundle The apps the build bundled (bundle.json). */
 
-const ANSWERS = 'hyperbrowser/identity'
+const ANSWERS = 'hyperscape/identity'
 const KEY = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/
 // addProtocol and memberConnections can't cross to a page.
 const CALLS = new Set(['put', 'get', 'edit', 'del', 'query', 'since', 'linked', 'count', 'sum', 'members', 'decisions', 'tags',
@@ -31,11 +31,11 @@ const CONTACTS = new Set(['contacts.me', 'contacts.setMe', 'contacts.list', 'con
   'contacts.decline', 'contacts.remove', 'contacts.rename', 'contacts.link', 'contacts.add', 'contacts.circles', 'contacts.inviteToCircle', 'contacts.chats', 'contacts.inviteToSpace', 'contacts.joinSpaceInvite'])
 const NOTIFY = new Set(['notifications.unread', 'notifications.follow', 'notifications.unfollow', 'notifications.follows'])
 const SINCE_MAX = 1000
-const PERMITS = 'hyperbrowser/permissions'
-const APP_PREFIX = 'hyperbrowser/app/'
+const PERMITS = 'hyperscape/permissions'
+const APP_PREFIX = 'hyperscape/app/'
 const INSTANCES_MAX = 1000
-const INSTALLED = 'hyperbrowser/installed/'
-const MINE_PREFIX = 'hyperbrowser/site/'
+const INSTALLED = 'hyperscape/installed/'
+const MINE_PREFIX = 'hyperscape/site/'
 // Capped: every device of the person replicates it, and site code is untrusted. The forum uses ~45 KB.
 const MINE_VALUE_MAX = 64 * 1024
 const MINE_SITE_MAX = 1024 * 1024
@@ -563,7 +563,7 @@ export function start (ipc) {
     } catch (err) {
       failed = /** @type {CodedError} */ (err) // NOT_FOUND: a space that isn't a site, refused below
     }
-    // a circle's invite is joined through HyperBrowser only: a page's join of one is left at once (its one
+    // a circle's invite is joined through Hyperscape only: a page's join of one is left at once (its one
     // use is spent: hypergraph can't tell a circle's link before redeeming it)
     const circle = sfs.hg.spaces().find((x) => !before.has(x.key) && !x.parent && isCircle(x.key))
     if (failed && failed.code !== 'NOT_FOUND' && !circle) throw failed

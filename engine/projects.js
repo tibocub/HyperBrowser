@@ -6,8 +6,8 @@ import { compile, ignored } from 'swarmfs/lib/ignore.js'
 import { rootOf, BIN } from 'swarmfs/lib/types.js'
 import { parseManifest, readManifest, sitePath } from './manifest.js'
 
-const LIST = 'hyperbrowser/projects'
-const PROJECT = '.hyperbrowser.json'
+const LIST = 'hyperscape/projects'
+const PROJECT = '.hyperscape.json'
 const IGNORE = '.swarmfsignore'
 const ALWAYS = ['.git/', 'node_modules/'] // each device keeps its own
 const NAME_MAX = 64
@@ -181,7 +181,7 @@ export function projects ({ sfs, dir, root, visit, tell, forget }) {
       case 'preview': return one(() => preview(a))
       case 'resetPreview': return one(() => preview(a, true))
       case 'invite': return invite(a)
-      case 'inviteContact': return tell(b, `Edit "${(await all())[a]?.name}" with me in HyperBrowser: ${(await invite(a)).link}`)
+      case 'inviteContact': return tell(b, `Edit "${(await all())[a]?.name}" with me in Hyperscape: ${(await invite(a)).link}`)
       case 'members': await project(a); return sfs.space(a).members()
       case 'status': return status(a)
       case 'leave': return one(() => leave(a, b))
@@ -333,7 +333,7 @@ export function projects ({ sfs, dir, root, visit, tell, forget }) {
     if (lower.split('/').some((s) => s === '.git' || s === 'node_modules') || [rel, lower].some((x) => ignored(rules, x, false) || ignored(rules, x, true))) {
       throw error('NOT_ALLOWED', 'the project does not sync ' + rel + ': a page may not reach it')
     }
-    if (write && lower === PROJECT) throw error('NOT_ALLOWED', PROJECT + ' is written by HyperBrowser only')
+    if (write && lower === PROJECT) throw error('NOT_ALLOWED', PROJECT + ' is written by Hyperscape only')
   }
 
   /** @param {string} folder */

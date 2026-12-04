@@ -87,7 +87,7 @@ import { createMock } from './mock.js'
 export { ApiError, errorText, codeOf } from './logic.js'
 
 /**
- * The adapter: the real `hyper.files` when HyperBrowser gives one (038), else the mock.
+ * The adapter: the real `hyper.files` when Hyperscape gives one (038), else the mock.
  * @param {{ mock?: import('./mock.js').MockOptions }} [o]
  * @returns {Api}
  */

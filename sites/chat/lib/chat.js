@@ -50,7 +50,7 @@ export function deviceNotices (members, nameOf) {
   }
   return out.sort((a, b) => a.at - b.at)
 }
-export const RENEW_WAITING = "Keep HyperBrowser open until another admin's device has joined."
+export const RENEW_WAITING = "Keep Hyperscape open until another admin's device has joined."
 const DAY = 24 * 3600e3
 /** @type {Record<string, number>} */
 const UNITS = { days: DAY, weeks: 7 * DAY, months: 30 * DAY, years: 365 * DAY }

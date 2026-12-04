@@ -1,4 +1,4 @@
-const hyper = /** @type {Hyper.Site} */ (window.hyper) // undefined outside HyperBrowser: checked first
+const hyper = /** @type {Hyper.Site} */ (window.hyper) // undefined outside Hyperscape: checked first
 const root = /** @type {HTMLElement} */ (document.getElementById('app'))
 /** @type {Hyper.Record[]} */
 let apps = [] // the store's: key, title, about, icon, order
@@ -6,7 +6,7 @@ let apps = [] // the store's: key, title, about, icon, order
 const installed = new Map()
 let notice = ''
 
-if (!hyper) root.replaceChildren(h('p', {}, 'Open Apps in HyperBrowser.'))
+if (!hyper) root.replaceChildren(h('p', {}, 'Open Apps in Hyperscape.'))
 else {
   hyper.query('app').live(({ items }) => {
     apps = items.slice().sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || String(a.title).localeCompare(b.title))

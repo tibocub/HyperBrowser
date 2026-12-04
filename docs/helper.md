@@ -1,9 +1,9 @@
 # The helper
 
-An always-on HyperBrowser engine for a server (a VPS): it joins your circles like a person and holds their spaces,
+An always-on Hyperscape engine for a server (a VPS): it joins your circles like a person and holds their spaces,
 so two people who are never online together still get each other's messages, and it keeps the official apps online
 24/7. It has **its own identity** (never one of your devices) and no owner key: it gets new app versions like any
-HyperBrowser does, live. Command line only, managed over SSH; no open ports (Hyperswarm finds its peers).
+Hyperscape does, live. Command line only, managed over SSH; no open ports (Hyperswarm finds its peers).
 
 ## Install (Ubuntu 24.04, x86_64)
 
@@ -24,10 +24,10 @@ Or paste this line directly:
 curl -L https://raw.githubusercontent.com/tibocub/HyperBrowser/refs/heads/main/scripts/helper-install.sh | sudo bash
 ```
 
-It makes a `hyperbrowser` system user (no login, home `/var/lib/hyperbrowser`), clones HyperBrowser and the
-engine's own dependencies beside it into `/opt/hyperbrowser` (`swarmwire`, `hypergraph`, `SwarmFS`, `hyperDNS`: `file:`
+It makes a `hyperscape` system user (no login, home `/var/lib/hyperscape`), clones Hyperscape and the
+engine's own dependencies beside it into `/opt/hyperscape` (`swarmwire`, `hypergraph`, `SwarmFS`, `hyperDNS`: `file:`
 dependencies, as on a developer's machine; `HB_GITHUB=<url>` clones from elsewhere), runs `npm ci --omit=dev` in
-each (no Electron), and installs, enables and starts `scripts/hyperbrowser-helper.service` (systemd: starts at boot,
+each (no Electron), and installs, enables and starts `scripts/hyperscape-helper.service` (systemd: starts at boot,
 restarted on failure, stopped with SIGTERM, which closes the engine cleanly).
 
 With 1 GB of RAM or less, `npm ci` runs out of memory without swap: the script stops and says so. Add 2 GB first:
@@ -37,19 +37,19 @@ sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapf
 ```
 
 The I2P router addon is not in git: put `router/prebuilds/linux-x64/i2pd.node` (the `router-linux-x64` artifact of the
-router workflow, [router.md](router.md)) in `/opt/hyperbrowser/HyperBrowser/`, owned by `hyperbrowser`. Without it the
+router workflow, [router.md](router.md)) in `/opt/hyperscape/HyperBrowser/`, owned by `hyperscape`. Without it the
 script warns, and the helper runs on the regular network only.
 
 Once `package.json` has the release channel (`"upgrade"`, see [packaging.md](packaging.md)), the script also installs
-Pear (`npm i -g pear`) and a second service, `scripts/hyperbrowser-seed.service`, which runs `pear seed <channel>` so
-new HyperBrowser versions stay downloadable while your PC is off. The channel is written to
-`/etc/default/hyperbrowser-seed`; it needs no key. Its log: `journalctl -u hyperbrowser-seed -f`.
+Pear (`npm i -g pear`) and a second service, `scripts/hyperscape-seed.service`, which runs `pear seed <channel>` so
+new Hyperscape versions stay downloadable while your PC is off. The channel is written to
+`/etc/default/hyperscape-seed`; it needs no key. Its log: `journalctl -u hyperscape-seed -f`.
 
 **Updating**: run the script again (it `git pull`s each repo, `npm ci`s and restarts the service). By hand:
 
 ```bash
-cd /opt/hyperbrowser/HyperBrowser && sudo -u hyperbrowser git pull && sudo -u hyperbrowser npm ci --omit=dev
-sudo systemctl restart hyperbrowser-helper
+cd /opt/hyperscape/HyperBrowser && sudo -u hyperscape git pull && sudo -u hyperscape npm ci --omit=dev
+sudo systemctl restart hyperscape-helper
 ```
 
 ## Run it by hand
@@ -59,21 +59,21 @@ node engine/cli.js helper [--config <file>] [--dir <folder>] [--join hg:...]
 ```
 
 It stays online until Ctrl+C (SIGINT) or SIGTERM and logs to stdout (the journal under systemd:
-`journalctl -u hyperbrowser-helper -f`).
+`journalctl -u hyperscape-helper -f`).
 
 ## The config file
 
-`~/.config/hyperbrowser-helper.conf` (`--config` for another; under the service:
-`/var/lib/hyperbrowser/.config/hyperbrowser-helper.conf`). Missing, it is written with every setting commented out
+`~/.config/hyperscape-helper.conf` (`--config` for another; under the service:
+`/var/lib/hyperscape/.config/hyperscape-helper.conf`). Missing, it is written with every setting commented out
 and its default shown. `key = value` lines, `#` comments; `join` and `seed` may be repeated. The command line wins
 over the file, the file over the defaults (a `--join` adds to the file's). An unknown setting or a bad value is
-logged and ignored. The file is **read again when it changes** (edit it as the `hyperbrowser` user:
-`sudo -u hyperbrowser nano /var/lib/hyperbrowser/.config/hyperbrowser-helper.conf`): everything applies at once,
+logged and ignored. The file is **read again when it changes** (edit it as the `hyperscape` user:
+`sudo -u hyperscape nano /var/lib/hyperscape/.config/hyperscape-helper.conf`): everything applies at once,
 except `dir`, at the next start.
 
 | Setting | Default | |
 |---|---|---|
-| `dir` | `~/.local/share/hyperbrowser-helper` | its engine folder: identity and data |
+| `dir` | `~/.local/share/hyperscape-helper` | its engine folder: identity and data |
 | `name` | `Helper (<hostname>)` | its name, as Contacts sets a person's (shown in its conversations; a circle's Members list still shows its short key, as for anyone not your contact) |
 | `upload` | none | MB per second it sends to everyone together (the most; `seed.setUploadLimit`) |
 | `share` | half the free disk at first start, at most 100 | GB for its circles; at most the free space + what it holds − 2 GB: above that, the most allowed, logged (a change under 0.1 GB is ignored: free space drifts) |
@@ -84,7 +84,7 @@ except `dir`, at the next start.
 | `i2p` | `on` | `on`: also on I2P, its own router ([I2P](#i2p)); `off`: the regular network only (restart) |
 | `port` | a new one at every start | the I2P router's port, TCP and UDP, to open in the firewall (restart) |
 
-**Joining a circle**: in HyperBrowser, your circle's **…** → Invite: paste the link as a `join = hg:…` line. Each link
+**Joining a circle**: in Hyperscape, your circle's **…** → Invite: paste the link as a `join = hg:…` line. Each link
 is used once: joined, or refused (already used, expired…), and remembered in `<dir>/helper.json`, never tried again.
 A link nobody answered (no member online) is tried again every minute. The helper doesn't answer invites. To remove
 it, remove it from the circle's Members, as a person.
@@ -125,7 +125,7 @@ built it logs
 i2p: ready, <52 letters>:1
 ```
 
-That `<address>:1` goes into `shell/i2p-bootstrap.json` (a list) so every HyperBrowser starts from it. It stays the
+That `<address>:1` goes into `shell/i2p-bootstrap.json` (a list) so every Hyperscape starts from it. It stays the
 same across restarts: its key is kept in its folder (`i2p-destination`). `i2p = off` (restart): the regular network
 only.
 
@@ -139,18 +139,18 @@ VPS, which is harmless.
 Until the open beta a data format change isn't migrated: the helper starts over instead. On a server:
 
 ```bash
-sudo bash /opt/hyperbrowser/HyperBrowser/scripts/helper-install.sh --purge        # lists what goes
-sudo bash /opt/hyperbrowser/HyperBrowser/scripts/helper-install.sh --purge --yes  # deletes it
+sudo bash /opt/hyperscape/HyperBrowser/scripts/helper-install.sh --purge        # lists what goes
+sudo bash /opt/hyperscape/HyperBrowser/scripts/helper-install.sh --purge --yes  # deletes it
 ```
 
-With `--yes` it stops `hyperbrowser-helper` (and `hyperbrowser-seed` if installed), runs
-`node engine/cli.js purge --helper --yes` as `hyperbrowser`, then starts them again: a new identity, which joins and
+With `--yes` it stops `hyperscape-helper` (and `hyperscape-seed` if installed), runs
+`node engine/cli.js purge --helper --yes` as `hyperscape`, then starts them again: a new identity, which joins and
 seeds again from the config. Everything in its engine folder (the config's `dir`) is deleted but `i2p-destination`,
 so its I2P address listed in `shell/i2p-bootstrap.json` stays; the config file stays too. `--all` deletes both.
 
-`node engine/cli.js purge` (`npm run purge`) is the same for HyperBrowser on a PC: every identity and everything
+`node engine/cli.js purge` (`npm run purge`) is the same for Hyperscape on a PC: every identity and everything
 in the app's data folder (`identities.json`, each engine folder, `Partitions`, Local Storage, the caches, `selftest-*`
-leftovers, the I2P router's data, rebuilt at the next start), never the projects in `Documents/HyperBrowser`. The
+leftovers, the I2P router's data, rebuilt at the next start), never the projects in `Documents/Hyperscape`. The
 folder is Electron's `userData` worked out without Electron (`userData()` in `engine/purge.js`). `--helper` is the
 helper's folder and config instead (`--config`, `--dir` as for `helper`).
 
@@ -161,7 +161,7 @@ data folder, the helper writes `helper.pid` in its own. A `helper.pid` naming a 
 
 ## Not yet
 
-A helper built into HyperBrowser (pairing code), answering invites, a status command, Docker, Windows or ARM
+A helper built into Hyperscape (pairing code), answering invites, a status command, Docker, Windows or ARM
 service files (ARM may just work: untested).
 
 `npm run perf:helper [-- --people 3 --minutes 1]` (`perf/helper.mjs`): the helper alone in a fresh process, joined

@@ -63,7 +63,7 @@ function query (at, args) {
 }
 
 /**
- * The API of one space; the site's own (sub and instance null) has HyperBrowser's services too.
+ * The API of one space; the site's own (sub and instance null) has Hyperscape's services too.
  * @param {string | null} sub
  * @param {string | null} [instance]
  * @returns {Hyper.Site} the site's own; a sub-space's or an instance's has only what Hyper.Space or Hyper.Place has
@@ -106,7 +106,7 @@ function api (sub, instance = null) {
       o.contacts[m] = (/** @type {unknown[]} */ ...args) => invoke({ op: 'call', ...at, method: 'contacts.' + m, args })
     }
     o.contacts.on = (/** @type {() => void} */ fn) => subscribe({ op: 'on', ...at, event: 'contacts' }, () => fn())
-    // openFolder() takes no path: HyperBrowser asks the person to pick the folder.
+    // openFolder() takes no path: Hyperscape asks the person to pick the folder.
     o.projects = {}
     for (const m of ['list', 'create', 'openFolder', 'openCopy', 'join', 'leave', 'files', 'mkdir', 'build', 'read', 'write', 'rename', 'remove', 'publish',
       'versions', 'rollBack', 'preview', 'resetPreview', 'closePreview', 'invite', 'inviteContact', 'members', 'removeMember', 'status']) {
@@ -127,7 +127,7 @@ function api (sub, instance = null) {
       o.files.seed[m] = (/** @type {unknown[]} */ ...args) => invoke({ op: 'call', ...at, method: 'files.seed.' + m, args })
     }
     o.files.on = (/** @type {string} */ event, /** @type {(data: any) => void} */ fn) => subscribe({ op: 'on', ...at, event: 'files:' + event }, fn)
-    // any site, through HyperBrowser: opening needs a click on the page; a request, the person's yes
+    // any site, through Hyperscape: opening needs a click on the page; a request, the person's yes
     o.people = {
       chat: (/** @type {unknown} */ identity) => people('chat', identity),
       contact: (/** @type {unknown} */ identity) => people('contact', identity),

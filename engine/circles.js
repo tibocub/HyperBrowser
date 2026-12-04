@@ -3,8 +3,8 @@ import fs from 'fs'
 import path from 'path'
 
 export const GB = 1e9 // hypergraph's 1 GB share is 1e9 bytes
-const LIST = 'hyperbrowser/circles' // { [circle key]: true }: hg.spaces() can't tell which spaces are circles until they are open
-const CONTACTS = 'hyperbrowser/contacts'
+const LIST = 'hyperscape/circles' // { [circle key]: true }: hg.spaces() can't tell which spaces are circles until they are open
+const CONTACTS = 'hyperscape/contacts'
 const NAME_TYPE = 'circle-name' // a rename: the latest one by the owner or an admin (hypergraph has no rename)
 /** @type {import('./types.js').TypeDeclarations} */
 const TYPES = { [NAME_TYPE]: { fields: { name: 'string' } } }
@@ -73,7 +73,7 @@ export function shareFull ({ full }, { on, used, bytes }) {
  * @param {object} opts
  * @param {import('./types.js').SwarmFS} opts.sfs
  * @param {string} opts.dir
- * @param {{ hyperbrowser (n: { id: string, text: string }): Promise<unknown> }} opts.notes
+ * @param {{ hyperscape (n: { id: string, text: string }): Promise<unknown> }} opts.notes
  * @param {import('./types.js').Emit} opts.emit
  */
 export function circles ({ sfs, dir, notes, emit }) {
@@ -191,7 +191,7 @@ export function circles ({ sfs, dir, notes, emit }) {
       local.full = next.full
       await saveLocal()
     }
-    if (next.tell) await notes.hyperbrowser({ id: 'share-full-' + Date.now(), text: 'Your share for your circles is full: the oldest copies you keep are dropped first. Give more room in Configuration.' })
+    if (next.tell) await notes.hyperscape({ id: 'share-full-' + Date.now(), text: 'Your share for your circles is full: the oldest copies you keep are dropped first. Give more room in Configuration.' })
   }
 
   async function list () {

@@ -56,11 +56,11 @@ export function spaceOf (line) {
   return { key, mode, cap: cap === '-' ? null : Math.round(Number(cap) * 1e9) }
 }
 
-export const configFile = () => path.join(os.homedir(), '.config', 'hyperbrowser-helper.conf')
+export const configFile = () => path.join(os.homedir(), '.config', 'hyperscape-helper.conf')
 
 /** @returns {HelperConfig} */
 export function defaults (hostname = os.hostname()) {
-  return { dir: path.join(os.homedir(), '.local', 'share', 'hyperbrowser-helper'), name: `Helper (${hostname})`, share: null, upload: null, apps: 'official', seed: [], space: [], join: [], i2p: 'on' }
+  return { dir: path.join(os.homedir(), '.local', 'share', 'hyperscape-helper'), name: `Helper (${hostname})`, share: null, upload: null, apps: 'official', seed: [], space: [], join: [], i2p: 'on' }
 }
 
 /**
@@ -104,7 +104,7 @@ export function merge (cli, file, base = defaults()) {
 }
 
 export function template (base = defaults()) {
-  return `# HyperBrowser helper (docs/helper.md). Read again when it changes, except dir (restart).
+  return `# Hyperscape helper (docs/helper.md). Read again when it changes, except dir (restart).
 # Uncomment a line to change a setting. join and seed may be repeated.
 
 # Its engine folder: identity and data.

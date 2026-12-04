@@ -21,7 +21,7 @@ export function releaseFolder (builds, { out = path.join(ROOT, 'out', 'release')
   for (const build of builds) {
     const folder = fs.statSync(build).isDirectory()
     const host = folder ? 'win32-x64' : build.endsWith('.AppImage') ? 'linux-x64' : build.endsWith('.zip') ? 'darwin-' + macArch : null
-    if (!host) throw new Error('not a HyperBrowser build: ' + build)
+    if (!host) throw new Error('not a Hyperscape build: ' + build)
     if (folder && !fs.existsSync(path.join(build, pkg.productName + '.exe'))) throw new Error('no ' + pkg.productName + '.exe in ' + build)
     const app = path.join(dir, 'by-arch', host, 'app')
     fs.mkdirSync(app, { recursive: true })
@@ -40,7 +40,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const opt = (name) => { const i = argv.indexOf(name); return i === -1 ? undefined : argv.splice(i, 2)[1] }
   const out = opt('--out')
   const macArch = opt('--mac-arch')
-  if (!argv.length) { console.error('usage: npm run release -- <out/dist/win-unpacked | HyperBrowser.AppImage | HyperBrowser-mac.zip> ... [--out dir]'); process.exit(1) }
+  if (!argv.length) { console.error('usage: npm run release -- <out/dist/win-unpacked | Hyperscape.AppImage | Hyperscape-mac.zip> ... [--out dir]'); process.exit(1) }
   const dir = releaseFolder(argv, { out: out && path.resolve(out), macArch })
   const { upgrade } = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf-8'))
   console.log('release folder: ' + dir + '\nnext: pear stage ' + upgrade + ' "' + dir + '"')

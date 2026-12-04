@@ -1,4 +1,4 @@
-/* HyperBrowser's default theme for sites: a page with no stylesheet of its own (no <style>, no
+/* Hyperscape's default theme for sites: a page with no stylesheet of its own (no <style>, no
    <link rel=stylesheet>) gets sites/home's look. The shell injects it as a *user* stylesheet (views.js), so
    author CSS wins anyway; the :has() test also keeps half-styled pages (a colour, no background) as they are.
    Fonts: views.js turns url(fonts/…) into data: URLs (a site's CSP allows data:, not the shell's files). */

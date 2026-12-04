@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:">
-<title>HyperBrowser</title>
+<title>Hyperscape</title>
 <link rel="stylesheet" href="ui.css">
 </head>
 <body>
 <div id="bars">
   <header id="top">
-    <button id="hb" class="btn" aria-haspopup="menu" aria-expanded="false"><span class="g" data-g="hb"></span><span id="hb-text">HyperBrowser ▾</span></button>
+    <button id="hb" class="btn" aria-haspopup="menu" aria-expanded="false"><span class="g" data-g="hb"></span><span id="hb-text">Hyperscape ▾</span></button>
     <span id="anon" class="badge" hidden title="This identity is anonymous: over I2P, your IP is hidden">Anonymous</span>
     <nav id="tabs" aria-label="Open tabs"></nav>
     <button id="plus" class="btn" aria-label="Open a site" title="Open a site (Ctrl+T)"><span class="g g10" data-g="plus"></span></button>
@@ -19,7 +19,7 @@
     <div id="win" role="group" aria-label="Window">
       <button id="w-min" class="wb" aria-label="Minimize"><span class="g g10" data-g="min"></span></button>
       <button id="w-max" class="wb" aria-label="Maximize"><span class="g g10" data-g="max"></span></button>
-      <button id="w-close" class="wb" aria-label="Close HyperBrowser"><span class="g g10" data-g="close"></span></button>
+      <button id="w-close" class="wb" aria-label="Close Hyperscape"><span class="g g10" data-g="close"></span></button>
     </div>
   </header>
   <div id="toolbar" role="toolbar">
@@ -110,7 +110,7 @@
     <div class="head">Devices</div>
     <div class="row left"><button id="cf-devices" class="push">Your devices…</button></div>
     <div class="head">Circles</div>
-    <p class="hint">Your computer keeps copies of your circles' conversations and boards, so they stay reachable while their people are offline. It runs while HyperBrowser runs.</p>
+    <p class="hint">Your computer keeps copies of your circles' conversations and boards, so they stay reachable while their people are offline. It runs while Hyperscape runs.</p>
     <div class="choices" role="group" aria-label="Keep copies for your circles">
       <button class="choice" data-hold="on">Keeping copies</button><button class="choice" data-hold="off">Off</button>
     </div>
@@ -120,7 +120,7 @@
     <div class="row left"><button id="cf-circles" class="push">Your circles…</button></div>
     <div id="cf-i2p" hidden>
       <div class="head">I2P</div>
-      <p class="hint">HyperBrowser runs an I2P router for anonymous identities. It relays other people's I2P traffic (up to 256 KB/s, unseen), which keeps I2P working for everyone, and opens its port on your home router (UPnP) so others can reach it.</p>
+      <p class="hint">Hyperscape runs an I2P router for anonymous identities. It relays other people's I2P traffic (up to 256 KB/s, unseen), which keeps I2P working for everyone, and opens its port on your home router (UPnP) so others can reach it.</p>
       <div class="choices" role="group" aria-label="Relaying"><button class="choice" data-relay="on">Relaying</button><button class="choice" data-relay="off">Don't relay</button></div>
       <div class="choices" role="group" aria-label="UPnP"><button class="choice" data-upnp="on">UPnP on</button><button class="choice" data-upnp="off">UPnP off</button></div>
       <p id="cf-i2p-why" class="hint"></p>
@@ -135,7 +135,7 @@
   <div id="notes-list"></div>
 </div>
 <div id="sheet" role="menu" aria-label="Open tabs" hidden></div>
-<div id="menu" role="menu" aria-label="HyperBrowser" hidden>
+<div id="menu" role="menu" aria-label="Hyperscape" hidden>
   <div class="who"><span class="g" data-g="me"></span><strong id="me-name">You</strong><span class="fill"></span><span id="me"></span></div>
   <div id="switch"></div>
   <button class="item" role="menuitem" id="m-new">New identity…</button>
@@ -155,7 +155,7 @@
   </div>
   <div class="sep" aria-hidden="true">────────────────────────────────────</div>
   <button class="item" role="menuitem" id="m-update" hidden></button>
-  <button class="item" role="menuitem" id="m-about">About HyperBrowser</button>
+  <button class="item" role="menuitem" id="m-about">About Hyperscape</button>
 </div>
 
 <div id="ctx" role="menu" hidden>

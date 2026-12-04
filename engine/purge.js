@@ -1,4 +1,4 @@
-// Deletes HyperBrowser's local data (docs/helper.md, Purge): until the open beta, a data format change means a purge,
+// Deletes Hyperscape's local data (docs/helper.md, Purge): until the open beta, a data format change means a purge,
 // not a migration.
 import fs from 'fs'
 import os from 'os'
@@ -11,7 +11,7 @@ import { configFile, defaults, parse } from './helper-config.js'
  */
 
 /**
- * Electron's `app.getPath('userData')` for HyperBrowser (its productName), without Electron.
+ * Electron's `app.getPath('userData')` for Hyperscape (its productName), without Electron.
  * @param {string} [platform]
  * @param {Record<string, string | undefined>} [env]
  * @param {string} [home]
@@ -20,7 +20,7 @@ export function userData (platform = process.platform, env = process.env, home =
   const base = platform === 'win32'
     ? env.APPDATA || path.join(home, 'AppData', 'Roaming')
     : platform === 'darwin' ? path.join(home, 'Library', 'Application Support') : env.XDG_CONFIG_HOME || path.join(home, '.config')
-  return path.join(base, 'HyperBrowser')
+  return path.join(base, 'Hyperscape')
 }
 
 /**
@@ -50,13 +50,13 @@ export function plan ({ helper = false, all = false, dir, config } = {}) {
 }
 
 /**
- * Prints the plan; deletes it only with `yes`, and never while HyperBrowser or the helper runs.
+ * Prints the plan; deletes it only with `yes`, and never while Hyperscape or the helper runs.
  * @param {Plan} p
  * @param {{ yes?: boolean, log?: (line: string) => void }} [o]
  * @returns {boolean} false: refused
  */
 export function purge (p, { yes = false, log = console.log } = {}) {
-  log(`HyperBrowser's data in ${p.root}`)
+  log(`Hyperscape's data in ${p.root}`)
   for (const f of p.remove) log(`delete: ${f}`)
   for (const f of p.keep) log(`keep:   ${f}`)
   if (!p.remove.length) { log('nothing to delete'); return true }
@@ -86,7 +86,7 @@ function safe (dir) {
 // app ends, a crash included; elsewhere `SingletonLock` is a link to `<host>-<pid>`.
 /** @param {string} root */
 function appRunning (root) {
-  const running = 'HyperBrowser is running: quit it first'
+  const running = 'Hyperscape is running: quit it first'
   if (process.platform === 'win32') {
     const f = path.join(root, 'lockfile')
     if (!fs.existsSync(f)) return null
