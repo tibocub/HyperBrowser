@@ -67,6 +67,8 @@ try {
   t = performance.now()
   const [{ id: big }] = await a.f('drop', s.key, s.key, [src])
   perf(`files.engine.import.${MB}MB`, performance.now() - t, 'ms')
+  const du = (d) => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? du(path.join(d, e.name)) : fs.statSync(path.join(d, e.name)).size), 0) : 0
+  perf(`files.engine.import.${MB}MB.extra-disk`, du(path.join(tmp, 'a', 'files')) / 1048576, 'MB') // the bytes kept beside the person's file
   perf('files.engine.import.events', a.state.count, 'events') // copy, hash, announce, done: at most 4 a second
   const code = await a.f('invite', s.key, { role: 'editor', uses: 1 })
   await b.f('join', code)

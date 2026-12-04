@@ -103,7 +103,7 @@ export function jobList (t) {
           h('progress', { class: 'hb-progress', 'aria-label': 'Reverting ' + j.path }))
       }
       const file = Math.min(j.all.files + 1, j.all.count)
-      const cancelable = j.phase === 'copy' // hashing and the announce can't be stopped, only the copies that follow
+      const cancelable = j.phase === 'copy' || j.phase === 'hash' // the file being hashed is added anyway; the ones after it are not
       return h('div', { class: 'job' },
         h('div', { class: 'job-head' }, h('span', null, `Adding ${j.all.count === 1 ? '1 file' : `file ${file} of ${j.all.count}`}`),
           h('span', { class: 'meta' }, `${sizeText(j.all.done)} of ${sizeText(j.all.size)}`),

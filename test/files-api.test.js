@@ -36,7 +36,7 @@ test('the files permission: declared, asked first, refused after a no; none for 
   t.is(await codeOf(e.rpc.request('site.on', { key: other, event: 'files:change' })), 'NOT_ALLOWED', 'events too')
 })
 
-test('spaces: sites and circles hidden; entries, mkdir, drop copies, names', async (t) => {
+test('spaces: sites and circles hidden; entries, mkdir, drop in place, names', async (t) => {
   t.timeout(120000)
   const a = await filer(t)
   t.alike(await a.f('spaces'), [])
@@ -55,7 +55,9 @@ test('spaces: sites and circles hidden; entries, mkdir, drop copies, names', asy
   const [two] = await a.f('drop', s.key, dir.id, [src])
   t.alike([one.name, two.name], ['a.txt', 'a 2.txt'], 'a taken name gets a number')
   t.is(fs.readFileSync(src, 'utf-8'), 'hello', 'the original is untouched')
-  t.ok((await a.f('get', s.key, one.id)).holders.some((h) => h.path && h.path.startsWith(a.dir)), 'copied into the engine folder: ' + JSON.stringify(one.holders))
+  t.is((await a.f('get', s.key, one.id)).holders.find((h) => h.path)?.path, src, 'held where it lies: no copy')
+  t.is((await a.f('get', s.key, two.id)).holders.find((h) => h.path)?.path, src, 'and the renamed one too')
+  t.absent(fs.existsSync(path.join(a.dir, 'files')), 'nothing in the engine folder')
   t.ok(one.mtime > 0)
 
   const tree = path.join(tmpDir(t, 'tree'), 'Pics')
@@ -178,6 +180,10 @@ test('link: the path is the shell\'s; ignore rules only of a linked folder', asy
   await a.f('setIgnore', l.path, '*.tmp\n')
   t.is(fs.readFileSync(path.join(folder, '.swarmfsignore'), 'utf-8'), '*.tmp\n')
   t.is(await codeOf(a.f('ignore', path.join(folder, '..'))), 'NOT_FOUND', 'a path that is not a link')
+  const inside = path.join(folder, 'inside.txt')
+  fs.writeFileSync(inside, 'inside')
+  const [copied] = await a.f('drop', s.key, s.key, [inside])
+  t.ok((await a.f('get', s.key, copied.id)).holders.some((h) => h.path && h.path.startsWith(a.dir)), 'a file of a linked folder is copied out: it is an entry already')
   await a.f('unlink', l.path)
   t.alike(await a.f('links'), [])
 })
@@ -242,7 +248,7 @@ test('download: files and folders to a chosen folder, names, the page cannot nam
   t.is(await codeOf(a.f('download', s.key, ['nope'], dest)), 'NOT_FOUND')
 })
 
-test('an import tells its copy, hashing and announce, rate-bounded, and can be cancelled; the bandwidth meter', async (t) => {
+test('an import tells its hashing and announce, rate-bounded, and can be cancelled between files; the bandwidth meter', async (t) => {
   t.timeout(120000)
   const a = await filer(t)
   const s = await a.f('create', 'Imports')
@@ -261,21 +267,20 @@ test('an import tells its copy, hashing and announce, rate-bounded, and can be c
   const [one] = await a.f('drop', s.key, s.key, [write(t, 'one.bin', Buffer.alloc(size, 1))])
   const spent = Date.now() - start
   const mine = got.filter((p) => p.phase)
-  t.alike([...new Set(mine.map((p) => p.phase))], ['copy', 'hash', 'announce', 'done'], 'the phases, in order')
+  t.alike([...new Set(mine.map((p) => p.phase))], ['hash', 'announce', 'done'], 'the phases, in order: nothing is copied')
   t.ok(mine.every((p) => p.space === s.key && p.id === mine[0].id), 'one job')
-  const copied = mine.filter((p) => p.phase === 'copy')
-  t.alike([copied[0].done, copied.at(-1).done, copied.at(-1).size, copied.at(-1).all.size, copied.at(-1).all.done], [0, size, size, size, size], 'the copy counts to the end')
+  t.alike([mine.at(-1).all.size, mine.at(-1).all.done, mine.at(-1).all.files], [size, size, 1], 'the overall bar reaches its end')
   t.ok(mine.length <= 6 + Math.ceil(spent / 250) + 1, `at most 4 a second a job: ${mine.length} in ${spent} ms`)
   t.is((await a.f('list', s.key, s.key)).items[0].id, one.id)
 
-  // cancel at the first copy event: the drop fails, nothing is added and no copy is left
+  // cancel at the first hash event: the file being hashed is added, the next is not
   const seen = got.length
-  const dropping = a.f('drop', s.key, s.key, [write(t, 'two.bin', Buffer.alloc(150 * 1024 * 1024, 2))])
+  const dropping = a.f('drop', s.key, s.key, [write(t, 'two.bin', Buffer.alloc(8 * 1024 * 1024, 2)), write(t, 'three.bin', 'x')])
   let settled = false
   dropping.then(() => { settled = true }, () => { settled = true })
-  while (!settled) { const job = got.slice(seen).find((p) => p.phase === 'copy'); if (job) await a.f('cancel', job.id); await sleep(10) }
+  while (!settled) { const job = got.slice(seen).find((p) => p.phase === 'hash'); if (job) await a.f('cancel', job.id); await sleep(1) }
   t.is(await codeOf(dropping), 'CANCELLED')
-  t.alike((await a.f('list', s.key, s.key)).items.map((e) => e.name), ['one.bin'], 'nothing added')
+  t.alike((await a.f('list', s.key, s.key)).items.map((e) => e.name).sort(), ['one.bin', 'two.bin'], 'the next file is not added')
   t.is(got.at(-1).phase, 'done', 'and the job is over')
 
   const bw = await a.f('bandwidth')
