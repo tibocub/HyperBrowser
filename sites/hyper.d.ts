@@ -430,6 +430,10 @@ declare namespace Hyper {
       drop (space: Key, folder: string, files: File[]): Promise<FilesEntry[]>
       swarm (space: Key): Promise<{ devices: number, online: number, available: number }>
       recent (limit: number): Promise<Array<{ space: Key, spaceName: string, entry: FilesEntry }>>
+      /** Stars or unstars an entry: the person's own mark, on every device of theirs, never seen by the space's other members. */
+      star (space: Key, id: string, on?: boolean): Promise<boolean>
+      /** The starred entries of the spaces shown here, newest mark first. */
+      starred (): Promise<Array<{ space: Key, spaceName: string, entry: FilesEntry }>>
       storage (): Promise<{ free: number, total: number, held: number }>
       /** With a `folder`, each person also says whether they write there and why: `from` is `'role'` (the space's roles; owner and admins always), `'minRole'` or `'override'` (a rule), `folder` the one the rule is set on. */
       members (space: Key, folder?: string): Promise<Array<{ identity: Key, name: string, role: string, you: boolean, online: boolean, devices: number, write?: { allowed: boolean, from: 'role' | 'minRole' | 'override', folder: string | null } }>>
