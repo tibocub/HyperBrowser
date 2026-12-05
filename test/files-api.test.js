@@ -290,6 +290,37 @@ test('download from another device: many files at once keep their names, bytes a
   t.alike([r2.count, fs.readdirSync(twice).sort()], [2, ['f0 2.bin', 'f0.bin']])
 })
 
+test('view of a file another device holds: a stream read from while it arrives, any range, and the file lands in the cache after', async (t) => {
+  t.timeout(180000)
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Streams')
+  await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await eventually(async () => (await a.f('members', s.key)).length === 2, 60000, 200)
+  const size = 4 * 1024 * 1024 + 123
+  const content = Buffer.alloc(size)
+  for (let i = 0; i < size; i += 4096) content.writeUInt32LE((i * 2654435761) >>> 0, i) // not all one byte: a wrong range would show
+  const [added] = await a.f('drop', s.key, s.key, [write(t, 'film.bin', content)])
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.find((e) => e.id === added.id), 60000, 200)
+
+  const v = await b.f('view', s.key, added.id)
+  t.ok(v.stream && !v.path, 'not held here: a stream, no path')
+  t.alike([v.name, v.size], ['film.bin', size])
+  t.alike(Buffer.from(await b.f('readStream', v.stream, size - 1000, 1000)), content.subarray(size - 1000), 'the end first')
+  t.alike(Buffer.from(await b.f('readStream', v.stream, 0, 5000)), content.subarray(0, 5000), 'the start')
+  t.alike(Buffer.from(await b.f('readStream', v.stream, 1500000, 70000)), content.subarray(1500000, 1570000), 'the middle')
+  t.is((await b.f('view', s.key, added.id)).stream, v.stream, 'asked again while it goes on: the same stream')
+  t.is(await codeOf(b.f('readStream', 'nope', 0, 1)), 'NOT_FOUND')
+  t.is(await codeOf(b.f('readStream', v.stream, -1, 1)), 'INVALID_PARAMS')
+
+  const here = await eventually(async () => { const e = await b.f('get', s.key, added.id); return e.holders.find((h) => h.device !== a.device && h.path)?.path ?? null }, 120000, 200)
+  t.ok(here, 'the transfer went on to the whole file in the cache')
+  t.alike(fs.readFileSync(here), content)
+  t.alike(Buffer.from(await b.f('readStream', v.stream, 2000000, 100)), content.subarray(2000000, 2000100), 'read after the transfer ended')
+  t.is((await b.f('view', s.key, added.id)).path, here, 'now held: the file itself')
+})
+
 test('copy and move between spaces: the same bytes on the same file, names numbered, folders deep, the move after the copy', async (t) => {
   t.timeout(120000)
   const a = await filer(t)

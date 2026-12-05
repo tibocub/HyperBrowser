@@ -352,6 +352,7 @@ async function bridge (wc, msg) {
       pickFolder: () => pickFolder('Choose a folder'),
       openPath: (f) => shell.openPath(f),
       showItemInFolder: (f) => shell.showItemInFolder(f),
+      grantStream: (token, name, size) => { const g = grantsOf(key).grantSource({ size, read: (offset, length) => rpc.request('site.call', { key, sub: null, instance: null, method: 'files.readStream', args: [token, offset, length] }) }, name); return g && { url: 'hyper://' + key + VIEW + g.token, type: g.type } },
       grant: (f, name) => { const g = grantsOf(key).grant(f, name); return g && { url: 'hyper://' + key + VIEW + g.token, type: g.type } }
     })
   } else {
