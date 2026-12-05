@@ -524,6 +524,7 @@ export function createMock (opts = {}) {
       return { path: '~/Downloads', count: all.length }
     },
     async cancel (id) { fetching.get(id)?.stop() },
+    async cancelAll () { const all = [...fetching.values()]; for (const f of all) f.stop(); return all.length },
     async addFiles (space, folder) { return api.drop(space, folder, [{ name: 'Photo 01.jpg', size: 3.1e6 }, { name: 'Notes.txt', size: 4200 }].map((f) => /** @type {File} */ (/** @type {unknown} */ (f)))) },
     async addFolder (space, folder) {
       await tick()
@@ -544,7 +545,7 @@ export function createMock (opts = {}) {
       let stopped = false
       if (importMs) fetching.set(id, { stop: () => { stopped = true } })
       let done = 0
-      const tell = (/** @type {string} */ phase, /** @type {File | null} */ f, /** @type {number} */ at, /** @type {number} */ n) => emit('progress', { space, id, phase, path: f?.name ?? '', done: at, size: f?.size ?? 0, all: { done, size, files: n, count: files.length } })
+      const tell = (/** @type {string} */ phase, /** @type {File | null} */ f, /** @type {number} */ at, /** @type {number} */ n) => emit('progress', { space, id, kind: 'import', to: s.name, phase, path: f?.name ?? '', done: at, size: f?.size ?? 0, all: { done, size, files: n, count: files.length } })
       /** @type {Entry[]} */
       const out = []
       try {

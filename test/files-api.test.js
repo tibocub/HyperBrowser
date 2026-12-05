@@ -321,6 +321,38 @@ test('view of a file another device holds: a stream read from while it arrives, 
   t.is((await b.f('view', s.key, added.id)).path, here, 'now held: the file itself')
 })
 
+test('every job tells what it is: imports, downloads, copies and moves; cancelAll stops them all', async (t) => {
+  t.timeout(120000)
+  const a = await filer(t)
+  const one = await a.f('create', 'First')
+  const two = await a.f('create', 'Second')
+  const got = []
+  const sub = await a.rpc.request('site.on', { key: a.site, event: 'files:progress' })
+  a.listeners.add((event, data) => { if (event === 'event' && data.id === sub.id) got.push(data.data) })
+  const kinds = () => [...new Set(got.filter((p) => p.phase).map((p) => p.kind + ':' + p.to))].sort()
+
+  const [file] = await a.f('drop', one.key, one.key, [write(t, 'a.txt', 'hello')])
+  await a.f('copy', one.key, [file.id], two.key, two.key)
+  const [moved] = await a.f('moveTo', one.key, [file.id], two.key, two.key)
+  const dest = tmpDir(t, 'dest')
+  await a.f('download', two.key, [moved.id], dest)
+  t.alike(kinds(), ['copy:Second', 'download:', 'import:First', 'move:Second'], 'kind and, for what goes into a space, its name')
+  const downloaded = got.filter((p) => p.kind === 'download')
+  t.alike([downloaded.at(-1).phase, downloaded.at(-1).all.files, downloaded.at(-1).all.count], ['done', 1, 1], 'a download counts its files')
+  t.is(await a.f('cancelAll'), 0, 'nothing running: nothing stopped')
+
+  // two imports running; cancelAll stops both at once, and what was added stays
+  got.length = 0
+  const first = a.f('drop', one.key, one.key, [write(t, 'x1.bin', Buffer.alloc(8 * 1024 * 1024, 1)), write(t, 'x2.bin', Buffer.alloc(8 * 1024 * 1024, 2)), write(t, 'x3.bin', Buffer.alloc(8 * 1024 * 1024, 3))])
+  const second = a.f('drop', two.key, two.key, [write(t, 'y1.bin', Buffer.alloc(8 * 1024 * 1024, 4)), write(t, 'y2.bin', Buffer.alloc(8 * 1024 * 1024, 5)), write(t, 'y3.bin', Buffer.alloc(8 * 1024 * 1024, 6))])
+  const stopped = [first, second].map((p) => p.then(() => 'finished', (e) => e.code))
+  for (let end = Date.now() + 20000; new Set(got.filter((p) => p.phase === 'hash').map((p) => p.id)).size < 2 && Date.now() < end;) await sleep(2)
+  const n = await a.f('cancelAll')
+  t.ok(n >= 2, `cancelAll said ${n}`)
+  t.alike(await Promise.all(stopped), ['CANCELLED', 'CANCELLED'], 'both imports stop')
+  t.is(await a.f('cancelAll'), 0, 'and nothing is left running')
+})
+
 test('copy and move between spaces: the same bytes on the same file, names numbered, folders deep, the move after the copy', async (t) => {
   t.timeout(120000)
   const a = await filer(t)

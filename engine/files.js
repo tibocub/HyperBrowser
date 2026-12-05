@@ -106,6 +106,11 @@ export function files ({ sfs, dir, seed }) {
       case 'copy': return copyTo(a, b, c, d, false)
       case 'moveTo': return copyTo(a, b, c, d, true)
       case 'cancel': fetching.get(id(a))?.stop.abort(); return true
+      case 'cancelAll': { // everything running: imports, downloads, copies, reverts, fetches for opening
+        const stops = new Set([...fetching.values()].map((f) => f.stop))
+        for (const stop of stops) stop.abort()
+        return stops.size
+      }
       case 'bandwidth': return bandwidth()
       case 'drop': return drop(a, b, c)
       case 'swarm': return swarm(a)
@@ -301,6 +306,10 @@ export function files ({ sfs, dir, seed }) {
     if (!str(dest) || !path.isAbsolute(dest) || !(await fs.promises.stat(dest).catch(() => null))?.isDirectory()) throw error('INVALID_PARAMS', 'download needs a folder')
     const stop = stopper()
     let count = 0
+    // One job for the whole download, told as `download` events (files done of all, bytes): what the page lists and can stop
+    /** @type {Job} */
+    const job = { space: /** @type {string} */ (key), id: 'download-' + Date.now().toString(36) + '-' + copies++, kind: 'download', to: '', at: 0, done: 0, size: 0, files: 0, count: 0, stop }
+    fetching.set(job.id, { stop, done: Promise.resolve({ path: '' }) })
     /** @type {Set<string>} */
     const taken = new Set() // names given in this job to files not yet written: lstat can't see them
     /** @param {string} into @param {string} wanted */
@@ -330,7 +339,10 @@ export function files ({ sfs, dir, seed }) {
         }
       } else {
         if (e.hash && !e.holders.some((/** @type {{ path?: string }} */ h) => h.path)) toFetch.push(e.hash)
+        job.count++
+        job.size += e.size ?? 0
         fetches.push(async () => {
+          tell(job, 'download', e.name, 0, e.size ?? 0, true)
           const into = path.dirname(at)
           const got = await d.fetch(e.id, at, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) }).catch(async (/** @type {unknown} */ err) => {
             // SwarmFS leaves its resume marker (`<name>.part…`) beside a stopped fetch: not in the person's folder
@@ -339,6 +351,9 @@ export function files ({ sfs, dir, seed }) {
           })
           if (path.resolve(got.path) !== at) await fs.promises.copyFile(got.path, at, fs.constants.COPYFILE_EXCL) // already held here: fetch gives that path, no copy
           count++
+          job.files++
+          job.done += e.size ?? 0
+          tell(job, 'download', e.name, e.size ?? 0, e.size ?? 0)
         })
       }
     }
@@ -355,7 +370,11 @@ export function files ({ sfs, dir, seed }) {
       if (failure !== null) throw failure
       await announce(d, /** @type {string} */ (key))
       return { path: dest, count }
-    })().finally(() => { for (const i of ids) if (fetching.get(i)?.stop === stop) fetching.delete(i) })
+    })().finally(() => {
+      for (const i of ids) if (fetching.get(i)?.stop === stop) fetching.delete(i)
+      fetching.delete(job.id)
+      tell(job, 'done', '', 0, 0, true)
+    })
     done.catch(() => {})
     for (const i of ids) if (!fetching.has(i)) fetching.set(i, { stop, done: /** @type {Promise<any>} */ (done) })
     return done
@@ -419,6 +438,9 @@ export function files ({ sfs, dir, seed }) {
     if (!Array.isArray(ids) || !ids.length || ids.length > DROP_MAX || !ids.every(str)) throw error('INVALID_PARAMS', `${remove ? 'move' : 'copy'} takes 1 to ${DROP_MAX} ids`)
     const parent = folderOf(toKey, folder)
     const stop = stopper()
+    /** @type {Job} */
+    const job = { space: /** @type {string} */ (key), id: (remove ? 'move-' : 'copy-') + Date.now().toString(36) + '-' + copies++, kind: remove ? 'move' : 'copy', to: to.name ?? '', at: 0, done: 0, size: 0, files: 0, count: ids.length, stop }
+    fetching.set(job.id, { stop, done: Promise.resolve({ path: '' }) })
     /** @type {Map<string, Set<string>>} */
     const used = new Map()
     /** @param {string} into @param {string} wanted */
@@ -470,10 +492,19 @@ export function files ({ sfs, dir, seed }) {
     }
     const done = (async () => {
       const made = []
-      for (const i of ids) made.push(await place(await from.get(i), parent))
+      for (const i of ids) {
+        const e = await from.get(i)
+        tell(job, 'place', e.name, 0, 0, true)
+        made.push(await place(e, parent))
+        job.files++
+      }
       if (remove) for (const i of ids) await from.remove(i)
       return made
-    })().finally(() => { for (const i of ids) if (fetching.get(i)?.stop === stop) fetching.delete(i) })
+    })().finally(() => {
+      for (const i of ids) if (fetching.get(i)?.stop === stop) fetching.delete(i)
+      fetching.delete(job.id)
+      tell(job, 'done', '', 0, 0, true)
+    })
     done.catch(() => {})
     for (const i of ids) if (!fetching.has(i)) fetching.set(i, { stop, done: /** @type {Promise<any>} */ (done) })
     return done
@@ -500,7 +531,8 @@ export function files ({ sfs, dir, seed }) {
     /** @type {Map<string, Set<string>>} */
     const used = new Map()
     // The job's id is what `cancel` takes: the copy stops between chunks, what was added stays.
-    const job = { space: /** @type {string} */ (key), id: 'import-' + Date.now().toString(36) + '-' + copies++, at: 0, done: 0, size: 0, files: 0, count: 0, stop: stopper() }
+    /** @type {Job} */
+    const job = { space: /** @type {string} */ (key), id: 'import-' + Date.now().toString(36) + '-' + copies++, kind: 'import', to: d.name ?? '', at: 0, done: 0, size: 0, files: 0, count: 0, stop: stopper() }
     fetching.set(job.id, { stop: job.stop, done: Promise.resolve({ path: '' }) })
     try {
       for (const p of paths) await measure(path.resolve(p), job)
@@ -522,14 +554,15 @@ export function files ({ sfs, dir, seed }) {
     }
   }
 
-  /** @typedef {{ space: string, id: string, at: number, done: number, size: number, files: number, count: number, stop: Stop }} Job */
-  // `all` is the whole job's bytes and files; `done` and `size` are the current file's, for the phase named.
-  /** @param {Job} job @param {'copy' | 'hash' | 'announce' | 'revert' | 'done'} phase @param {string} name @param {number} done @param {number} size @param {boolean} [force] */
+  /** @typedef {{ space: string, id: string, kind: 'import' | 'download' | 'copy' | 'move' | 'revert', to: string, at: number, done: number, size: number, files: number, count: number, stop: Stop }} Job */
+  // `all` is the whole job's bytes and files; `done` and `size` are the current file's, for the phase named. `kind` and `to`
+  // (the destination space's name, for what is added, copied or moved into one) are what the page says the job is.
+  /** @param {Job} job @param {'copy' | 'hash' | 'announce' | 'revert' | 'download' | 'place' | 'done'} phase @param {string} name @param {number} done @param {number} size @param {boolean} [force] */
   function tell (job, phase, name, done, size, force) {
     const now = Date.now()
     if (!force && now - job.at < TELL_MS) return
     job.at = now
-    const e = { space: job.space, id: job.id, phase, path: name, done, size, all: { done: job.done, size: job.size, files: job.files, count: job.count } }
+    const e = { space: job.space, id: job.id, kind: job.kind, to: job.to, phase, path: name, done, size, all: { done: job.done, size: job.size, files: job.files, count: job.count } }
     for (const fn of importing) fn(e)
   }
 
@@ -732,7 +765,8 @@ export function files ({ sfs, dir, seed }) {
     const d = await space(key)
     const at = folderOf(key, folder)
     if (typeof asOf !== 'number' || !Number.isFinite(asOf) || asOf <= 0) fail('a time in ms')
-    const job = { space: /** @type {string} */ (key), id: 'revert-' + Date.now().toString(36) + '-' + copies++, at: 0, done: 0, size: 0, files: 0, count: 0, stop: stopper() }
+    /** @type {Job} */
+    const job = { space: /** @type {string} */ (key), id: 'revert-' + Date.now().toString(36) + '-' + copies++, kind: 'revert', to: '', at: 0, done: 0, size: 0, files: 0, count: 0, stop: stopper() }
     fetching.set(job.id, { stop: job.stop, done: Promise.resolve({ path: '' }) })
     try {
       tell(job, 'revert', at === d.top ? d.name : (await d.get(at)).name, 0, 0, true)
