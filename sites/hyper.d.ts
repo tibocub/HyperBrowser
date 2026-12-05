@@ -423,6 +423,8 @@ declare namespace Hyper {
       reveal (space: Key, id: string): Promise<true>
       /** Copies the files (a folder: its files, same structure) to a folder the person picks in HyperBrowser's dialog; `cancel` of any id stops it. CANCELLED if no folder is picked. */
       download (space: Key, ids: string[]): Promise<{ path: string, count: number }>
+      /** Stops everything running: imports, downloads, copies, moves, reverts and fetches for opening. How many. */
+      cancelAll (): Promise<number>
       /** An address in this site for showing or playing a file (images, audio, video: `<img>`, `<audio>`, `<video>`, byte ranges answered): fetched first if this device does not hold it. `NOT_SUPPORTED`: a type the viewer does not show. */
       view (space: Key, id: string): Promise<{ url: string, type: string, name: string, size: number }>
       /** Copies entries (folders with all under them) into a folder of a space, this one or another: the new entries, a taken name getting a number. Free where this device holds the file; `cancel(id)` of any of `ids` stops it. */

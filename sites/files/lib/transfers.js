@@ -4,12 +4,13 @@
 import { h, fill } from './dom.js'
 import { icon } from './icon.js'
 import { sizeText } from './logic.js'
+import { modal, actions } from './ui.js'
 
 /** @typedef {import('./api.js').ImportProgress} ImportProgress */
 /** @typedef {import('./api.js').Bandwidth} Bandwidth */
 
 const KEEP = 60 // samples: half a minute at the engine's two a second
-const PHASE = { copy: 'Copying', hash: 'Hashing', announce: 'Announcing', revert: 'Reverting', done: '' }
+const PHASE = { copy: 'Copying', hash: 'Hashing', announce: 'Announcing', revert: 'Reverting', download: 'Downloading', place: 'Placing', done: '' }
 
 /** @param {number} n */
 export const rateText = (n) => sizeText(n) + '/s'
@@ -18,6 +19,8 @@ export const rateText = (n) => sizeText(n) + '/s'
 export function createTransfers (api) {
   /** @type {Map<string, ImportProgress>} */
   const jobs = new Map()
+  /** @type {Set<string>} jobs told to stop that have not ended yet */
+  const stopping = new Set()
   /** @type {number[]} */
   const down = []
   /** @type {number[]} */
@@ -29,8 +32,7 @@ export function createTransfers (api) {
   const poke = () => { for (const f of subs) f() }
   api.on('progress', (/** @type {ImportProgress} */ p) => {
     if (!p.phase) return // a download: the file's row shows it
-    if (p.phase === 'done') jobs.delete(p.id)
-    else jobs.set(p.id, p)
+    if (p.phase === 'done') { jobs.delete(p.id); stopping.delete(p.id) } else jobs.set(p.id, p)
     poke()
   })
   api.on('bandwidth', (/** @type {Bandwidth} */ b) => {
@@ -41,9 +43,11 @@ export function createTransfers (api) {
   })
   api.bandwidth().then((b) => { state.now = b; poke() }, () => {})
   return {
-    jobs, down, up,
+    jobs, down, up, stopping,
     get now () { return state.now },
-    cancel: (/** @type {string} */ id) => api.cancel(id).catch(() => {}),
+    // A job told to stop says so at once and ends when the engine has stopped it (a file being hashed ends first)
+    cancel: (/** @type {string} */ id) => { stopping.add(id); poke(); return api.cancel(id).catch(() => {}) },
+    cancelAll: () => { for (const id of jobs.keys()) stopping.add(id); poke(); return api.cancelAll().catch(() => 0) },
     /** @param {() => void} fn */
     subscribe (fn) { subs.add(fn); return () => subs.delete(fn) }
   }
@@ -93,26 +97,62 @@ export function meterButton (t, onclick) {
   })
 }
 
-/** The imports under way: an overall bar, the current file's, and Cancel. @param {Transfers} t */
+/** What a job is, in words. @param {ImportProgress} j */
+function jobTitle (j) {
+  const n = j.all.count
+  const at = Math.min(j.all.files + 1, n)
+  const where = j.to ? ` ${j.to}` : ''
+  if (j.phase === 'revert' || j.kind === 'revert') return `Reverting ${j.path}`
+  if (j.kind === 'download') return n === 1 ? 'Downloading 1 file' : `Downloading file ${at} of ${n}`
+  if (j.kind === 'copy' || j.kind === 'move') return `${j.kind === 'copy' ? 'Copying' : 'Moving'} ${n === 1 ? '1 item' : `item ${at} of ${n}`} to${where}`
+  return `Adding ${n === 1 ? '1 file' : `file ${at} of ${n}`}${j.to ? ' to' + where : ''}`
+}
+
+/** One job's row: what it is, how far, and a Cancel that is always there. @param {Transfers} t @param {ImportProgress} j */
+function jobRow (t, j) {
+  const stopping = t.stopping.has(j.id)
+  const button = h('button', { type: 'button', disabled: stopping, onclick: () => t.cancel(j.id) }, stopping ? 'Stopping…' : 'Cancel')
+  if (j.phase === 'revert' || j.kind === 'revert') { // SwarmFS tells nothing while it reverts: a bar with no value, and a way to stop
+    return h('div', { class: 'job' }, h('div', { class: 'job-head' }, h('span', null, jobTitle(j)), button), h('progress', { class: 'hb-progress', 'aria-label': jobTitle(j) }))
+  }
+  const sized = j.all.size > 0
+  return h('div', { class: 'job' },
+    h('div', { class: 'job-head' }, h('span', null, jobTitle(j)),
+      sized ? h('span', { class: 'meta' }, `${sizeText(j.all.done)} of ${sizeText(j.all.size)}`) : null, button),
+    h('progress', { class: 'hb-progress', ...(sized || j.all.count > 1 ? { max: sized ? j.all.size : j.all.count, value: sized ? j.all.done : j.all.files } : {}), 'aria-label': 'All of ' + jobTitle(j) }),
+    j.path && j.phase !== 'place' ? h('div', { class: 'job-file' }, h('span', { class: 'job-name' }, `${PHASE[j.phase]} ${j.path}`),
+      j.phase === 'copy' ? h('progress', { class: 'hb-progress', max: j.size || 1, value: j.done, 'aria-label': 'This file' }) : null) : null)
+}
+
+/** The window that asks what to stop when several things run: any of them, or everything. @param {Transfers} t */
+function chooser (t) {
+  return modal('What do you want to stop?', (close) => {
+    /** @type {Set<string>} */
+    const picked = new Set()
+    const stop = h('button', { type: 'button', disabled: true, onclick: () => { for (const id of picked) t.cancel(id); close(undefined) } }, 'Stop selected')
+    const list = h('div', { class: 'stop-list', role: 'group', 'aria-label': 'Running' }, ...[...t.jobs.values()].filter((j) => !t.stopping.has(j.id)).map((j) =>
+      h('label', { class: 'stop-item' }, h('input', { type: 'checkbox', onchange: (/** @type {Event} */ e) => {
+        if (/** @type {HTMLInputElement} */ (e.target).checked) picked.add(j.id); else picked.delete(j.id)
+        stop.disabled = picked.size === 0
+        stop.textContent = picked.size ? `Stop selected (${picked.size})` : 'Stop selected'
+      } }), h('span', null, jobTitle(j), j.path && j.phase !== 'place' ? h('span', { class: 'meta' }, ' · ' + j.path) : null))))
+    return [h('p', { class: 'hint' }, 'Tick what to stop; the rest goes on. What is already added stays.'), list,
+      actions(h('button', { type: 'button', onclick: () => close(undefined) }, 'Keep going'), stop,
+        h('button', { type: 'button', class: 'primary', onclick: () => { t.cancelAll(); close(undefined) } }, 'Cancel everything'))]
+  })
+}
+
+/** What is running: imports, downloads, copies, moves, reverts. Each with its Cancel; with several, a way to choose what to stop and, always in view, Cancel everything. @param {Transfers} t */
 export function jobList (t) {
   const list = h('div', { class: 'jobs', role: 'status' })
   return live(t, list, () => {
-    fill(list, ...[...t.jobs.values()].map((j) => {
-      if (j.phase === 'revert') { // SwarmFS tells nothing while it reverts: a bar with no value, and a way to stop
-        return h('div', { class: 'job' }, h('div', { class: 'job-head' }, h('span', null, `Reverting ${j.path}`), h('button', { type: 'button', onclick: () => t.cancel(j.id) }, 'Cancel')),
-          h('progress', { class: 'hb-progress', 'aria-label': 'Reverting ' + j.path }))
-      }
-      const file = Math.min(j.all.files + 1, j.all.count)
-      const cancelable = j.phase === 'copy' || j.phase === 'hash' // the file being hashed is added anyway; the ones after it are not
-      return h('div', { class: 'job' },
-        h('div', { class: 'job-head' }, h('span', null, `Adding ${j.all.count === 1 ? '1 file' : `file ${file} of ${j.all.count}`}`),
-          h('span', { class: 'meta' }, `${sizeText(j.all.done)} of ${sizeText(j.all.size)}`),
-          h('button', { type: 'button', disabled: !cancelable, title: cancelable ? '' : 'Can be stopped between files', onclick: () => t.cancel(j.id) }, 'Cancel')),
-        h('progress', { class: 'hb-progress', max: j.all.size || 1, value: j.all.done, 'aria-label': 'All files' }),
-        h('div', { class: 'job-file' }, h('span', { class: 'job-name' }, `${PHASE[j.phase]} ${j.path}`),
-          j.phase === 'copy' ? h('progress', { class: 'hb-progress', max: j.size || 1, value: j.done, 'aria-label': 'This file' }) : h('progress', { class: 'hb-progress', 'aria-label': 'This file' })))
-    }))
-    list.hidden = !t.jobs.size
+    const all = [...t.jobs.values()]
+    fill(list,
+      all.length > 1 ? h('div', { class: 'job-bar' }, h('strong', null, `${all.length} things running`),
+        h('span', { class: 'row-actions' }, h('button', { type: 'button', onclick: () => { chooser(t) } }, 'Choose what to stop…'),
+          h('button', { type: 'button', class: 'primary', onclick: () => t.cancelAll() }, 'Cancel everything'))) : null,
+      ...all.map((j) => jobRow(t, j)))
+    list.hidden = !all.length
   })
 }
 
