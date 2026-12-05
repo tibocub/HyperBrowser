@@ -4,6 +4,8 @@ import fs from 'fs'
 import path from 'path'
 import { floor, freeSpace } from 'swarmfs/lib/trash.js'
 import { BIN } from 'swarmfs/lib/types.js'
+import crypto from 'hypercore-crypto'
+import b4a from 'b4a'
 import { linkOrCopy } from './projects.js'
 
 const CIRCLES = 'hyperbrowser/circles'
@@ -17,6 +19,9 @@ const SWARM_FILES = 1000
 const ROLES = ['admin', 'trusted', 'editor', 'reader']
 const EVENTS = ['change', 'sync', 'progress', 'members', 'spaces', 'seed', 'bandwidth']
 const COPY_CHUNK = 1024 * 1024
+const STREAMS_MAX = 50 // transfers a page may read from at once
+const STREAM_KEEP_MS = 30 * 60 * 1000 // a transfer's reader outlives it this long
+const STREAM_READ_MAX = 1024 * 1024 // one read of a stream: the shell asks for less
 const OPENED_KEEP_MS = 24 * 60 * 60 * 1000 // a link made to open a file is kept this long after it was last opened
 const DOWNLOAD_PARALLEL = 4 // files of a download fetched at once
 const TELL_MS = 250 // a job's progress events: at most 4 a second, like SwarmFS's fetching
@@ -95,6 +100,7 @@ export function files ({ sfs, dir, seed }) {
       case 'emptyTrash': return sfs.emptyTrash()
       case 'open': return open(a, b)
       case 'view': return view(a, b)
+      case 'readStream': return readStream(a, b, c)
       case 'reveal': return reveal(a, b)
       case 'download': return download(a, b, c)
       case 'copy': return copyTo(a, b, c, d, false)
@@ -259,7 +265,7 @@ export function files ({ sfs, dir, seed }) {
   }
 
   /** @param {unknown} key @param {unknown} entry */
-  async function open (key, entry) {
+  async function open (key, entry, /** @type {((reader: { size: number, read: (offset: number, length: number) => Promise<Uint8Array> }) => void) | undefined} */ onstart = undefined) {
     const d = await space(key)
     const e = await d.get(id(entry))
     if (e.kind !== 'file' || !e.hash) throw error('INVALID_PARAMS', 'a folder has no bytes to open')
@@ -271,7 +277,7 @@ export function files ({ sfs, dir, seed }) {
     const done = (async () => {
       await fs.promises.mkdir(sfs.appStorage, { recursive: true })
       try {
-        const got = { path: (await d.fetch(e.id, full, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) })).path }
+        const got = { path: (await d.fetch(e.id, full, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)), onstart })).path }
         await announce(d, /** @type {string} */ (key))
         return { path: got.path === full ? await named(full, e) : got.path } // a file held elsewhere here opens where it is
       } catch (err) {
@@ -355,12 +361,48 @@ export function files ({ sfs, dir, seed }) {
     return done
   }
 
-  // For the viewer: the bytes where they can be read (fetched into the cache like `open`), not opened by the system.
+  // For the viewer: the bytes where they can be read, not opened by the system. A file held here is read where it is;
+  // one that is not is fetched into the cache like `open`, and read as it arrives (`readStream`, a token for a reader of
+  // that transfer): a video starts playing, and a seek asks for another range, before the file is all here.
+  /** @type {Map<string, { read: (offset: number, length: number) => Promise<Uint8Array>, size: number }>} token -> the reader of a transfer */
+  const streams = new Map()
+  /** @type {Map<string, string>} entry id -> the token of its transfer under way */
+  const streamOf = new Map()
   /** @param {unknown} key @param {unknown} entry */
   async function view (key, entry) {
     const e = await (await space(key)).get(id(entry))
-    const got = await open(key, entry)
-    return { path: got.path, name: e.name, size: (await fs.promises.stat(got.path)).size }
+    if (e.kind !== 'file' || !e.hash) throw error('INVALID_PARAMS', 'a folder has no bytes to show')
+    const here = e.holders.find((/** @type {{ path?: string | null }} */ h) => h.path)?.path
+    if (here) return { path: here, name: e.name, size: (await fs.promises.stat(here)).size }
+    const going = streamOf.get(e.id)
+    if (going && streams.has(going)) return { stream: going, name: e.name, size: /** @type {{ size: number }} */ (streams.get(going)).size }
+
+    /** @type {{ size: number, read: (offset: number, length: number) => Promise<Uint8Array> } | null} */
+    let reader = null
+    /** @type {() => void} */
+    let begun = () => {}
+    const started = new Promise((resolve) => { begun = () => resolve(null) })
+    const done = open(key, entry, (r) => { reader = r; begun() })
+    const first = await Promise.race([done, started])
+    if (first || !reader) { // held after all, or fetched without a transfer to read from: the file itself
+      const got = first ?? await done
+      return { path: got.path, name: e.name, size: (await fs.promises.stat(got.path)).size }
+    }
+    const token = b4a.toString(crypto.randomBytes(16), 'hex')
+    streams.set(token, /** @type {any} */ (reader))
+    streamOf.set(e.id, token)
+    if (streams.size > STREAMS_MAX) streams.delete(/** @type {string} */ (streams.keys().next().value))
+    // kept for reading after the transfer ends, for a while: the player may be paused on the last bytes
+    done.then(() => {}, () => {}).then(() => setTimeout(() => { streams.delete(token); if (streamOf.get(e.id) === token) streamOf.delete(e.id) }, STREAM_KEEP_MS).unref?.())
+    return { stream: token, name: e.name, size: /** @type {{ size: number }} */ (reader).size }
+  }
+
+  /** Verified bytes of a range of a transfer `view` started: for the shell, which answers the player's byte ranges with them. @param {unknown} token @param {unknown} offset @param {unknown} length */
+  async function readStream (token, offset, length) {
+    const s = str(token) ? streams.get(token) : undefined
+    if (!s) throw error('NOT_FOUND', 'no such stream')
+    if (!Number.isInteger(offset) || !Number.isInteger(length) || /** @type {number} */ (offset) < 0 || /** @type {number} */ (length) < 0) throw error('INVALID_PARAMS', 'offset and length')
+    return s.read(/** @type {number} */ (offset), Math.min(/** @type {number} */ (length), STREAM_READ_MAX))
   }
 
   /**

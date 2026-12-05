@@ -75,3 +75,25 @@ test('respond: 200 whole, 206 with the right bytes and headers, 416 past the end
   const svg = await respond({ file: path.join(dir, 'p.svg'), type: 'image/svg+xml' }, null)
   t.ok(/sandbox/.test(svg.headers['content-security-policy']), 'an SVG is an image only: no script however it is opened')
 })
+
+test('a source grant: ranges answered a piece at a time from reads of the source, none after the end', async (t) => {
+  if (bare) return t.pass('Electron only')
+  const { createGrants, respond } = await load()
+  const data = Buffer.from('0123456789'.repeat(100000)) // 1 MB: several pieces
+  const reads = []
+  const source = { size: data.length, read: async (offset, length) => { reads.push([offset, length]); return data.subarray(offset, offset + length) } }
+  const grants = createGrants()
+  const made = grants.grantSource(source, 'movie.mp4')
+  t.is(grants.grantSource(source, 'run.exe'), null, 'a type that is not shown gets no address')
+  const grant = grants.get(made.token)
+  const part = await respond(grant, 'bytes=999990-1000019')
+  t.alike([part.status, part.headers['content-range'], part.headers['content-length']], [206, 'bytes 999990-1000019/1000000'.replace('1000019', '999999'), '10'])
+  t.is(await text(part.body), '0123456789', 'the end of the file, 10 bytes')
+  t.alike(reads, [[999990, 10]], 'only what was asked for was read')
+  reads.length = 0
+  const whole = await respond(grant, null)
+  const body = Buffer.from(await new Response(whole.body).arrayBuffer())
+  t.is(body.length, 1000000)
+  t.ok(reads.length >= 4 && reads.every(([, n]) => n <= 256 * 1024), `read in pieces: ${reads.length} reads`)
+})
+

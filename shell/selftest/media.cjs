@@ -30,6 +30,15 @@ Promise.all([ready, app.whenReady()]).then(async () => {
     const wavT = /** @type {{ token: string }} */ (mine.grant(path.join(tmp, 'tone.wav'), 'tone.wav'))
     const pngT = /** @type {{ token: string }} */ (mine.grant(path.join(tmp, 'dot.png'), 'dot.png'))
     const foreign = /** @type {{ token: string }} */ (other.grant(path.join(tmp, 'tone.wav'), 'tone.wav')) // another site's grant
+    // a transfer still going: bytes by range from a source that answers a piece at a time and not at once
+    /** @type {Array<[number, number]>} */
+    const reads = []
+    const source = { size: wav.length, read: async (/** @type {number} */ offset, /** @type {number} */ length) => { reads.push([offset, length]); await new Promise((r) => setTimeout(r, 5)); return wav.subarray(offset, offset + length) } }
+    const streamT = /** @type {{ token: string }} */ (mine.grantSource(source, 'stream.wav'))
+    /** @type {Array<[number, number]>} */
+    const bigReads = []
+    const big = { size: 40 * 1024 * 1024, read: async (/** @type {number} */ offset, /** @type {number} */ length) => { bigReads.push([offset, length]); await new Promise((r) => setTimeout(r, 20)); return Buffer.alloc(length) } }
+    const bigT = /** @type {{ token: string }} */ (mine.grantSource(big, 'big.mp4'))
     const base = 'hyper://sitekey' + VIEW
     const html = `<!doctype html><meta charset=utf-8><body><script>
       const out = { }
@@ -39,6 +48,12 @@ Promise.all([ready, app.whenReady()]).then(async () => {
       a.onloadedmetadata = () => { done('duration', a.duration); a.currentTime = 0.5; a.play().then(() => done('played', true), (e) => done('played', 'error ' + e.name)) }
       a.onseeked = () => done('seeked', a.currentTime)
       a.onerror = () => done('duration', 'error ' + (a.error && a.error.code))
+      const s = new Audio(${JSON.stringify(base + streamT.token)}); s.preload = 'metadata'
+      s.onloadedmetadata = () => { done('streamDuration', s.duration); s.currentTime = 0.75 }
+      s.onseeked = () => done('streamSeeked', s.currentTime)
+      s.onerror = () => done('streamDuration', 'error ' + (s.error && s.error.code))
+      const c = new AbortController()
+      fetch(${JSON.stringify(base + bigT.token)}, { signal: c.signal }).then(async (r) => { const rd = r.body.getReader(); await rd.read(); c.abort(); done('aborted', r.status) }, () => done('aborted', 'error'))
       const i = new Image(); i.onload = () => done('png', i.naturalWidth); i.onerror = () => done('png', 'error'); i.src = ${JSON.stringify(base + pngT.token)}
       fetch(${JSON.stringify(base + wavT.token)}, { headers: { Range: 'bytes=0-3' } }).then(async (r) => done('range', [r.status, r.headers.get('content-range'), (await r.arrayBuffer()).byteLength]), (e) => done('range', 'error ' + e))
       fetch(${JSON.stringify(base + foreign.token)}).then((r) => done('foreign', r.status), (e) => done('foreign', 'error'))
@@ -52,11 +67,16 @@ Promise.all([ready, app.whenReady()]).then(async () => {
     let out = {}
     for (let i = 0; i < 100; i++) {
       out = await view.webContents.executeJavaScript('window.__out || {}').catch(() => ({}))
-      if (['duration', 'seeked', 'played', 'png', 'range', 'foreign', 'unknown'].every((k) => k in out)) break
+      if (['duration', 'seeked', 'played', 'streamDuration', 'streamSeeked', 'aborted', 'png', 'range', 'foreign', 'unknown'].every((k) => k in out)) break
       await new Promise((r) => setTimeout(r, 100))
     }
     check('audio: the page reads the file\'s metadata through its own address', typeof out.duration === 'number' && Math.abs(out.duration - 1) < 0.1, JSON.stringify(out.duration))
     check('audio: a seek is answered (a new range) and it plays', out.played === true && typeof out.seeked === 'number' && Math.abs(out.seeked - 0.5) < 0.1, JSON.stringify([out.played, out.seeked]))
+    check('a transfer still going: the player reads its metadata and seeks through ranges read from the source', typeof out.streamDuration === 'number' && Math.abs(out.streamDuration - 1) < 0.1 && typeof out.streamSeeked === 'number' && Math.abs(out.streamSeeked - 0.75) < 0.1, JSON.stringify([out.streamDuration, out.streamSeeked]))
+    await new Promise((r) => setTimeout(r, 600))
+    const after = bigReads.length
+    await new Promise((r) => setTimeout(r, 600))
+    check('a request the player gives up (a seek) stops the reads: a 40 MiB range read ' + after + ' pieces, not 160', out.aborted === 200 && after < 20 && bigReads.length === after, JSON.stringify([out.aborted, after, bigReads.length]))
     check('picture: it shows', out.png === 1, JSON.stringify(out.png))
     check('a range request is answered 206 with the bytes asked for', Array.isArray(out.range) && out.range[0] === 206 && out.range[1] === 'bytes 0-3/' + wav.length && out.range[2] === 4, JSON.stringify(out.range))
     check('another site\'s token is nothing here', out.foreign === 404, JSON.stringify(out.foreign))

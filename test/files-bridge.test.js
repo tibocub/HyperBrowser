@@ -61,6 +61,15 @@ test('a refused dialog stops the call', async (t) => {
   t.alike(log.calls, [], 'nothing reached the engine')
 })
 
+test('view of a transfer still going: the page gets an address for the stream, never the stream token', async (t) => {
+  const { d } = deps()
+  d.call = async () => ({ stream: 'secret-token', name: 'film.mp4', size: 9 })
+  d.grantStream = (token, name, size) => ({ url: 'hyper://site/.hb/view/xyz', type: 'video/mp4', seen: [token, name, size] })
+  const r = await filesCall('view', ['k', 'id'], d)
+  t.alike(r, { url: 'hyper://site/.hb/view/xyz', type: 'video/mp4', name: 'film.mp4', size: 9 })
+  t.absent(JSON.stringify(r).includes('secret'), 'no token of the engine in the answer')
+})
+
 test('view: the page gets an address and the type, never the path; a type not shown is refused', async (t) => {
   const { d, log } = deps()
   d.call = async (m, args) => { log.calls.push([m, args]); return { path: 'C:/cache/a.png', name: 'a.png', size: 7 } }
