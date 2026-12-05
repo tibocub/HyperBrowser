@@ -1,6 +1,7 @@
 // The Files app's adapter contract (sites/files/lib/api.js): the same assertions on the mock and on the real
 // hyper.files (the engine over SwarmFS), so one drops in for the other (spec 038).
 import test from 'brittle'
+import b4a from 'b4a'
 import { engine, siteFolder, tmpDir } from './helpers.js'
 import { createMock } from '../sites/files/lib/mock.js'
 import { codeOf } from '../sites/files/lib/logic.js'
@@ -120,4 +121,18 @@ test('contract: the real hyper.files', async (t) => {
   // on() is a subscription: the preload's; here the call itself is what the shell would make
   api.on = () => () => {}
   await contract(t, api)
+})
+
+test('the mock edits text as the real one does: a save is the next version, a stale base is a conflict, a folder is refused', async (t) => {
+  const api = createMock({ latency: 0, fetchMs: 0, events: false })
+  const welcome = (await api.list('studio', 'studio')).items.find((e) => e.name === 'Welcome.md')
+  const first = await api.read('studio', welcome.id)
+  t.alike([first.name, typeof first.hash, first.bytes instanceof Uint8Array], ['Welcome.md', 'string', true])
+  const saved = await api.write('studio', welcome.id, b4a.from('new'), first.hash)
+  t.not(saved.hash, first.hash)
+  t.is(b4a.toString((await api.read('studio', welcome.id)).bytes), 'new')
+  t.is(codeOf(await api.write('studio', welcome.id, b4a.from('late'), first.hash).catch((e) => e)), 'CONFLICT')
+  t.is(await (await api.write('studio', welcome.id, b4a.from('mine'), null)).hash !== saved.hash, true, 'without a base it overwrites')
+  const folder = (await api.list('studio', 'studio')).items.find((e) => e.kind === 'folder')
+  t.is(codeOf(await api.read('studio', folder.id).catch((e) => e)), 'INVALID_PARAMS')
 })

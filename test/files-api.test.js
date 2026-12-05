@@ -488,3 +488,43 @@ test('folder rules over two devices: the admin sets one, the member is refused n
   t.is(await a.f('keepVersions', s.key), 14)
   t.is(await codeOf(b.f('setKeepVersions', s.key, 3)), 'NOT_ALLOWED')
 })
+
+test('editing: read and write a text file as new versions, a stale base is a conflict, too large and folders refused, a folder rule refuses the save', async (t) => {
+  t.timeout(240000)
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Edits')
+  await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await eventually(async () => (await a.f('members', s.key)).length === 2, 60000, 200)
+  const [note] = await a.f('drop', s.key, s.key, [write(t, 'note.txt', 'one')])
+  const [big] = await a.f('drop', s.key, s.key, [write(t, 'big.txt', Buffer.alloc(5 * 1024 * 1024 + 1, 97))])
+  const folder = await a.f('mkdir', s.key, s.key, 'F')
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.length === 3, 60000, 200)
+
+  const first = await a.f('read', s.key, note.id)
+  t.alike([Buffer.from(first.bytes).toString(), first.name, first.size], ['one', 'note.txt', 3])
+  t.is(await codeOf(a.f('read', s.key, big.id)), 'TOO_LARGE')
+  t.is(await codeOf(a.f('read', s.key, folder.id)), 'INVALID_PARAMS')
+  t.is(await codeOf(a.f('write', s.key, folder.id, Buffer.from('x'))), 'INVALID_PARAMS')
+
+  const saved = await a.f('write', s.key, note.id, Buffer.from('two'), first.hash)
+  t.not(saved.hash, first.hash, 'a new version has its own hash')
+  t.is(Buffer.from((await a.f('read', s.key, note.id)).bytes).toString(), 'two')
+  t.is((await a.f('history', s.key, note.id)).items.length, 2, 'the history keeps the first')
+  const again = await a.f('write', s.key, note.id, Buffer.from('three'), saved.hash)
+  t.is(Buffer.from((await a.f('read', s.key, note.id)).bytes).toString(), 'three', 'saved again from the version the last save gave')
+
+  // the other device read the old text, and the first has saved since
+  const theirs = await eventually(async () => { const v = await b.f('read', s.key, note.id); return Buffer.from(v.bytes).toString() === 'three' ? v : null }, 60000, 200)
+  await a.f('write', s.key, note.id, Buffer.from('four'), again.hash)
+  t.is(await codeOf(b.f('write', s.key, note.id, Buffer.from('mine'), theirs.hash)), 'CONFLICT', 'a stale base is refused')
+  await eventually(async () => Buffer.from((await b.f('read', s.key, note.id)).bytes).toString() === 'four', 60000, 200)
+  t.is(Buffer.from((await a.f('read', s.key, note.id)).bytes).toString(), 'four', 'nothing was changed by the refused save')
+  await b.f('write', s.key, note.id, Buffer.from('mine'), null)
+  t.is(Buffer.from((await b.f('read', s.key, note.id)).bytes).toString(), 'mine', 'without a base it overwrites')
+
+  await a.f('setFolderRule', s.key, s.key, { minRole: 'admin' })
+  await eventually(async () => (await b.f('canWrite', s.key, s.key)) === false, 60000, 200)
+  t.is(await codeOf(b.f('write', s.key, note.id, Buffer.from('no'))), 'NOT_ALLOWED', 'a folder rule refuses the save')
+})
