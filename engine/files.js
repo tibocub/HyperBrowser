@@ -624,7 +624,7 @@ export function files ({ sfs, dir, seed }) {
     // SwarmFS serves it again once rescanned.
     try {
       tell(job, 'hash', name, 0, st.size, true)
-      const added = await d.add(src, { parent, ...(name === base ? {} : { name }) })
+      const added = await d.add(src, { parent, signal: job.stop.signal, ...(name === base ? {} : { name }) }) // Cancel is heard in the middle of a big file
       job.done += st.size
       job.files++
       return added
