@@ -11,6 +11,7 @@ import { connect, pair } from '../engine/protocol.js'
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i === -1 ? d : Number(process.argv[i + 1]) }
 const N = arg('--entries', 10000)
 const MB = arg('--mb', 100)
+const FILES = arg('--files', 60)
 const tmp = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'hb-perf-files-'))
 const testnet = await createTestnet(3)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -80,6 +81,20 @@ try {
   perf(`files.engine.fetch.${MB}MB`, performance.now() - t, 'ms')
   await sleep(300)
   perf('files.engine.progress.events', b.state.count, 'events')
+
+  // A folder of small files held by the other device, downloaded to a folder of the person's choice: what each file costs
+  // besides its bytes (asking, opening, flushing) is the time here.
+  const small = path.join(tmp, 'Small')
+  fs.mkdirSync(small)
+  for (let i = 0; i < FILES; i++) fs.writeFileSync(path.join(small, `f${i}.txt`), Buffer.concat([Buffer.from(`file ${i}
+`), Buffer.alloc(2048 + (i * 97) % 4096, i % 251)]))
+  const [folder] = await a.f('drop', s.key, s.key, [small])
+  await until(async () => (await b.f('list', s.key, folder.id, { limit: 500 })).items.length === FILES)
+  const dest = path.join(tmp, 'dest')
+  fs.mkdirSync(dest)
+  t = performance.now()
+  await b.f('download', s.key, [folder.id], dest)
+  perf(`files.engine.download.${FILES}-small-files`, performance.now() - t, 'ms')
 } finally {
   for (const rpc of open) await rpc.request('close').catch(() => {})
   await testnet.destroy()
