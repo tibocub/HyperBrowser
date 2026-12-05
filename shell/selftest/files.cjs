@@ -92,6 +92,30 @@ app.whenReady().then(async () => {
         check(at('editor: and saved after a pause'), await until("document.querySelector('.hb-viewer [role=status]').textContent === 'Saved'"))
       })
       await screen('bin', 'bin/studio')
+      if (name === 'desktop' && theme === 'light') {
+        // several things running: each has a Cancel that works at any time, a window chooses what to stop, Cancel everything is in view
+        await open('files/studio')
+        await enter('Projects')
+        const upload = async () => {
+          await click('.f-actions .primary')
+          await until("[...document.querySelectorAll('button')].some((b) => b.textContent === 'Upload files')")
+          await js("[...document.querySelectorAll('button')].find((b) => b.textContent === 'Upload files').click(); 0")
+        }
+        await upload(); await upload()
+        check('jobs: two imports are listed', await until("document.querySelectorAll('.jobs .job').length === 2"))
+        check('jobs: each has a Cancel that is not disabled, whatever phase it is in', await js("[...document.querySelectorAll('.jobs .job .job-head button')].every((b) => b.textContent === 'Cancel' && !b.disabled)"))
+        check('jobs: Cancel everything is in view', await js("[...document.querySelectorAll('.jobs .job-bar button')].some((b) => b.textContent === 'Cancel everything' && b.offsetParent && b.classList.contains('primary'))"))
+        await js("[...document.querySelectorAll('.jobs .job-bar button')].find((b) => b.textContent.startsWith('Choose')).click(); 0")
+        check('jobs: the window lists them to choose from', await until("document.querySelectorAll('dialog .stop-item input').length === 2"))
+        await js("document.querySelector('dialog .stop-item input').click(); 0")
+        check('jobs: Stop selected counts what is ticked', await js("[...document.querySelectorAll('dialog button')].some((b) => b.textContent === 'Stop selected (1)' && !b.disabled)"))
+        await js("[...document.querySelectorAll('dialog button')].find((b) => b.textContent === 'Stop selected (1)').click(); 0")
+        check('jobs: only the one ticked stops, the other goes on', await until("document.querySelectorAll('.jobs .job').length === 1 && !document.querySelector('dialog[open]')"))
+        await upload()
+        await until("document.querySelectorAll('.jobs .job').length === 2")
+        await js("[...document.querySelectorAll('.jobs .job-bar button')].find((b) => b.textContent === 'Cancel everything').click(); 0")
+        check('jobs: Cancel everything stops them all', await until("document.querySelectorAll('.jobs .job').length === 0"))
+      }
       await screen('settings', 'settings/studio')
       await screen('menu', 'files/studio', async () => { await enter('Projects'); await enter('Aurora'); await click('[data-id] .more'); await wait(200) })
       await screen('invite', 'files/studio', async () => { await click('.f-actions button:first-child'); await wait(200) })

@@ -99,15 +99,21 @@ calls: the smart seed handler (spec 032) changes what they mean, not the UI.
 
 ### Transfers: imports and the meter
 
-An import (`addFiles`, `addFolder`, `drop`) adds each file where it lies (SwarmFS's `add` with the entry's name: no copy of the
-bytes, the person's file is only read), then the space's holdings are announced. A file inside a folder linked here is
-the one exception: it is an entry already, so a copy goes into the engine's folder and is added from there. The engine
-tells it on `progress` as `{ space, id, phase, path, done, size, all }`: `phase` is `copy` (that fallback only: bytes of
-the current file, counted as it is copied), `hash` (no bytes: SwarmFS's `add` gives none, request F23), `announce` or
-`done`; `all` is the whole job (`done` and `size` bytes, `files` finished of `count`).
-At most 4 events a second a job. `cancel(id)` takes the job's `id` (the same call as for a download) and stops the job
-before the next file (a file being hashed is added); what was added stays, and the `drop` call rejects with
-`CANCELLED`. A download's `progress` has no `phase`.
+Every long operation is a **job** told on `progress` as `{ space, id, kind, to, phase, path, done, size, all }`: `kind` is `import`
+(`addFiles`, `addFolder`, `drop`), `download`, `copy`, `move` or `revert`; `to` the name of the space an import, copy or move
+goes into; `phase` is `copy` (an import's fallback only: bytes of the current file, counted as it is copied), `hash` (no
+bytes: SwarmFS's `add` gives none, request F23), `announce`, `download`, `place` (a copy or move, item by item), `revert` or
+`done`; `all` is the whole job (`done` and `size` bytes, `files` finished of `count`). An import adds each file where it
+lies (SwarmFS's `add` with the entry's name: no copy of the bytes, the person's file is only read), then the space's
+holdings are announced; a file inside a folder linked here is the one exception: it is an entry already, so a copy goes
+into the engine's folder and is added from there. At most 4 events a second a job.
+
+`cancel(id)` takes a job's `id` (also a download's entries, as before) and stops it **wherever it is**: a file being hashed is
+stopped within a batch of 64 MiB (SwarmFS's `add` takes the job's signal), a fetch between groups, a copy between chunks and
+entries; what was added stays, and the call rejects with `CANCELLED`. `cancelAll()` stops everything running (jobs and the
+fetches that open a file) and says how many. The page lists the jobs with a Cancel that is never disabled (it says
+"Stopping…" until the job ends); with two or more it adds a window that asks what to stop (tick some, or none) and a
+"Cancel everything" that is always in view.
 
 `bandwidth()` is `{ up, down, upRate, downRate, limit }`: bytes swarmwire sent and received since the engine started
 (its `traffic` counter, content bytes), the rates over the last half second, and the upload limit in force (null: none).

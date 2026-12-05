@@ -117,7 +117,7 @@ function api (sub, instance = null) {
     // the system's for the dropped File objects (getPathForFile throws for anything else).
     o.files = { seed: {} }
     for (const m of ['spaces', 'create', 'join', 'leave', 'list', 'get', 'mkdir', 'rename', 'move', 'remove', 'bin', 'restore', 'emptyBin', 'trash',
-      'emptyTrash', 'open', 'view', 'read', 'write', 'reveal', 'cancel', 'download', 'copy', 'moveTo', 'addFiles', 'addFolder', 'swarm', 'recent', 'star', 'starred', 'storage', 'members', 'invite', 'revokeInvite', 'setRole',
+      'emptyTrash', 'open', 'view', 'read', 'write', 'reveal', 'cancel', 'cancelAll', 'download', 'copy', 'moveTo', 'addFiles', 'addFolder', 'swarm', 'recent', 'star', 'starred', 'storage', 'members', 'invite', 'revokeInvite', 'setRole',
       'removeMember', 'folderRule', 'setFolderRule', 'canWrite', 'history', 'revertFolder', 'keepVersions', 'setKeepVersions', 'links', 'link', 'unlink', 'confirm', 'ignore', 'setIgnore', 'settings', 'setSettings', 'devices', 'bandwidth']) {
       o.files[m] = (/** @type {unknown[]} */ ...args) => invoke({ op: 'call', ...at, method: 'files.' + m, args })
     }

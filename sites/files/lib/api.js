@@ -21,7 +21,7 @@ import { createMock } from './mock.js'
  * @typedef {{ folder: string, path: string, size: number, trashed: number }} TrashEntry
  * @typedef {{ done: number, size: number, id: string, space: string, path: string }} Progress
  * @typedef {{ up: number, down: number, upRate: number, downRate: number, limit: number | null }} Bandwidth bytes since the engine started, bytes per second now, the upload limit in force
- * @typedef {{ phase: 'copy' | 'hash' | 'announce' | 'revert' | 'done', done: number, size: number, id: string, space: string, path: string, all: { done: number, size: number, files: number, count: number } }} ImportProgress an import (Add files, Add folder, a drop): `done` and `size` are the current file's, `all` the whole job's; `id` is what `cancel` takes
+ * @typedef {{ phase: 'copy' | 'hash' | 'announce' | 'revert' | 'download' | 'place' | 'done', kind?: 'import' | 'download' | 'copy' | 'move' | 'revert', to?: string, done: number, size: number, id: string, space: string, path: string, all: { done: number, size: number, files: number, count: number } }} ImportProgress an import (Add files, Add folder, a drop): `done` and `size` are the current file's, `all` the whole job's; `id` is what `cancel` takes
  * @typedef {{ action: string, space?: string, path?: string, to?: string, reason?: string, count?: number, free?: number, floor?: number, id?: string, who?: string }} SyncEvent
  * @typedef {{ deviceName: string, minFree: number, showHoldings: boolean }} Settings minFree: bytes a fetch leaves free; showHoldings: members of a space see which of this person's devices hold a file
  * @typedef {{ pinned: number, requested: number, helping: number, cache: number, total: number }} Used bytes held on this device, by why
@@ -54,6 +54,7 @@ import { createMock } from './mock.js'
  * @property {(space: string, ids: string[], toSpace: string, folder: string) => Promise<Entry[]>} copy into a folder of this or another space (the new entries): free where this device holds the file, fetched first where not; `cancel(id)` of any of `ids` stops it
  * @property {(space: string, ids: string[], toSpace: string, folder: string) => Promise<Entry[]>} moveTo copy, then remove the originals (to the bin in a shared space)
  * @property {(space: string, ids: string[]) => Promise<{ path: string, count: number }>} download copies to a folder the shell's dialog picked (a folder keeps its structure); `cancel(id)` of any of `ids` stops it
+ * @property {() => Promise<number>} cancelAll stops everything running (imports, downloads, copies, moves, reverts, fetches for opening): how many
  * @property {(id: string) => Promise<void>} cancel a fetch in progress, or an import by its progress id
  * @property {() => Promise<Bandwidth>} bandwidth
  * @property {(space: string, folder: string) => Promise<Entry[]>} addFiles the shell's picker

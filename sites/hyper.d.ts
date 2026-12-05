@@ -423,6 +423,8 @@ declare namespace Hyper {
       reveal (space: Key, id: string): Promise<true>
       /** Copies the files (a folder: its files, same structure) to a folder the person picks in HyperBrowser's dialog; `cancel` of any id stops it. CANCELLED if no folder is picked. */
       download (space: Key, ids: string[]): Promise<{ path: string, count: number }>
+      /** Stops everything running: imports, downloads, copies, moves, reverts and fetches for opening. How many. */
+      cancelAll (): Promise<number>
       /** An address in this site for showing or playing a file (images, audio, video: `<img>`, `<audio>`, `<video>`, byte ranges answered): fetched first if this device does not hold it. `NOT_SUPPORTED`: a type the viewer does not show. */
       /** A text file's bytes for an editor (at most 5 MiB: `TOO_LARGE`), fetched first if this device does not hold it, with the version they are: `hash` is what `write` takes as `base`. */
       read (space: Key, id: string): Promise<{ bytes: Uint8Array, hash: string, name: string, size: number }>
