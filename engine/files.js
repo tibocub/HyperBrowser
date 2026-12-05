@@ -96,6 +96,8 @@ export function files ({ sfs, dir, seed }) {
       case 'open': return open(a, b)
       case 'reveal': return reveal(a, b)
       case 'download': return download(a, b, c)
+      case 'copy': return copyTo(a, b, c, d, false)
+      case 'moveTo': return copyTo(a, b, c, d, true)
       case 'cancel': fetching.get(id(a))?.stop.abort(); return true
       case 'bandwidth': return bandwidth()
       case 'drop': return drop(a, b, c)
@@ -346,6 +348,80 @@ export function files ({ sfs, dir, seed }) {
       if (failure !== null) throw failure
       await announce(d, /** @type {string} */ (key))
       return { path: dest, count }
+    })().finally(() => { for (const i of ids) if (fetching.get(i)?.stop === stop) fetching.delete(i) })
+    done.catch(() => {})
+    for (const i of ids) if (!fetching.has(i)) fetching.set(i, { stop, done: /** @type {Promise<any>} */ (done) })
+    return done
+  }
+
+  /**
+   * Copies entries (a folder with all under it) into a folder of a space, this one or another, a taken name getting a number;
+   * `remove`: a move between spaces, the originals going to the bin (or removed) only when every copy was made. A copy
+   * costs no bytes where this device holds the file: the new entry is added in place on the same file. What is not held
+   * here is fetched first into the engine's own folder of the destination space, where it stays (the new entry's file).
+   * One stop for the whole job: `cancel` of any of the ids ends it.
+   * @param {unknown} key @param {unknown} ids @param {unknown} toKey @param {unknown} folder @param {boolean} remove
+   */
+  async function copyTo (key, ids, toKey, folder, remove) {
+    const from = await space(key)
+    const to = await space(toKey)
+    if (!Array.isArray(ids) || !ids.length || ids.length > DROP_MAX || !ids.every(str)) throw error('INVALID_PARAMS', `${remove ? 'move' : 'copy'} takes 1 to ${DROP_MAX} ids`)
+    const parent = folderOf(toKey, folder)
+    const stop = stopper()
+    /** @type {Map<string, Set<string>>} */
+    const used = new Map()
+    /** @param {string} into @param {string} wanted */
+    const freeName = async (into, wanted) => {
+      let names = used.get(into)
+      if (!names) {
+        names = new Set()
+        for (let after = /** @type {string | undefined} */ (undefined); ;) {
+          const r = await to.list(into, { after, limit: PAGE_MAX })
+          for (const e of r.items) names.add(e.name)
+          if (r.items.length < PAGE_MAX) break
+          after = r.items[r.items.length - 1].id
+        }
+        used.set(into, names)
+      }
+      let name = wanted
+      for (let n = 2; names.has(name); n++) name = wanted.replace(/(\.[^.]*)?$/, ` ${n}$1`)
+      names.add(name)
+      return name
+    }
+    /** @param {any} e @param {string} into @returns {Promise<any>} */
+    const place = async (e, into) => {
+      if (stop.signal.aborted) throw error('CANCELLED', 'cancelled')
+      const name = await freeName(into, e.name)
+      if (e.kind === 'folder') {
+        const made = await to.mkdir(name, { parent: into })
+        for (let after = /** @type {string | undefined} */ (undefined); ;) {
+          const r = await from.list(e.id, { after, limit: PAGE_MAX })
+          for (const child of r.items) await place(child, made.id)
+          if (r.items.length < PAGE_MAX) break
+          after = r.items[r.items.length - 1].id
+        }
+        return made
+      }
+      let at = e.holders.find((/** @type {{ path?: string }} */ h) => h.path)?.path
+      const home = path.join(dir, 'files', /** @type {string} */ (toKey), Date.now().toString(36) + '-' + copies++)
+      if (!at) {
+        await fs.promises.mkdir(home, { recursive: true })
+        at = (await from.fetch(e.id, path.join(home, 'content'), { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) })).path
+      }
+      try {
+        return await to.add(at, { parent: into, name })
+      } catch (err) {
+        if (/** @type {{ code?: string }} */ (err).code !== 'EXISTS') throw err // a file inside a linked folder is an entry already: a copy of it is a new file
+        await fs.promises.mkdir(home, { recursive: true })
+        await fs.promises.copyFile(at, path.join(home, 'content'), fs.constants.COPYFILE_EXCL)
+        return to.add(path.join(home, 'content'), { parent: into, name })
+      }
+    }
+    const done = (async () => {
+      const made = []
+      for (const i of ids) made.push(await place(await from.get(i), parent))
+      if (remove) for (const i of ids) await from.remove(i)
+      return made
     })().finally(() => { for (const i of ids) if (fetching.get(i)?.stop === stop) fetching.delete(i) })
     done.catch(() => {})
     for (const i of ids) if (!fetching.has(i)) fetching.set(i, { stop, done: /** @type {Promise<any>} */ (done) })

@@ -287,6 +287,34 @@ test('download from another device: many files at once keep their names, bytes a
   t.alike([r2.count, fs.readdirSync(twice).sort()], [2, ['f0 2.bin', 'f0.bin']])
 })
 
+test('copy and move between spaces: the same bytes on the same file, names numbered, folders deep, the move after the copy', async (t) => {
+  t.timeout(120000)
+  const a = await filer(t)
+  const one = await a.f('create', 'One')
+  const two = await a.f('create', 'Two')
+  const src = write(t, 'a.txt', 'hello')
+  const tree = path.join(tmpDir(t, 'tree'), 'Pics')
+  fs.mkdirSync(path.join(tree, 'in'), { recursive: true })
+  fs.writeFileSync(path.join(tree, 'in', 'x.txt'), 'x')
+  const [file, folder] = await a.f('drop', one.key, one.key, [src, tree])
+
+  const [c1] = await a.f('copy', one.key, [file.id], two.key, two.key)
+  t.is(c1.name, 'a.txt')
+  t.is((await a.f('get', two.key, c1.id)).holders.find((h) => h.path)?.path, src, 'held on the same file: no second copy of the bytes')
+  t.absent(fs.existsSync(path.join(a.dir, 'files', two.key)), 'nothing written for it')
+  t.is((await a.f('copy', one.key, [file.id], two.key, two.key))[0].name, 'a 2.txt', 'a taken name gets a number')
+
+  const [pics] = await a.f('copy', one.key, [folder.id], two.key, two.key)
+  const inner = (await a.f('list', two.key, pics.id)).items[0]
+  t.is((await a.f('list', two.key, inner.id)).items[0].name, 'x.txt', 'a folder with all under it')
+
+  const moved = await a.f('moveTo', one.key, [file.id], two.key, two.key)
+  t.is(moved[0].name, 'a 3.txt')
+  t.is(await codeOf(a.f('get', one.key, file.id)), 'NOT_FOUND', 'the original is gone once copied')
+  t.is(await codeOf(a.f('copy', one.key, [], two.key, two.key)), 'INVALID_PARAMS')
+  t.is(await codeOf(a.f('copy', one.key, ['nope'], two.key, two.key)), 'NOT_FOUND')
+})
+
 test('an import tells its hashing and announce, rate-bounded, and can be cancelled between files; the bandwidth meter', async (t) => {
   t.timeout(120000)
   const a = await filer(t)
