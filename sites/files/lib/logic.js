@@ -163,6 +163,20 @@ export function fileKind (name) {
 }
 
 /**
+ * What the viewer shows a file as, by its extension: only what Chromium shows or plays by itself, the same types the shell
+ * answers for (shell/media.js).
+ * @param {string} name
+ * @returns {'image' | 'audio' | 'video' | null}
+ */
+export function viewKind (name) {
+  const ext = (name.match(/\.([^.]+)$/)?.[1] ?? '').toLowerCase()
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg'].includes(ext)) return 'image'
+  if (['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus', 'weba'].includes(ext)) return 'audio'
+  if (['mp4', 'm4v', 'mov', 'webm', 'mkv', 'ogv'].includes(ext)) return 'video'
+  return null
+}
+
+/**
  * A name a rename or a new folder may have: not empty, no slash, not "." or "..".
  * @param {string} name @returns {string | null} the problem
  */

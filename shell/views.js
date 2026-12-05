@@ -4,6 +4,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 import { app, WebContentsView, session } from 'electron'
 import { trackPixel } from './pixel.cjs'
+import { VIEW, respond } from './media.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const PRELOAD = path.join(HERE, 'site-preload.cjs')
@@ -27,6 +28,7 @@ export const resolveNoNames = () => app.commandLine.appendSwitch('host-resolver-
  * @param {object} opts
  * @param {boolean} opts.dynamic it gets the site API (the preload)
  * @param {(key: string, path: string) => Promise<{ bytes: Uint8Array, type: string }>} opts.serve
+ * @param {{ get (token: string): import('./media.js').Grant | null }} [opts.media] the files this site's page may show or play (media.js)
  * @param {boolean} [opts.guards]
  * @param {boolean} [opts.persist]
  * @param {string} [opts.query]
@@ -34,13 +36,23 @@ export const resolveNoNames = () => app.commandLine.appendSwitch('host-resolver-
  * @param {() => Promise<boolean>} [opts.allowFullscreen] asks the person; none: refused
  * @param {{ has (dir: string, writable: boolean): boolean, request (dir: string, writable: boolean): Promise<boolean> }} [opts.folders] the folders the person lets this site read or change; none: none
  */
-export function createSiteView (key, { dynamic, serve, guards = true, persist = true, query = '', prefix = '', allowFullscreen, folders }) {
+export function createSiteView (key, { dynamic, serve, media, guards = true, persist = true, query = '', prefix = '', allowFullscreen, folders }) {
   const ses = session.fromPartition((persist ? 'persist:' : '') + prefix + 'site-' + key)
   const origin = 'hyper://' + key + '/'
   if (ses.protocol.isProtocolHandled('hyper')) ses.protocol.unhandle('hyper')
   ses.protocol.handle('hyper', async (req) => {
     const url = new URL(req.url)
     if (guards && url.host !== key) return new Response('not this site', { status: 404 })
+    if (media && url.pathname.startsWith(VIEW)) { // a file the page was given an address for: bytes by range, from the file
+      const grant = media.get(url.pathname.slice(VIEW.length))
+      if (!grant) return new Response('not found', { status: 404 })
+      try {
+        const r = await respond(grant, req.headers.get('range'))
+        return new Response(r.body, { status: r.status, headers: { ...r.headers, ...ISOLATION, 'cross-origin-resource-policy': 'same-origin' } })
+      } catch {
+        return new Response('not found', { status: 404 }) // the file went
+      }
+    }
     try {
       const { bytes, type } = await serve(guards ? key : url.host, decodeURIComponent(url.pathname))
       /** @type {Record<string, string>} */

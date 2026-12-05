@@ -94,6 +94,7 @@ export function files ({ sfs, dir, seed }) {
       case 'trash': return trash()
       case 'emptyTrash': return sfs.emptyTrash()
       case 'open': return open(a, b)
+      case 'view': return view(a, b)
       case 'reveal': return reveal(a, b)
       case 'download': return download(a, b, c)
       case 'copy': return copyTo(a, b, c, d, false)
@@ -352,6 +353,14 @@ export function files ({ sfs, dir, seed }) {
     done.catch(() => {})
     for (const i of ids) if (!fetching.has(i)) fetching.set(i, { stop, done: /** @type {Promise<any>} */ (done) })
     return done
+  }
+
+  // For the viewer: the bytes where they can be read (fetched into the cache like `open`), not opened by the system.
+  /** @param {unknown} key @param {unknown} entry */
+  async function view (key, entry) {
+    const e = await (await space(key)).get(id(entry))
+    const got = await open(key, entry)
+    return { path: got.path, name: e.name, size: (await fs.promises.stat(got.path)).size }
   }
 
   /**

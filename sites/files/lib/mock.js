@@ -2,7 +2,7 @@
 // fetch progress and cancel, holders that are offline, a space nobody is online for, `complete: false`, conflict
 // copies, paused links, errors, and one folder of 10 000 entries. Its data is made up.
 
-import { ApiError, PAGE, nameError, compareNames } from './logic.js'
+import { ApiError, PAGE, nameError, compareNames, fileKind } from './logic.js'
 
 /**
  * @typedef {import('./api.js').Api} Api
@@ -447,6 +447,25 @@ export function createMock (opts = {}) {
       s.kids.set(folder, list)
       emit('change', { space })
       return copy(e)
+    },
+    /** The demo shows made-up bytes: a picture drawn from the name, a second of silence for audio, no video. */
+    async view (space, id) {
+      await tick()
+      const e = entry(sp(space), id)
+      if (e.kind !== 'file') throw new ApiError('INVALID_PARAMS')
+      const kind = fileKind(e.name)
+      if (kind === 'image') {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#ddd"/><text x="320" y="210" font-size="28" text-anchor="middle" font-family="monospace">${e.name.replace(/[<&>]/g, '')}</text></svg>`
+        return { url: 'data:image/svg+xml,' + encodeURIComponent(svg), type: 'image/svg+xml', name: e.name, size: e.size ?? 0 }
+      }
+      if (kind === 'audio') {
+        const rate = 8000
+        const pcm = rate // one second of 8-bit silence
+        const head = (/** @type {number} */ n) => String.fromCharCode(n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >> 24) & 255)
+        const wav = 'RIFF' + head(36 + pcm) + 'WAVEfmt ' + head(16) + '  ' + head(rate) + head(rate) + '  ' + 'data' + head(pcm) + ''.repeat(pcm)
+        return { url: 'data:audio/wav;base64,' + btoa(wav), type: 'audio/wav', name: e.name, size: wav.length }
+      }
+      throw new ApiError('NOT_SUPPORTED', 'The demo shows pictures and plays silence; the real app plays the file.')
     },
     async copy (space, ids, toSpace, folder) { return copyTo(space, ids, toSpace, folder, false) },
     async moveTo (space, ids, toSpace, folder) { return copyTo(space, ids, toSpace, folder, true) },

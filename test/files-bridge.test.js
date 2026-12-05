@@ -60,3 +60,16 @@ test('a refused dialog stops the call', async (t) => {
   t.is(await filesCall('link', ['k', 'top'], d).catch((e) => e.code), 'CANCELLED')
   t.alike(log.calls, [], 'nothing reached the engine')
 })
+
+test('view: the page gets an address and the type, never the path; a type not shown is refused', async (t) => {
+  const { d, log } = deps()
+  d.call = async (m, args) => { log.calls.push([m, args]); return { path: 'C:/cache/a.png', name: 'a.png', size: 7 } }
+  d.grant = (file, name) => { log.granted = [file, name]; return name.endsWith('.png') ? { url: 'hyper://site/.hb/view/abc', type: 'image/png' } : null }
+  const r = await filesCall('view', ['k', 'id'], d)
+  t.alike(r, { url: 'hyper://site/.hb/view/abc', type: 'image/png', name: 'a.png', size: 7 })
+  t.absent(JSON.stringify(r).includes('cache'), 'no path in the answer')
+  t.alike(log.granted, ['C:/cache/a.png', 'a.png'])
+
+  d.call = async () => ({ path: 'C:/cache/x.js', name: 'x.js', size: 1 })
+  try { await filesCall('view', ['k', 'id'], d); t.fail('a script is not shown') } catch (e) { t.is(e.code, 'NOT_SUPPORTED') }
+})
