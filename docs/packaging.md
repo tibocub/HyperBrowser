@@ -15,8 +15,8 @@ Why it works this way (a folder rather than MSIX or one `.exe`, who seeds, where
 
 Swarmwire's native hasher (`native/prebuilds/<platform>-<arch>/swarmwire-native.node` in the vendored swarmwire) is copied
 in like the router's addon and pruned to the build's platform. `npm run build` warns when it is missing: the build then
-hashes files in JavaScript, about 30 times slower. Build it with `npm run build:native` in swarmwire, or take the CI
-`native-prebuilds` artifact.
+hashes files in JavaScript, about 30 times slower. Build it with `npm run build:native` in swarmwire (this machine only), or run `npm run fetch:native` there: it downloads
+CI's prebuilds for every platform, which is what a Linux or macOS build needs.
 
 ## What you need
 
