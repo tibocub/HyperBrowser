@@ -47,6 +47,7 @@ import { createMock } from './mock.js'
  * @property {() => Promise<TrashEntry[]>} trash this device's: what syncing replaced or removed
  * @property {() => Promise<{ files: number, bytes: number }>} emptyTrash
  * @property {(space: string, id: string) => Promise<{ path: string, opened: boolean }>} open fetches into the cache, then opens (`opened: false`: an executable type, only shown in its folder); `cancel(id)` stops it
+ * @property {(space: string, id: string) => Promise<{ url: string, type: string, name: string, size: number }>} view an address in this site to show or play the file with (images, audio, video), fetched first if not held; `cancel(id)` stops the fetch; `NOT_SUPPORTED`: a type not shown
  * @property {(space: string, id: string) => Promise<void>} reveal show the file on this device in the system's file manager
  * @property {(space: string, ids: string[], toSpace: string, folder: string) => Promise<Entry[]>} copy into a folder of this or another space (the new entries): free where this device holds the file, fetched first where not; `cancel(id)` of any of `ids` stops it
  * @property {(space: string, ids: string[], toSpace: string, folder: string) => Promise<Entry[]>} moveTo copy, then remove the originals (to the bin in a shared space)

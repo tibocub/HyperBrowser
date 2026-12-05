@@ -3,9 +3,10 @@
 
 import { h, fill } from './dom.js'
 import { icon } from './icon.js'
-import { availability, filterEntries, sortEntries, windowRows, sizeText, timeText, initials, fileKind, nameError, errorText, codeOf, whoText, PAGE } from './logic.js'
+import { availability, filterEntries, sortEntries, windowRows, sizeText, timeText, initials, fileKind, viewKind, nameError, errorText, codeOf, whoText, PAGE } from './logic.js'
 import { writeReason } from './rules.js'
 import { learn } from './permissions.js'
+import { openViewer } from './viewer.js'
 import { canManage } from './people.js'
 import { ask, confirmBox, modal, actions, popMenu, menuUnder, onContextMenu, toast, narrow, note, doButton } from './ui.js'
 
@@ -570,6 +571,7 @@ export function createFiles (ctx) {
     const here = e.holders.some((hd) => hd.path)
     popMenu([
       { label: 'Open', disabled: many, run: () => openEntry(e) },
+      ...(e.kind === 'file' && viewKind(e.name) && !many ? [{ label: 'Open with the system app', run: () => openSystem(e) }] : []),
       { label: 'Select', run: () => { for (const f of list) sel.add(f.id); paint(true) } },
       { label: list.every((f) => starred.has(f.id)) ? 'Remove star' : 'Star', run: () => star(list) },
       { label: 'Show in folder', disabled: many || e.kind === 'folder' || !here, why: here || many || e.kind === 'folder' ? undefined : 'Not on this device', run: () => reveal(e) },
@@ -600,7 +602,21 @@ export function createFiles (ctx) {
     } catch (err) { toast(errorText(err), { error: true }) }
   }
   /** @param {Entry} e */
-  async function openEntry (e) {
+  // A picture, a sound or a video opens in the viewer; the rest in the system's own app.
+  /** @param {Entry} e */
+  function openEntry (e) {
+    if (e.kind === 'folder') { show(space, e.id); return Promise.resolve() }
+    if (viewKind(e.name)) return preview(e)
+    return openSystem(e)
+  }
+
+  /** @param {Entry} e */
+  async function preview (e) {
+    openViewer({ api, space: space.key, entries: shown, id: e.id, openWith: (x) => { openSystem(x) } })
+  }
+
+  /** @param {Entry} e */
+  async function openSystem (e) {
     if (e.kind === 'folder') { show(space, e.id); return }
     if (progress.has(e.id)) return
     try {

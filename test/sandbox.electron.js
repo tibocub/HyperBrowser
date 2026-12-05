@@ -117,6 +117,13 @@ test('the Files app on its mock: every screen at phone, tablet and desktop width
   t.is(code, 0)
 })
 
+test('the bytes the viewer plays in the real shell: audio plays and seeks, a picture shows, a range is answered 206, a token of another site is nothing', { timeout: 150000 }, async (t) => {
+  const { code, out } = await run(['shell/selftest/media.cjs'])
+  t.is(fails(out).length, 0, fails(out).join('; '))
+  t.ok(out.includes('MEDIA PASS'))
+  t.is(code, 0)
+})
+
 test('the Chat app on its stub: phone sizes show the list or the conversation, 44px menus, Back, Enter on touch', { timeout: 150000 }, async (t) => {
   const { code, out } = await run(['shell/selftest/chat.cjs'])
   t.is(fails(out).length, 0, fails(out).join('; '))

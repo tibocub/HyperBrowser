@@ -81,6 +81,9 @@ test('spaces: sites and circles hidden; entries, mkdir, drop in place, names', a
   t.is(fs.readFileSync((await a.f('reveal', s.key, one.id)).path, 'utf-8'), 'hello', 'reveal gives the engine its path')
   t.is(fs.readFileSync((await a.f('open', s.key, one.id)).path, 'utf-8'), 'hello', 'a file held here opens in place')
   t.is(await codeOf(a.f('open', s.key, folder.id)), 'INVALID_PARAMS')
+  const seen = await a.f('view', s.key, one.id)
+  t.alike(seen, { path: src, name: (await a.f('get', s.key, one.id)).name, size: 5 }, 'view: where the bytes can be read, not opened by the system')
+  t.is(await codeOf(a.f('view', s.key, folder.id)), 'INVALID_PARAMS')
   t.ok((await a.f('storage')).total > 0)
 })
 

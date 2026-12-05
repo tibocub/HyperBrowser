@@ -22,6 +22,7 @@ export function opensCode (file) {
  * @property {() => Promise<string>} pickFolder
  * @property {(file: string) => Promise<string>} openPath '' when it opened, else why not (Electron's)
  * @property {(file: string) => void} showItemInFolder
+ * @property {(file: string, name: string) => { url: string, type: string } | null} grant an address in the page's own site for the file, null when its type is not shown
  */
 
 /**
@@ -51,6 +52,12 @@ export async function filesCall (method, args, d) {
     case 'download': { // the destination is the person's choice
       await d.ask()
       return d.call('download', [a, b, await d.pickFolder()])
+    }
+    case 'view': { // a file as an address the page's own site answers (media.js): the page never sees the path
+      const r = await d.call('view', [a, b])
+      const g = d.grant(r.path, r.name)
+      if (!g) throw Object.assign(new Error('a type the viewer does not show'), { code: 'NOT_SUPPORTED' })
+      return { url: g.url, type: g.type, name: r.name, size: r.size }
     }
     case 'reveal': {
       d.showItemInFolder((await d.call('reveal', [a, b])).path)
