@@ -70,7 +70,7 @@ space's key for the top). Errors are `ApiError` with SwarmFS's codes (`NOT_FOUND
 | Spaces | `spaces()` → `Space[]` (`key`, `name`, `role`, `members`, `online`, `state`: `'ok'` or `'offline'`), `create(name)`, `join(code)`, `leave(space)` |
 | Entries | `list(space, folder, { after, limit })` → `{ items, complete }` (pages of 100; `after` is the last id), `get(space, id)`, `mkdir(space, parent, name)`, `rename(space, id, name)`, `move(space, id, folder)`, `remove(space, id)` |
 | Bin and trash | `bin(space)`, `restore(space, id)`, `emptyBin(space)` → `{ removed, kept }`, `trash()`, `emptyTrash()` |
-| Bytes | `open(space, id)` → `{ path, opened }` (fetches, then opens; `opened: false`: an executable, only shown), `reveal(space, id)`, `download(space, ids)` → `{ path, count }` (copies to a folder the person picks, keeping a folder's structure; not the cache), `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
+| Bytes | `open(space, id)` → `{ path, opened }` (fetches, then opens; `opened: false`: an executable, only shown), `reveal(space, id)`, `download(space, ids)` → `{ path, count }` (copies to a folder the person picks, keeping a folder's structure, 4 files at a time; not the cache), `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
 | Reach | `swarm(space)` → `{ devices, online, available }`, `recent(limit)`, `storage()` → `{ free, total, held }` |
 | People | `members(space, folder?)` (with a folder each person has `write: { allowed, from, folder }`), `invite(space, { role, uses, expires })` → code, `revokeInvite`, `setRole(space, identity, role)`, `removeMember(space, identity)` (roles are per space) |
 | Folder rules | `folderRule(space, folder)` → `{ rule, effective }`, `setFolderRule(space, folder, rule)`, `canWrite(space, folder)`: who writes in a folder and below |
@@ -145,7 +145,8 @@ opens on a phone until something is selected, then it selects; a long press (or 
 files dropped from the system upload. Double-click is read from the click's `detail`, not a `dblclick` listener: the first
 click redraws the rows. The List and Grid buttons are a radio group (`aria-checked`, arrows move the choice), saved per
 device. **Download** (the menu and the footer) calls `download(space, ids)`: the shell's folder dialog gives the
-destination and the engine copies what the ids name there (a folder keeps its structure); the selected rows show the
+destination and the engine copies what the ids name there (a folder keeps its structure; the tree is walked first, so each
+file's name is reserved, then 4 files are fetched at once: asking, opening and flushing a file are waits the others hide); the selected rows show the
 progress, and "Cancel download" in the footer stops it. While something is selected the footer (under the list) shows
 the selection's actions in place of its note, so the list keeps its size. An Unavailable entry is drawn muted
 (`.hb-dim`, `--hb-dim` in the theme) with its icon dimmed. The space menu is as wide as its button (`width` of `popMenu`, `.hb-menu.is-fit`).
