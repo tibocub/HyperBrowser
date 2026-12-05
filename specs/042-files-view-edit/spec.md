@@ -57,7 +57,16 @@ the file. The ranged-request work already keeps a group's check stateless for th
 1. Is AGPL acceptable anywhere (OnlyOffice, MuPDF)? Default: no.
 2. Documents (step 7): Univer Docs (young, in JS) or a heavy WASM office (ZetaOffice, about 300 MB at first)? Default:
    Univer, and "convert to Markdown/HTML" for the rest.
-3. Co-editing (step 8): CRDT (Yjs) through the space, or last-writer with conflict copies only? Default: Yjs, after 4.
+3. Co-editing (step 8): a text CRDT or last-writer with conflict copies only? Hypergraph and Autobase are not a text CRDT:
+   Autobase gives every member the same order of writes, and hypergraph's records are *latest edit wins* (docs/next
+   api.md), which is right for a post, a folder or a priority, and wrong for two people typing in one paragraph (one
+   loses). Merging character edits with intent kept is a different job: a sequence algorithm (Yjs's, Fugue, Eg-walker),
+   plus tombstones, compaction and the editor bindings. It would sit *on* hypergraph, not beside it: the replication, the
+   members and roles, the encryption and the storage stay hypergraph's; the library only decides how two edits to
+   one text combine. Default: Yjs (MIT, the editor bindings exist, lowest memory in the study), updates carried by a live
+   room of the space rather than one record per keystroke, the file written from the shared document at pauses. Not a
+   second store: one document type used inside the editor. Decide at step 8, after 4 shows whether single-editor saving
+   with conflict copies is enough for the people who use it.
 
 ## Not in scope
 
