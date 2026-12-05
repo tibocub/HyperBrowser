@@ -4,6 +4,7 @@ import fs from 'fs'
 import path from 'path'
 import { floor, freeSpace } from 'swarmfs/lib/trash.js'
 import { BIN } from 'swarmfs/lib/types.js'
+import { linkOrCopy } from './projects.js'
 
 const CIRCLES = 'hyperbrowser/circles'
 const IGNORE = '.swarmfsignore'
@@ -16,6 +17,7 @@ const SWARM_FILES = 1000
 const ROLES = ['admin', 'trusted', 'editor', 'reader']
 const EVENTS = ['change', 'sync', 'progress', 'members', 'spaces', 'seed', 'bandwidth']
 const COPY_CHUNK = 1024 * 1024
+const OPENED_KEEP_MS = 24 * 60 * 60 * 1000 // a link made to open a file is kept this long after it was last opened
 const DOWNLOAD_PARALLEL = 4 // files of a download fetched at once
 const TELL_MS = 250 // a job's progress events: at most 4 a second, like SwarmFS's fetching
 const METER_MS = 500 // the bandwidth event: at most 2 a second
@@ -210,8 +212,47 @@ export function files ({ sfs, dir, seed }) {
     return asSpace(drive.key, drive.name ?? '')
   }
 
-  // The cache is SwarmFS's app storage (its cap, its eviction, `used.requested`); the extension is what picks the app.
-  // shortcut: named by hash (requests-to-swarmfs F19 asks for the entry's name).
+  // The cache is SwarmFS's app storage (its cap, its eviction, `used.requested`), where a file is named by its hash: the
+  // extension is what picks the app, but the app's title and "Show in folder" would show the hash. So what is opened
+  // is a hard link to it named as the entry is, in `opened/<hash start>/`: no second copy of the bytes (a copy where
+  // links are not possible), and SwarmFS's accounting never sees it. A link outlives the cache entry's eviction, so
+  // each open first removes the links whose cache file is gone (a link count of 1) or that were not opened for a day.
+  /**
+   * @param {string} cached the cache file
+   * @param {{ hash: string | null, name: string }} e
+   * @returns {Promise<string>}
+   */
+  async function named (cached, e) {
+    const root = path.join(dir, 'opened')
+    await pruneOpened(root)
+    const safe = e.name.replace(/[<>:"/\\|?*\0-\x1f]/g, '_').replace(/[. ]+$/, '').slice(0, 120)
+    if (!safe || /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(safe)) return cached // a name Windows can't have: the hash's
+    const folder = path.join(root, (e.hash ?? '').slice(0, 16))
+    const to = path.join(folder, safe)
+    await fs.promises.mkdir(folder, { recursive: true })
+    const have = await fs.promises.stat(to).catch(() => null)
+    const same = have && (await fs.promises.stat(cached)).ino === have.ino
+    if (!same) {
+      await fs.promises.rm(to, { force: true }) // another file of the same name and start of hash: not this content
+      await linkOrCopy(cached, to)
+    }
+    const now = new Date()
+    await fs.promises.utimes(to, now, (await fs.promises.stat(to)).mtime).catch(() => {}) // opened now (atime), the file's own time kept
+    return to
+  }
+
+  /** @param {string} root */
+  async function pruneOpened (root) {
+    for (const folder of await fs.promises.readdir(root).catch(() => /** @type {string[]} */ ([]))) {
+      const at = path.join(root, folder)
+      for (const name of await fs.promises.readdir(at).catch(() => /** @type {string[]} */ ([]))) {
+        const st = await fs.promises.stat(path.join(at, name)).catch(() => null)
+        if (st && (st.nlink === 1 || Date.now() - st.atimeMs > OPENED_KEEP_MS)) await fs.promises.rm(path.join(at, name), { force: true }).catch(() => {}) // open in an app: left (Windows refuses)
+      }
+      await fs.promises.rmdir(at).catch(() => {}) // only when empty
+    }
+  }
+
   /** @param {unknown} key @param {unknown} entry */
   async function open (key, entry) {
     const d = await space(key)
@@ -227,9 +268,9 @@ export function files ({ sfs, dir, seed }) {
       try {
         const got = { path: (await d.fetch(e.id, full, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) })).path }
         await announce(d, /** @type {string} */ (key))
-        return got
+        return { path: got.path === full ? await named(full, e) : got.path } // a file held elsewhere here opens where it is
       } catch (err) {
-        if (/** @type {{ code?: string }} */ (err).code === 'EXISTS') return { path: full } // named by its hash: the same bytes
+        if (/** @type {{ code?: string }} */ (err).code === 'EXISTS') return { path: await named(full, e) } // named by its hash: the same bytes
         throw err
       }
     })().finally(() => fetching.delete(e.id))

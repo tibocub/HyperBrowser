@@ -11,6 +11,9 @@ What HyperBrowser needs from SwarmFS and doesn't work around (constitution IV). 
 - **Ask**: a fetch into the cache that keeps the entry's name, e.g. `app-storage/<root>/<name>` counted and evicted as one
   file by `seed`.
 - **Here meanwhile**: `engine/files.js` `open`: `<hash><ext>`.
+- **Done here, no SwarmFS change needed (2026-12-05)**: what is opened is a hard link to the cache file named as the entry is, in
+  `<engine folder>/opened/<hash start>/` (a copy where links are not possible); SwarmFS counts and evicts the cache file
+  as before, and each open removes the links whose cache file is gone or that were not opened for a day.
 
 ## F20. Rename this device (2026-12-01, spec 038)
 
