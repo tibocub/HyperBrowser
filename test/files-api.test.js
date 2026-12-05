@@ -248,6 +248,36 @@ test('download: files and folders to a chosen folder, names, the page cannot nam
   t.is(await codeOf(a.f('download', s.key, ['nope'], dest)), 'NOT_FOUND')
 })
 
+test('download from another device: many files at once keep their names, bytes and structure; a failure names its cause', async (t) => {
+  t.timeout(180000)
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Many')
+  await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await eventually(async () => (await a.f('members', s.key)).length === 2, 60000, 200)
+
+  const tree = path.join(tmpDir(t, 'tree'), 'Pack')
+  fs.mkdirSync(path.join(tree, 'in'), { recursive: true })
+  const bytes = (i) => Buffer.concat([Buffer.from(`file ${i}
+`), Buffer.alloc(1000 + i * 131, i)])
+  for (let i = 0; i < 12; i++) fs.writeFileSync(path.join(tree, i % 3 ? 'in' : '', `f${i}.bin`), bytes(i))
+  const [pack, same] = await a.f('drop', s.key, s.key, [tree, write(t, 'f0.bin', 'a file of the same name at the top')])
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.length === 2 && (await b.f('list', s.key, pack.id)).items.length === 5, 60000, 200)
+
+  const dest = tmpDir(t, 'dest')
+  const r = await b.f('download', s.key, [pack.id, same.id], dest)
+  t.is(r.count, 13)
+  for (let i = 0; i < 12; i++) t.ok(fs.readFileSync(path.join(dest, 'Pack', i % 3 ? 'in' : '', `f${i}.bin`)).equals(bytes(i)), `f${i}.bin`)
+  t.is(fs.readFileSync(path.join(dest, 'f0.bin'), 'utf-8'), 'a file of the same name at the top')
+  t.alike(fs.readdirSync(dest).filter((n) => /\.part/.test(n)), [], 'no resume marker is left')
+
+  // a taken name is found while the files of the job are still being fetched, not only on disk
+  const twice = tmpDir(t, 'twice')
+  const r2 = await b.f('download', s.key, [same.id, same.id], twice)
+  t.alike([r2.count, fs.readdirSync(twice).sort()], [2, ['f0 2.bin', 'f0.bin']])
+})
+
 test('an import tells its hashing and announce, rate-bounded, and can be cancelled between files; the bandwidth meter', async (t) => {
   t.timeout(120000)
   const a = await filer(t)

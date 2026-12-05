@@ -16,6 +16,7 @@ const SWARM_FILES = 1000
 const ROLES = ['admin', 'trusted', 'editor', 'reader']
 const EVENTS = ['change', 'sync', 'progress', 'members', 'spaces', 'seed', 'bandwidth']
 const COPY_CHUNK = 1024 * 1024
+const DOWNLOAD_PARALLEL = 4 // files of a download fetched at once
 const TELL_MS = 250 // a job's progress events: at most 4 a second, like SwarmFS's fetching
 const METER_MS = 500 // the bandwidth event: at most 2 a second
 
@@ -248,35 +249,54 @@ export function files ({ sfs, dir, seed }) {
     if (!str(dest) || !path.isAbsolute(dest) || !(await fs.promises.stat(dest).catch(() => null))?.isDirectory()) throw error('INVALID_PARAMS', 'download needs a folder')
     const stop = stopper()
     let count = 0
+    /** @type {Set<string>} */
+    const taken = new Set() // names given in this job to files not yet written: lstat can't see them
     /** @param {string} into @param {string} wanted */
     const freeName = async (into, wanted) => {
       if (wanted === '.' || wanted === '..' || /[\\/\0]/.test(wanted)) throw error('INVALID_NAME', 'not a usable name') // a peer's names are not trusted
-      for (let n = 2, name = wanted; ; name = wanted.replace(/(\.[^.]*)?$/, ` ${n++}$1`)) if (!(await fs.promises.lstat(path.join(into, name)).catch(() => null))) return name
+      for (let n = 2, name = wanted; ; name = wanted.replace(/(\.[^.]*)?$/, ` ${n++}$1`)) {
+        if (!taken.has(path.join(into, name)) && !(await fs.promises.lstat(path.join(into, name)).catch(() => null))) return name
+      }
     }
+    /** @type {Array<() => Promise<void>>} */
+    const fetches = []
+    // Folders are made as they are walked; each file is a fetch for the pool below
     /** @param {any} e @param {string} into @returns {Promise<void>} */
-    const put = async (e, into) => {
+    const walk = async (e, into) => {
       if (stop.signal.aborted) throw error('CANCELLED', 'cancelled')
       const at = path.join(into, await freeName(into, e.name))
+      taken.add(at)
       if (e.kind === 'folder') {
         await fs.promises.mkdir(at)
         for (let after = /** @type {string | undefined} */ (undefined); ;) {
           const r = await d.list(e.id, { after, limit: PAGE_MAX })
-          for (const child of r.items) await put(child, at)
+          for (const child of r.items) await walk(child, at)
           if (r.items.length < PAGE_MAX) break
           after = r.items[r.items.length - 1].id
         }
       } else {
-        const got = await d.fetch(e.id, at, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) }).catch(async (/** @type {unknown} */ err) => {
-          // SwarmFS leaves its resume marker (`<name>.part…`) beside a stopped fetch: not in the person's folder
-          for (const left of await fs.promises.readdir(into)) if (left.startsWith(path.basename(at) + '.part')) await fs.promises.rm(path.join(into, left), { force: true })
-          throw err
+        fetches.push(async () => {
+          const into = path.dirname(at)
+          const got = await d.fetch(e.id, at, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) }).catch(async (/** @type {unknown} */ err) => {
+            // SwarmFS leaves its resume marker (`<name>.part…`) beside a stopped fetch: not in the person's folder
+            for (const left of await fs.promises.readdir(into)) if (left.startsWith(path.basename(at) + '.part')) await fs.promises.rm(path.join(into, left), { force: true })
+            throw err
+          })
+          if (path.resolve(got.path) !== at) await fs.promises.copyFile(got.path, at, fs.constants.COPYFILE_EXCL) // already held here: fetch gives that path, no copy
+          count++
         })
-        if (path.resolve(got.path) !== at) await fs.promises.copyFile(got.path, at, fs.constants.COPYFILE_EXCL) // already held here: fetch gives that path, no copy
-        count++
       }
     }
     const done = (async () => {
-      for (const i of ids) await put(await d.get(i), dest)
+      for (const i of ids) await walk(await d.get(i), dest)
+      // Fetched a few at a time: each file has its own asking, opening and flushing to wait for, which the others hide
+      let failure = /** @type {unknown} */ (null)
+      await Promise.all(Array.from({ length: Math.min(DOWNLOAD_PARALLEL, fetches.length) }, async () => {
+        for (let next; failure === null && (next = fetches.shift());) {
+          try { await next() } catch (err) { failure ??= err; stop.abort() } // the others stop with it; what is thrown is the first cause
+        }
+      }))
+      if (failure !== null) throw failure
       await announce(d, /** @type {string} */ (key))
       return { path: dest, count }
     })().finally(() => { for (const i of ids) if (fetching.get(i)?.stop === stop) fetching.delete(i) })
