@@ -68,7 +68,7 @@ export function createMock (opts = {}) {
   const pins = new Set()
   /** @type {string[]} */
   const stars = [] // space + id, oldest first
-  /** @type {Map<string, string>} what the editor saved, by entry id */
+  /** @type {Map<string, Uint8Array>} what the editor saved, by entry id */
   const texts = new Map()
   let minFree = 5e9
   let showHoldings = true
@@ -457,10 +457,11 @@ export function createMock (opts = {}) {
       const e = entry(s, id)
       if (e.kind !== 'file') throw new ApiError('INVALID_PARAMS')
       if ((e.size ?? 0) > 5 * 1024 * 1024) throw new ApiError('TOO_LARGE', 'Larger than 5 MiB: open it with another app.')
-      const bytes = new TextEncoder().encode(texts.get(e.id) ?? `# ${e.name}
+      // no TextEncoder: this file also runs in the Bare tests
+      const bytes = texts.get(e.id) ?? Uint8Array.from(unescape(encodeURIComponent(`# ${e.name}
 
 Made-up text for the demo.
-`)
+`)), (c) => c.charCodeAt(0))
       const v = versionsOf(s, e)
       return { bytes, hash: v[v.length - 1].hash ?? '', name: e.name, size: bytes.length }
     },
@@ -471,7 +472,7 @@ Made-up text for the demo.
       canWrite(s, e.parent)
       const v = versionsOf(s, e)
       if (base && base !== v[v.length - 1].hash) throw new ApiError('CONFLICT', 'Someone else edited this meanwhile.')
-      texts.set(e.id, new TextDecoder().decode(bytes))
+      texts.set(e.id, Uint8Array.from(bytes))
       e.size = bytes.length
       e.mtime = Date.now()
       e.by = ME
