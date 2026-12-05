@@ -109,7 +109,16 @@ test('two devices: invite, join, roles, fetch with progress, bin and restore', a
   t.ok(there, 'listed on the other device')
   t.absent(there.holders.some((h) => h.path), 'not held there yet')
   const opened = await b.f('open', s.key, added.id)
-  t.ok(opened.path.startsWith(b.dir) && opened.path.endsWith('.bin'), 'fetched into the cache: ' + opened.path)
+  t.ok(opened.path.startsWith(b.dir) && path.basename(opened.path) === 'big.bin', 'opened under its own name: ' + opened.path)
+  const cached = fs.readdirSync(path.join(b.dir, 'app-storage')).find((n) => /^[0-9a-f]{64}\.bin$/.test(n))
+  t.ok(cached, 'the cache keeps its hash name')
+  t.is(fs.statSync(opened.path).ino, fs.statSync(path.join(b.dir, 'app-storage', cached)).ino, 'a link to it: no second copy of the bytes')
+  t.is((await b.f('open', s.key, added.id)).path, opened.path, 'opened again: the same link')
+  fs.rmSync(path.join(b.dir, 'app-storage', cached)) // evicted from the cache: the link alone keeps the bytes
+  t.is(fs.statSync(opened.path).nlink, 1)
+  const again = await b.f('open', s.key, added.id) // fetched again; the stale link is removed first, then made anew to the new cache file
+  t.is(again.path, opened.path)
+  t.is(fs.statSync(again.path).nlink, 2, 'a link to the new cache file')
   t.is(fs.statSync(opened.path).size, size)
   await eventually(() => got.some((p) => p.id === added.id && p.size === size), 10000, 100)
   t.ok(got.some((p) => p.id === added.id && p.size === size), 'progress events')

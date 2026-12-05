@@ -66,6 +66,8 @@ export function createMock (opts = {}) {
   const caps = new Map()
   /** @type {Set<string>} */
   const pins = new Set()
+  /** @type {string[]} */
+  const stars = [] // space + id, oldest first
   let minFree = 5e9
   let showHoldings = true
   /** @type {Array<{ id: string, name: string, current: boolean, online: boolean }>} */
@@ -556,6 +558,24 @@ export function createMock (opts = {}) {
       await tick()
       const all = sps.filter((s) => s.state === 'ok').flatMap((s) => [...s.entries.values()].filter((e) => e.kind === 'file' && e.mtime).map((e) => ({ space: s.key, spaceName: s.name, entry: copy(e) })))
       return all.sort((a, b) => /** @type {number} */ (b.entry.mtime) - /** @type {number} */ (a.entry.mtime)).slice(0, limit)
+    },
+
+    async star (space, id, on = true) {
+      await tick()
+      entry(sp(space), id)
+      const k = space + ' ' + id
+      const at = stars.indexOf(k)
+      if (on && at === -1) stars.push(k)
+      if (!on && at !== -1) stars.splice(at, 1)
+      return true
+    },
+    async starred () {
+      await tick()
+      return stars.slice().reverse().map((k) => k.split(' ')).flatMap(([space, id]) => {
+        const s = sps.find((x) => x.key === space)
+        const e = s && s.state === 'ok' ? s.entries.get(id) : null
+        return s && e ? [{ space, spaceName: s.name, entry: copy(e) }] : []
+      })
     },
 
     async members (space, folder) {

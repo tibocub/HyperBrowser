@@ -58,6 +58,8 @@ import { createMock } from './mock.js'
  * @property {(space: string, folder: string, files: File[]) => Promise<Entry[]>} drop
  * @property {(space: string) => Promise<{ devices: number, online: number, available: number }>} swarm available: percent of the files with a reachable copy
  * @property {(limit: number) => Promise<Array<{ space: string, spaceName: string, entry: Entry }>>} recent files across spaces, latest first
+ * @property {(space: string, id: string, on?: boolean) => Promise<boolean>} star the person's own mark on an entry (every device of theirs; other members never see it)
+ * @property {() => Promise<Array<{ space: string, spaceName: string, entry: Entry }>>} starred newest mark first
  * @property {(space: string, folder?: string) => Promise<Member[]>} members with a folder, each person also has `write`
  * @property {(space: string, folder: string) => Promise<{ rule: FolderRule | null, effective: (FolderRule & { folder: string }) | null }>} folderRule the rule set on the folder, and the one that applies (`effective.folder`: where it is set)
  * @property {(space: string, folder: string, rule: FolderRule) => Promise<true>} setFolderRule owner and admins; `{}` removes the rule

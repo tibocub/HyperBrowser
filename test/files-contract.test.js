@@ -53,6 +53,14 @@ async function contract (t, api) {
   t.alike(Object.keys(bw).sort(), ['down', 'downRate', 'limit', 'up', 'upRate'], 'bandwidth')
   const off = api.on('change', () => {})
   t.is(typeof off, typeof (() => {}), 'on gives an off function')
+  // stars: the person's own marks, newest first, undone by `on: false`
+  t.alike(await api.starred(), [], 'nothing starred at first')
+  t.is(await api.star(space.key, a.id), true, 'star')
+  await api.star(space.key, a.id)
+  t.alike((await api.starred()).map((x) => [x.space, x.spaceName, x.entry.name]), [[space.key, 'Contract', 'Docs']], 'starred: once, with the space')
+  t.is(codeOf(await api.star(space.key, 'nothing-here').catch((e) => e)), 'NOT_FOUND', 'star: no such entry')
+  await api.star(space.key, a.id, false)
+  t.alike(await api.starred(), [], 'unstar')
   // copy and move between spaces: folders deep, a taken name gets a number, a move removes the originals after
   const other = await api.create('Contract 2')
   const inner = await api.mkdir(space.key, a.id, 'Inside')

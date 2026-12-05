@@ -47,16 +47,19 @@ export function createHome (ctx) {
     const spaces = ctx.spaces()
     fill(el, head('Home', `${spaces.length} space${spaces.length === 1 ? '' : 's'}`), h('p', { class: 'hint', role: 'status' }, 'Loading…'))
     try {
-      const [links, recent, swarm] = await Promise.all([ctx.api.links(), ctx.api.recent(8), ctx.space() ? ctx.api.swarm(/** @type {Space} */ (ctx.space()).key) : null])
+      const [links, recent, swarm, stars] = await Promise.all([ctx.api.links(), ctx.api.recent(8), ctx.space() ? ctx.api.swarm(/** @type {Space} */ (ctx.space()).key) : null, ctx.api.starred().catch(() => [])])
       if (my !== token) return
+      /** @param {{ space: string, spaceName: string, entry: import('./logic.js').Entry }} r */
+      const rrow = (r) => h('button', { type: 'button', class: 'hb-row rrow', role: 'listitem', onclick: () => ctx.open(r.space, r.entry.parent, r.entry.id) },
+          h('span', { class: 'name' }, icon(fileKind(r.entry.name), 2), h('span', { class: 'copy' }, h('span', { class: 'title' }, r.entry.name), h('span', { class: 'meta' }, r.spaceName))),
+          h('span', { class: 'mod' }, timeText(r.entry.mtime)), h('span', { class: 'av' }, availability(r.entry) === 'unavailable' ? h('span', { class: 'hb-badge unavail' }, icon('warning'), 'Unavailable') : availability(r.entry) === 'device' ? h('span', { class: 'hb-badge' }, icon('device'), 'On this device') : h('span', { class: 'hb-badge' }, 'Online')))
       fill(el, head('Home', `${spaces.length} space${spaces.length === 1 ? '' : 's'}`),
         h('div', { class: 'section-label' }, h('h2', null, 'Spaces'),
           h('span', { class: 'row-actions' }, h('button', { type: 'button', onclick: () => ctx.joinSpace() }, 'Join a space'), h('button', { type: 'button', class: 'primary', onclick: () => ctx.createSpace() }, icon('plus'), h('span', null, 'New space')))),
         spaces.length ? h('div', { class: 'cards' }, ...spaces.map((s) => card(s, links.filter((l) => l.space === s.key)))) : h('div', { class: 'hb-empty' }, icon('folder', 3), h('h3', null, 'No spaces yet'), h('p', null, 'Make a space for your files, or join one with an invite code.')),
+        ...(stars.length ? [h('div', { class: 'section-label' }, h('h2', null, 'Starred')), h('div', { class: 'recent', role: 'list' }, ...stars.map(rrow))] : []),
         h('div', { class: 'section-label' }, h('h2', null, 'Recent files')),
-        recent.length ? h('div', { class: 'recent', role: 'list' }, ...recent.map((r) => h('button', { type: 'button', class: 'hb-row rrow', role: 'listitem', onclick: () => ctx.open(r.space, r.entry.parent, r.entry.id) },
-          h('span', { class: 'name' }, icon(fileKind(r.entry.name), 2), h('span', { class: 'copy' }, h('span', { class: 'title' }, r.entry.name), h('span', { class: 'meta' }, r.spaceName))),
-          h('span', { class: 'mod' }, timeText(r.entry.mtime)), h('span', { class: 'av' }, availability(r.entry) === 'unavailable' ? h('span', { class: 'hb-badge unavail' }, icon('warning'), 'Unavailable') : availability(r.entry) === 'device' ? h('span', { class: 'hb-badge' }, icon('device'), 'On this device') : h('span', { class: 'hb-badge' }, 'Online'))))) : h('p', { class: 'hint' }, 'Files you and others change show up here.'),
+        recent.length ? h('div', { class: 'recent', role: 'list' }, ...recent.map(rrow)) : h('p', { class: 'hint' }, 'Files you and others change show up here.'),
         // beside the files on a wide screen the side panel has these two; below it they live here
         h('div', { class: 'home-extra' }, swarmCard(swarm), h('div', { class: 'section-label' }, h('h2', null, 'Recent activity')), activityList(ctx.activity.items, { limit: 8 })))
     } catch (err) { if (my === token) fill(el, head('Home'), h('p', { class: 'hint', role: 'alert' }, errorText(err))) }
