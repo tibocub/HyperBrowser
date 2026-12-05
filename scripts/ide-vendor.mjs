@@ -117,5 +117,9 @@ await build({
   outfile: path.join(OUT, 'hmd.js'),
   alias: { fs: path.join(tmp, 'empty.js'), path: path.join(tmp, 'empty.js'), b4a: path.join(ROOT, 'node_modules', 'b4a', 'browser.js') }
 })
+// the Files app edits text with the same editor
+const FILES = path.join(ROOT, 'sites', 'files', 'vendor')
+fs.mkdirSync(FILES, { recursive: true })
+for (const f of ['editor.js', 'editor.d.ts']) fs.copyFileSync(path.join(OUT, f), path.join(FILES, f))
 for (const f of ['editor.js', 'hmd.js']) console.log(f, fs.statSync(path.join(OUT, f)).size, 'bytes')
 try { fs.rmSync(tmp, { recursive: true, force: true }) } catch { console.log('left ' + tmp + ' (esbuild still loaded): delete it') }

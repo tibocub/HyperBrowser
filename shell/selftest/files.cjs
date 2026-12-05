@@ -83,6 +83,14 @@ app.whenReady().then(async () => {
         await until("document.querySelector('.hb-viewer h2')?.textContent === 'reference-04.jpg'")
         check(at('viewer: the right arrow goes to the next picture'), true)
       })
+      // text opens in the editor: typing saves by itself, a version saved elsewhere meanwhile is a conflict to settle
+      await screen('editor', 'files/studio', async () => {
+        await js(`[...document.querySelectorAll('[data-id] .title')].find((t) => t.textContent === 'Welcome.md').closest('[data-id]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); 0`)
+        await until("document.querySelector('dialog.hb-viewer[open] .editor')?.shadowRoot?.querySelector('.cm-content')")
+        await js("const c = document.querySelector('.hb-viewer .editor').shadowRoot.querySelector('.cm-content'); c.focus(); document.execCommand('insertText', false, 'Hello '); 0")
+        check(at('editor: typing is unsaved at first'), await until("document.querySelector('.hb-viewer [role=status]').textContent === 'Unsaved'"))
+        check(at('editor: and saved after a pause'), await until("document.querySelector('.hb-viewer [role=status]').textContent === 'Saved'"))
+      })
       await screen('bin', 'bin/studio')
       await screen('settings', 'settings/studio')
       await screen('menu', 'files/studio', async () => { await enter('Projects'); await enter('Aurora'); await click('[data-id] .more'); await wait(200) })

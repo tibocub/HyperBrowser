@@ -68,6 +68,8 @@ export function createMock (opts = {}) {
   const pins = new Set()
   /** @type {string[]} */
   const stars = [] // space + id, oldest first
+  /** @type {Map<string, string>} what the editor saved, by entry id */
+  const texts = new Map()
   let minFree = 5e9
   let showHoldings = true
   /** @type {Array<{ id: string, name: string, current: boolean, online: boolean }>} */
@@ -447,6 +449,36 @@ export function createMock (opts = {}) {
       s.kids.set(folder, list)
       emit('change', { space })
       return copy(e)
+    },
+    /** A text file for the editor: made-up text, kept in memory once saved. `hash` is the last version's, so a save from an older one is a conflict. */
+    async read (space, id) {
+      await tick()
+      const s = sp(space)
+      const e = entry(s, id)
+      if (e.kind !== 'file') throw new ApiError('INVALID_PARAMS')
+      if ((e.size ?? 0) > 5 * 1024 * 1024) throw new ApiError('TOO_LARGE', 'Larger than 5 MiB: open it with another app.')
+      const bytes = new TextEncoder().encode(texts.get(e.id) ?? `# ${e.name}
+
+Made-up text for the demo.
+`)
+      const v = versionsOf(s, e)
+      return { bytes, hash: v[v.length - 1].hash ?? '', name: e.name, size: bytes.length }
+    },
+    async write (space, id, bytes, base) {
+      await tick()
+      const s = sp(space)
+      const e = entry(s, id)
+      canWrite(s, e.parent)
+      const v = versionsOf(s, e)
+      if (base && base !== v[v.length - 1].hash) throw new ApiError('CONFLICT', 'Someone else edited this meanwhile.')
+      texts.set(e.id, new TextDecoder().decode(bytes))
+      e.size = bytes.length
+      e.mtime = Date.now()
+      e.by = ME
+      const hash = 'w' + ++counter
+      record(s, e, ['edited'], { size: e.size, hash })
+      emit('change', { space })
+      return { hash }
     },
     /** The demo shows made-up bytes: a picture drawn from the name, a second of silence for audio, no video. */
     async view (space, id) {

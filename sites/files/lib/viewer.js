@@ -1,6 +1,8 @@
-// The viewer: a file shown or played in the app, over the list (spec 042). Images, audio and video, by the file's own
+// The viewer: a file shown, played or edited in the app, over the list (spec 042). Images, audio and video, by the file's own
 // extension; the bytes come from `api.view`, an address of this site that the shell answers from the held (or just
-// fetched) file with byte ranges. Left and right go through the other viewable files of the folder; Escape closes.
+// fetched) file with byte ranges. Text opens in the editor (read-only text for who can't write): it saves by itself after
+// a pause, as the next version of the file, and when someone else edited meanwhile it asks which version to keep. Left and
+// right go through the other viewable files of the folder; Escape closes (after saving).
 
 import { h, fill } from './dom.js'
 import { icon } from './icon.js'
@@ -8,6 +10,7 @@ import { viewKind, sizeText, errorText, codeOf } from './logic.js'
 
 /** @typedef {import('./logic.js').Entry} Entry */
 /** @typedef {import('./api.js').Api} Api */
+/** @typedef {{ id: string, hash: string | null, dirty: boolean, conflict: boolean, saving: Promise<void> | null, timer: number, banner: HTMLElement, ed: import('../vendor/editor.js').Editor }} Doc the text being edited: `hash` the version it started from (none: overwrite) */
 
 /**
  * @param {object} o
@@ -23,36 +26,132 @@ export function openViewer ({ api, space, entries, id, openWith }) {
   let at = Math.max(0, list.findIndex((e) => e.id === id))
   let token = 0 // a slow load never lands on a file that is no longer the one shown
   const back = /** @type {HTMLElement | null} */ (document.activeElement)
+  /** @type {Doc | null} */
+  let doc = null // the text being edited
 
   const title = h('h2', { id: 'viewer-title' })
   const where = h('span', { class: 'hint' })
+  const status = h('span', { class: 'hint', role: 'status', 'aria-live': 'polite' })
   const stage = h('div', { class: 'stage', role: 'region', 'aria-live': 'polite' })
   const prev = h('button', { type: 'button', 'aria-label': 'Previous', title: 'Previous (left arrow)', onclick: () => go(-1) }, icon('back'))
   const next = h('button', { type: 'button', 'aria-label': 'Next', title: 'Next (right arrow)', onclick: () => go(1) }, icon('forward'))
   const system = h('button', { type: 'button', onclick: () => openWith(list[at]) }, 'Open with the system app')
-  const close = h('button', { type: 'button', class: 'primary', onclick: () => dlg.close() }, 'Close')
+  const close = h('button', { type: 'button', class: 'primary', onclick: () => leave() }, 'Close')
   const dlg = /** @type {HTMLDialogElement} */ (h('dialog', { class: 'hb-viewer', 'aria-labelledby': 'viewer-title' },
-    h('header', null, h('div', { class: 'name' }, title, where), h('div', { class: 'row-actions' }, prev, next, system, close)), stage))
+    h('header', null, h('div', { class: 'name' }, title, where, status), h('div', { class: 'row-actions' }, prev, next, system, close)), stage))
 
   /** @param {number} by */
-  function go (by) {
-    if (list.length < 2) return
+  async function go (by) {
+    if (list.length < 2 || !await flush()) return
     at = (at + by + list.length) % list.length
     show()
+  }
+
+  /** Saves what is unsaved; false when it could not be (a conflict to settle, an error shown): leaving would lose it. @returns {Promise<boolean>} */
+  async function flush () {
+    if (!doc) return true
+    await save(doc)
+    return !doc.dirty && !doc.conflict
+  }
+
+  async function leave () {
+    if (await flush()) dlg.close()
+  }
+
+  /** @param {string} text */
+  const say = (text) => fill(status, text)
+
+  /** @param {Doc} d */
+  async function save (d) {
+    clearTimeout(d.timer)
+    if (d.saving) return d.saving
+    if (!d.dirty || d.conflict) return
+    d.saving = (async () => {
+      while (d.dirty && !d.conflict) {
+        d.dirty = false
+        say('Saving…')
+        try {
+          d.hash = (await api.write(space, d.id, new TextEncoder().encode(d.ed.get()), d.hash)).hash
+          if (!d.dirty) say('Saved')
+        } catch (err) {
+          d.dirty = true
+          if (codeOf(err) === 'CONFLICT') conflict(d)
+          else say('Not saved: ' + errorText(err))
+          return
+        }
+      }
+    })().finally(() => { d.saving = null })
+    return d.saving
+  }
+
+  /** Someone else saved a version meanwhile: nothing is written until the person picks. @param {Doc} d */
+  function conflict (d) {
+    d.conflict = true
+    say('Not saved: someone else edited this file')
+    fill(d.banner,
+      h('span', null, 'Someone else edited this file while you were editing it. '),
+      h('button', { type: 'button', onclick: () => reload(d) }, 'Use their version'),
+      h('button', { type: 'button', onclick: () => { d.hash = null; d.conflict = false; d.dirty = true; save(d) } }, 'Keep mine'))
+    d.banner.hidden = false
+  }
+
+  /** Their version replaces what is in the editor. @param {Doc} d */
+  async function reload (d) {
+    try {
+      const v = await api.read(space, d.id)
+      d.ed.set(new TextDecoder().decode(v.bytes))
+      d.hash = v.hash
+      d.dirty = d.conflict = false
+      d.banner.hidden = true
+      say('Showing their version')
+    } catch (err) { say('Could not read it: ' + errorText(err)) }
+  }
+
+  /** @param {Entry} e @param {number} my */
+  async function showText (e, my) {
+    const [v, writable] = await Promise.all([api.read(space, e.id), api.canWrite(space, e.parent).catch(() => false)])
+    if (my !== token) return
+    const text = new TextDecoder().decode(v.bytes)
+    stage.classList.add('text')
+    if (!writable) { fill(stage, h('pre', { class: 'plain', tabindex: 0, 'aria-label': e.name }, text)); say('Read only'); return }
+    const { editor } = await import('../vendor/editor.js')
+    if (my !== token) return
+    const host = h('div', { class: 'editor' })
+    const banner = h('div', { class: 'banner', role: 'alert', hidden: true })
+    fill(stage, banner, host)
+    /** @type {Doc} */
+    const d = { id: e.id, hash: v.hash, dirty: false, conflict: false, saving: null, timer: 0, banner, ed: /** @type {any} */ (null) }
+    d.ed = editor(host, {
+      name: e.name, doc: text, label: 'Editing ' + e.name, wrap: true,
+      onChange: () => { d.dirty = true; say('Unsaved'); clearTimeout(d.timer); d.timer = window.setTimeout(() => save(d), 1500) }
+    })
+    doc = d
+    d.ed.focus()
+  }
+
+  function dropText () {
+    if (!doc) return
+    clearTimeout(doc.timer)
+    doc.ed.destroy()
+    doc = null
   }
 
   async function show () {
     const e = list[at]
     const my = ++token
     stopPlaying()
+    dropText()
+    stage.classList.remove('text')
+    say('')
     fill(title, e.name)
     fill(where, `${at + 1} of ${list.length}${e.size != null ? ' · ' + sizeText(e.size) : ''}`)
     prev.disabled = next.disabled = list.length < 2
     fill(stage, h('p', { class: 'hint', role: 'status' }, e.holders.some((x) => x.path) ? 'Loading…' : 'Fetching from the other devices…'), h('button', { type: 'button', onclick: () => api.cancel(e.id) }, 'Cancel'))
     try {
+      const kind = viewKind(e.name)
+      if (kind === 'text') return await showText(e, my)
       const v = await api.view(space, e.id)
       if (my !== token) return
-      const kind = viewKind(e.name)
       const media = kind === 'image'
         ? h('img', { src: v.url, alt: e.name, onerror: () => failed(my, 'This picture could not be read.') })
         : h(kind === 'audio' ? 'audio' : 'video', { src: v.url, controls: true, autoplay: false, preload: 'metadata', onerror: () => failed(my, 'This file could not be played here: the type may need another app.') })
@@ -60,7 +159,7 @@ export function openViewer ({ api, space, entries, id, openWith }) {
       if (kind !== 'image') media.focus()
     } catch (err) {
       if (my !== token) return
-      failed(my, codeOf(err) === 'CANCELLED' ? 'Cancelled.' : codeOf(err) === 'NOT_SUPPORTED' ? errorText(err) : errorText(err))
+      failed(my, codeOf(err) === 'CANCELLED' ? 'Cancelled.' : codeOf(err) === 'TOO_LARGE' ? 'This file is too large to edit here (over 5 MiB): open it with another app.' : errorText(err))
     }
   }
 
@@ -75,12 +174,14 @@ export function openViewer ({ api, space, entries, id, openWith }) {
   }
 
   dlg.addEventListener('keydown', (ev) => {
-    const inMedia = ev.target instanceof HTMLMediaElement // the player's own arrows seek
+    if (ev.key === 's' && (ev.ctrlKey || ev.metaKey) && doc) { ev.preventDefault(); save(doc); return }
+    const inMedia = doc != null || ev.target instanceof HTMLMediaElement // the player's own arrows seek, the editor's move the caret
     if (ev.key === 'ArrowRight' && !inMedia) { ev.preventDefault(); go(1) }
     if (ev.key === 'ArrowLeft' && !inMedia) { ev.preventDefault(); go(-1) }
   })
-  dlg.addEventListener('close', () => { token++; stopPlaying(); dlg.remove(); back?.focus?.() })
-  dlg.addEventListener('mousedown', (ev) => { if (ev.target === dlg) dlg.close() })
+  dlg.addEventListener('close', () => { token++; stopPlaying(); dropText(); dlg.remove(); back?.focus?.() })
+  dlg.addEventListener('cancel', (ev) => { ev.preventDefault(); leave() }) // Escape: after saving
+  dlg.addEventListener('mousedown', (ev) => { if (ev.target === dlg) leave() })
   document.body.append(dlg)
   dlg.showModal()
   show()

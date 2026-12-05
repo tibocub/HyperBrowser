@@ -101,6 +101,8 @@ export function files ({ sfs, dir, seed }) {
       case 'open': return open(a, b)
       case 'view': return view(a, b)
       case 'readStream': return readStream(a, b, c)
+      case 'read': return read(a, b)
+      case 'write': return write(a, b, c, d)
       case 'reveal': return reveal(a, b)
       case 'download': return download(a, b, c)
       case 'copy': return copyTo(a, b, c, d, false)
@@ -395,6 +397,51 @@ export function files ({ sfs, dir, seed }) {
     // kept for reading after the transfer ends, for a while: the player may be paused on the last bytes
     done.then(() => {}, () => {}).then(() => setTimeout(() => { streams.delete(token); if (streamOf.get(e.id) === token) streamOf.delete(e.id) }, STREAM_KEEP_MS).unref?.())
     return { stream: token, name: e.name, size: /** @type {{ size: number }} */ (reader).size }
+  }
+
+  // ---- editing: the bytes of a text file, and a new version of it
+  /** The most a file the app edits can be: a text editor holds it whole. */
+  const EDIT_MAX = 5 * 1024 * 1024
+
+  /** The file's bytes for an editor, with the version they are (`hash`: what `write` takes as `base`). @param {unknown} key @param {unknown} entry */
+  async function read (key, entry) {
+    const e = await (await space(key)).get(id(entry))
+    if (e.kind !== 'file' || !e.hash) throw error('INVALID_PARAMS', 'a folder has no bytes to read')
+    if ((e.size ?? 0) > EDIT_MAX) throw error('TOO_LARGE', `larger than ${EDIT_MAX / 1048576} MiB: open it with another app`)
+    const got = await open(key, entry) // held here, or fetched into the cache
+    const bytes = await fs.promises.readFile(got.path)
+    return { bytes, hash: e.hash, name: e.name, size: bytes.length }
+  }
+
+  /**
+   * Saves an editor's text as the entry's next version. `base` is the `hash` `read` gave: another edit since is `CONFLICT` and
+   * nothing is changed; none: overwrites (the history keeps what it replaced). Every save is a new file of the engine's own, written
+   * under a temporary name and renamed (never a torn file); Windows cannot replace a file something has open, so the file of the
+   * save before is removed after, if it can be. The person's own file, and a cache file other entries may share, are never touched.
+   * Returns the new `hash`: the `base` of the next save.
+   * @param {unknown} key @param {unknown} entry @param {unknown} bytes @param {unknown} base
+   */
+  async function write (key, entry, bytes, base) {
+    const d = await space(key)
+    if (!(bytes instanceof Uint8Array) || bytes.length > EDIT_MAX) throw error('INVALID_PARAMS', `bytes, at most ${EDIT_MAX / 1048576} MiB`)
+    if (base !== undefined && base !== null && !str(base)) throw error('INVALID_PARAMS', 'the hash it started from')
+    const e = await d.get(id(entry))
+    if (e.kind !== 'file') throw error('INVALID_PARAMS', 'a folder has no bytes')
+    const mine = path.join(dir, 'files', /** @type {string} */ (key)) + path.sep
+    const before = e.holders.find((/** @type {{ path?: string | null }} */ h) => h.path?.startsWith(mine))?.path ?? null
+    const home = path.join(mine, Date.now().toString(36) + '-' + copies++)
+    await fs.promises.mkdir(home, { recursive: true })
+    const target = path.join(home, 'content')
+    await fs.promises.writeFile(target + '.part', bytes)
+    await fs.promises.rename(target + '.part', target)
+    try {
+      await d.replace(e.id, target, base ? { base } : {})
+    } catch (err) {
+      await fs.promises.rm(home, { recursive: true, force: true })
+      throw err
+    }
+    if (before) await fs.promises.rm(before, { force: true }).then(() => fs.promises.rmdir(path.dirname(before))).catch(() => {}) // the folder only if it is left empty
+    return { hash: (await d.get(e.id)).hash }
   }
 
   /** Verified bytes of a range of a transfer `view` started: for the shell, which answers the player's byte ranges with them. @param {unknown} token @param {unknown} offset @param {unknown} length */
