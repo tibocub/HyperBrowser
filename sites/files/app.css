@@ -228,6 +228,7 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
 .only select { width: auto; flex: 1; }
 .reason { display: flex; align-items: center; gap: 8px; font-weight: 700; opacity: 1; }
 .lock { display: inline-flex; margin-left: 8px; vertical-align: middle; }
+.star { display: inline-flex; margin-left: 8px; vertical-align: middle; }
 .copyrow { display: flex; gap: 10px; align-items: center; }
 .sendto { margin-top: 14px; }
 .sendto input { width: 100%; }

@@ -99,6 +99,8 @@ export function files ({ sfs, dir, seed }) {
       case 'drop': return drop(a, b, c)
       case 'swarm': return swarm(a)
       case 'recent': return recent(a)
+      case 'star': await space(a); await sfs.star(/** @type {string} */ (a), id(b), c !== false); return true
+      case 'starred': return starred()
       case 'storage': return storage()
       case 'members': return members(a, b)
       case 'folderRule': return (await space(a)).folderRule(folderOf(a, b))
@@ -477,6 +479,12 @@ export function files ({ sfs, dir, seed }) {
     const out = []
     for (const f of found.slice(0, n)) out.push({ space: f.space, spaceName: f.spaceName, entry: await sfs.space(f.space).get(f.id) })
     return out
+  }
+
+  // The person's own marks (SwarmFS's personal space: every device of theirs), newest first, of the files spaces shown here.
+  async function starred() {
+    const names = new Map((await spaces()).map((s) => [s.key, s.name]))
+    return (await sfs.starred()).filter((s) => names.has(s.space)).map((s) => ({ space: s.space, spaceName: /** @type {string} */ (names.get(s.space)), entry: s.entry }))
   }
 
   async function storage () {

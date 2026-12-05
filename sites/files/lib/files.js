@@ -82,6 +82,8 @@ export function createFiles (ctx) {
   let rightsToken = 0
   /** @type {Map<string, { minRole?: string | null } | null>} the rule set on each folder seen (null: none): the lock markers */
   const ruled = new Map()
+  /** @type {Set<string>} the starred entries of this space (the person's own marks) */
+  let starred = new Set()
   const canEdit = () => space.role !== 'reader' && rights.allowed
   const noWrite = () => rights.reason || NOT_EDITOR
   const currentFolder = () => ({ id: folder, name: trail.length ? trail[trail.length - 1].name : space.name })
@@ -136,6 +138,7 @@ export function createFiles (ctx) {
       error = null
       note2(page.items)
       markRules()
+      markStars()
     } catch (err) {
       if (my !== token) return
       error = err
@@ -229,6 +232,28 @@ export function createFiles (ctx) {
     if (my !== rightsToken) return
     rights = next
     drawHead(); drawState(); paint(true)
+  }
+
+  /** The star markers: asked with each page, since another device of the person may have starred since. */
+  async function markStars () {
+    const my = token
+    try {
+      const mine = new Set((await api.starred()).filter((s) => s.space === space.key).map((s) => s.entry.id))
+      if (my !== token || (mine.size === starred.size && [...mine].every((id) => starred.has(id)))) return
+      starred = mine
+      paint(true)
+    } catch { /* no marks shown: the files are still there */ }
+  }
+
+  /** @param {Entry[]} list */
+  async function star (list) {
+    const on = !list.every((e) => starred.has(e.id))
+    try {
+      for (const e of list) await api.star(space.key, e.id, on)
+      for (const e of list) on ? starred.add(e.id) : starred.delete(e.id)
+      paint(true)
+      ctx.say(on ? `Starred ${list.length === 1 ? list[0].name : list.length + ' items'}` : 'Star removed')
+    } catch (err) { toast(errorText(err), { error: true }) }
   }
 
   /** The lock markers: which of the folders seen carry a rule. Asked once per folder until the rules change. */
@@ -381,7 +406,7 @@ export function createFiles (ctx) {
       onclick: (/** @type {MouseEvent} */ ev) => { ev.stopPropagation(); const r = more.getBoundingClientRect(); selectOnly(e.id); entryMenu(r.left, r.bottom + 2, e) } }, icon('more'))
     const rule = e.kind === 'folder' ? ruled.get(e.id) : null
     const name = h('div', { class: 'name' }, icon(e.kind === 'folder' ? 'folder' : fileKind(e.name), grid ? 4 : 2),
-      h('div', { class: 'copy' }, h('span', { class: 'title' }, e.name, rule && h('span', { class: 'lock', role: 'img', title: whoText(rule.minRole ?? null) + ' can change files here', 'aria-label': whoText(rule.minRole ?? null) + ' can change files here' }, icon('lock'))), h('span', { class: 'meta' }, meta), bar(e.id)))
+      h('div', { class: 'copy' }, h('span', { class: 'title' }, e.name, starred.has(e.id) && h('span', { class: 'star', role: 'img', title: 'Starred', 'aria-label': 'Starred' }, icon('star')), rule && h('span', { class: 'lock', role: 'img', title: whoText(rule.minRole ?? null) + ' can change files here', 'aria-label': whoText(rule.minRole ?? null) + ' can change files here' }, icon('lock'))), h('span', { class: 'meta' }, meta), bar(e.id)))
     const row = h('div', {
       class: (grid ? 'tile' : 'frow hb-row') + (e.id === cursor ? ' is-cursor' : '') + (availability(e) === 'unavailable' ? ' hb-dim' : ''), id: 'e-' + CSS.escape(e.id), role: 'option', 'aria-selected': String(on), 'data-id': e.id, 'data-i': i, draggable: canEdit(),
       'aria-label': e.name + (e.kind === 'folder' ? ', folder' : ', ' + sizeText(e.size)) + (availability(e) === 'unavailable' ? ', unavailable' : '')
@@ -545,6 +570,7 @@ export function createFiles (ctx) {
     popMenu([
       { label: 'Open', disabled: many, run: () => openEntry(e) },
       { label: 'Select', run: () => { for (const f of list) sel.add(f.id); paint(true) } },
+      { label: list.every((f) => starred.has(f.id)) ? 'Remove star' : 'Star', run: () => star(list) },
       { label: 'Show in folder', disabled: many || e.kind === 'folder' || !here, why: here || many || e.kind === 'folder' ? undefined : 'Not on this device', run: () => reveal(e) },
       { label: many ? `Download ${list.length} items` : 'Download', run: () => download(list) },
       { label: unkeep ? 'Stop keeping on this device' : 'Keep on this device', disabled: !files.length, why: files.length ? undefined : 'Files only', run: () => keep(files, !unkeep) },
