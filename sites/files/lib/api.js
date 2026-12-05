@@ -48,6 +48,8 @@ import { createMock } from './mock.js'
  * @property {() => Promise<{ files: number, bytes: number }>} emptyTrash
  * @property {(space: string, id: string) => Promise<{ path: string, opened: boolean }>} open fetches into the cache, then opens (`opened: false`: an executable type, only shown in its folder); `cancel(id)` stops it
  * @property {(space: string, id: string) => Promise<void>} reveal show the file on this device in the system's file manager
+ * @property {(space: string, ids: string[], toSpace: string, folder: string) => Promise<Entry[]>} copy into a folder of this or another space (the new entries): free where this device holds the file, fetched first where not; `cancel(id)` of any of `ids` stops it
+ * @property {(space: string, ids: string[], toSpace: string, folder: string) => Promise<Entry[]>} moveTo copy, then remove the originals (to the bin in a shared space)
  * @property {(space: string, ids: string[]) => Promise<{ path: string, count: number }>} download copies to a folder the shell's dialog picked (a folder keeps its structure); `cancel(id)` of any of `ids` stops it
  * @property {(id: string) => Promise<void>} cancel a fetch in progress, or an import by its progress id
  * @property {() => Promise<Bandwidth>} bandwidth

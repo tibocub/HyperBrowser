@@ -19,6 +19,7 @@ import { ask, confirmBox, modal, actions, popMenu, menuUnder, onContextMenu, toa
  * @property {Api} api
  * @property {(text: string) => void} say a line for the activity log
  * @property {(identity: string) => string} nameOf
+ * @property {() => Space[]} spaces the spaces held, for choosing where to copy or move to
  * @property {() => void} invite
  * @property {() => void} help
  * @property {(trail: Array<{ id: string, name: string }>, children: Array<{ id: string, name: string }>) => void} onFolders the sidebar tree hears the folders seen
@@ -551,6 +552,7 @@ export function createFiles (ctx) {
       null,
       { label: 'Rename', disabled: many || !canEdit(), why, run: () => renameDialog(e) },
       { label: many ? `Move ${list.length} items` : 'Move', disabled: !canEdit(), why, run: () => moveDialog(list) },
+      { label: many ? `Copy ${list.length} items` : 'Copy', run: () => moveDialog(list, true) },
       { label: many ? `Delete ${list.length} items` : 'Delete', disabled: !canEdit(), why, run: () => removeDialog(list) },
       null,
       { label: 'History', disabled: many, run: () => ctx.history({ id: e.id, name: e.name, kind: e.kind, parent: e.parent }) },
@@ -644,30 +646,42 @@ export function createFiles (ctx) {
   }
 
   /** @param {Entry[]} list */
-  function moveDialog (list) {
-    return modal('Move ' + (list.length === 1 ? list[0].name : list.length + ' items'), (close) => {
+  function moveDialog (list, copying = false) {
+    return modal((copying ? 'Copy ' : 'Move ') + (list.length === 1 ? list[0].name : list.length + ' items'), (close) => {
       /** @type {Array<{ id: string, name: string }>} */
       let at = []
+      // Into this space or another one where the person can write
+      let target = space
+      const targets = ctx.spaces().filter((s) => s.state === 'ok' && ['owner', 'admin', 'trusted', 'editor'].includes(s.role))
       const crumb = h('p', { class: 'hint' })
       const box = h('div', { class: 'picker', role: 'listbox', 'aria-label': 'Folders' })
       const err = note()
-      const here = () => (at.length ? at[at.length - 1].id : space.key)
+      const here = () => (at.length ? at[at.length - 1].id : target.key)
+      const pickSpace = targets.length > 1 ? h('select', { 'aria-label': 'Space', onchange: (/** @type {Event} */ ev) => { target = targets.find((s) => s.key === /** @type {HTMLSelectElement} */ (ev.target).value) ?? space; at = []; load() } },
+        ...targets.map((s) => h('option', { value: s.key, selected: s.key === space.key }, s.name))) : null
       async function load () {
-        fill(crumb, 'Into: ' + [space.name, ...at.map((a) => a.name)].join(' / '))
+        fill(crumb, 'Into: ' + [target.name, ...at.map((a) => a.name)].join(' / '))
         fill(box, h('p', { class: 'hint' }, 'Loading…'))
         try {
           /** @type {Entry[]} */
           let all = []
-          for (let page; !page || page.items.length === PAGE; ) { page = await api.list(space.key, here(), { after: all[all.length - 1]?.id, limit: PAGE }); all = all.concat(page.items) }
-          const folders = all.filter((e) => e.kind === 'folder' && !list.some((m) => m.id === e.id))
+          for (let page; !page || page.items.length === PAGE; ) { page = await api.list(target.key, here(), { after: all[all.length - 1]?.id, limit: PAGE }); all = all.concat(page.items) }
+          const folders = all.filter((e) => e.kind === 'folder' && !(target.key === space.key && list.some((m) => m.id === e.id)))
           fill(box, at.length ? h('button', { type: 'button', class: 'pick', onclick: () => { at.pop(); load() } }, icon('back'), '..') : null,
             ...folders.map((f) => h('button', { type: 'button', class: 'pick', onclick: () => { at.push({ id: f.id, name: f.name }); load() } }, icon('folder'), f.name)),
             !folders.length && h('p', { class: 'hint' }, 'No folders here.'))
         } catch (e) { fill(box, h('p', { role: 'alert' }, errorText(e))) }
       }
       load()
-      return [crumb, box, err, actions(h('button', { type: 'button', onclick: () => close() }, 'Cancel'),
-        doButton('Move here', async () => { await moveInto(list.map((e) => e.id), here()) }, err, { close: () => close() }))]
+      return [pickSpace, crumb, box, err, actions(h('button', { type: 'button', onclick: () => close() }, 'Cancel'),
+        doButton(copying ? 'Copy here' : 'Move here', async () => {
+          const ids = list.map((e) => e.id)
+          if (!copying && target.key === space.key) return moveInto(ids, here())
+          await (copying ? api.copy : api.moveTo)(space.key, ids, target.key, here())
+          toast(copying ? (ids.length === 1 ? 'Copied' : `Copied ${ids.length} items`) : `Moved to ${target.name}`)
+          sel.clear()
+          await refresh()
+        }, err, { close: () => close() }))]
     })
   }
 

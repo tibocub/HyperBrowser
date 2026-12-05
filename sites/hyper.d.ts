@@ -423,6 +423,10 @@ declare namespace Hyper {
       reveal (space: Key, id: string): Promise<true>
       /** Copies the files (a folder: its files, same structure) to a folder the person picks in HyperBrowser's dialog; `cancel` of any id stops it. CANCELLED if no folder is picked. */
       download (space: Key, ids: string[]): Promise<{ path: string, count: number }>
+      /** Copies entries (folders with all under them) into a folder of a space, this one or another: the new entries, a taken name getting a number. Free where this device holds the file; `cancel(id)` of any of `ids` stops it. */
+      copy (space: Key, ids: string[], toSpace: Key, folder: string): Promise<FilesEntry[]>
+      /** Like `copy`, then the originals are removed (to the bin in a shared space) once every copy was made. */
+      moveTo (space: Key, ids: string[], toSpace: Key, folder: string): Promise<FilesEntry[]>
       /** Stops the fetch of that entry, or the import (addFiles, addFolder, drop) whose progress event had that id. */
       cancel (id: string): Promise<true>
       addFiles (space: Key, folder: string): Promise<FilesEntry[]>

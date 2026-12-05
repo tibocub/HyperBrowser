@@ -283,6 +283,28 @@ export function createMock (opts = {}) {
   /** @param {Sp} [s] */
   const asSpace = (s = sps[0]) => ({ key: s.key, name: s.name, role: s.role, members: s.members.length, online: s.members.filter((m) => m.online).length, state: s.state })
 
+  /** Copies entries (folders deep) into a folder of a space: a taken name gets a number; a move removes the originals after. @param {string} space @param {string[]} ids @param {string} toSpace @param {string} folder @param {boolean} remove @returns {Promise<Entry[]>} */
+  async function copyTo (space, ids, toSpace, folder, remove) {
+    await tick()
+    const from = sp(space)
+    const to = sp(toSpace)
+    canWrite(to, folder)
+    if (!Array.isArray(ids) || !ids.length) throw new ApiError('INVALID_PARAMS')
+    /** @param {Entry} e @param {string} into @returns {Entry} */
+    const place = (e, into) => {
+      let name = e.name
+      for (let n = 2; kidsOf(to, into).some((x) => x.name === name); n++) name = e.name.replace(/(\.[^.]*)?$/, ` ${n}$1`)
+      const made = add(to, into, e.kind, name, e.kind === 'file' ? { holders: e.holders.map((h) => ({ ...h })) } : {})
+      if (e.kind === 'file') Object.assign(made, { size: e.size, mtime: e.mtime, hash: e.hash })
+      born(to, made)
+      for (const child of e.kind === 'folder' ? kidsOf(from, e.id) : []) place(child, made.id)
+      return made
+    }
+    const made = ids.map((i) => copy(place(entry(from, i), folder)))
+    emit('change', { space: toSpace })
+    if (remove) for (const i of ids) await api.remove(space, i)
+    return made
+  }
   /** A made entry has its first version now, not when the made-up data says. @param {Sp} s @param {Entry} e */
   const born = (s, e) => { s.versions.set(e.id, [{ ...versionsOf(s, e)[0], time: Date.now(), by: ME }]) }
 
@@ -424,6 +446,8 @@ export function createMock (opts = {}) {
       emit('change', { space })
       return copy(e)
     },
+    async copy (space, ids, toSpace, folder) { return copyTo(space, ids, toSpace, folder, false) },
+    async moveTo (space, ids, toSpace, folder) { return copyTo(space, ids, toSpace, folder, true) },
     async remove (space, id) {
       await tick()
       const s = sp(space)
