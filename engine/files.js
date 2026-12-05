@@ -260,6 +260,8 @@ export function files ({ sfs, dir, seed }) {
     }
     /** @type {Array<() => Promise<void>>} */
     const fetches = []
+    /** @type {string[]} */
+    const toFetch = [] // roots to download: listed for SwarmFS's crash check in one go
     // Folders are made as they are walked; each file is a fetch for the pool below
     /** @param {any} e @param {string} into @returns {Promise<void>} */
     const walk = async (e, into) => {
@@ -275,6 +277,7 @@ export function files ({ sfs, dir, seed }) {
           after = r.items[r.items.length - 1].id
         }
       } else {
+        if (e.hash && !e.holders.some((/** @type {{ path?: string }} */ h) => h.path)) toFetch.push(e.hash)
         fetches.push(async () => {
           const into = path.dirname(at)
           const got = await d.fetch(e.id, at, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) }).catch(async (/** @type {unknown} */ err) => {
@@ -289,6 +292,7 @@ export function files ({ sfs, dir, seed }) {
     }
     const done = (async () => {
       for (const i of ids) await walk(await d.get(i), dest)
+      await sfs.prepareFetch(toFetch)
       // Fetched a few at a time: each file has its own asking, opening and flushing to wait for, which the others hide
       let failure = /** @type {unknown} */ (null)
       await Promise.all(Array.from({ length: Math.min(DOWNLOAD_PARALLEL, fetches.length) }, async () => {
