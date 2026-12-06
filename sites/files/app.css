@@ -18,6 +18,12 @@ button.linkish { padding: 0 2px; text-decoration: underline; text-underline-offs
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; cursor: pointer; }
 .icon-btn:hover:not(:disabled) { border-color: var(--ink); }
 input[type=text], textarea, select { width: 100%; padding: 3px 8px; border: 1px solid var(--ink); border-radius: 0; background: var(--paper); }
+/* A native list highlights with the system colours but keeps the page's text colour: unreadable. base-select draws it with ours */
+select, ::picker(select) { appearance: base-select; }
+::picker(select) { border: 1px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); padding: 2px; }
+select option { padding: 4px 8px; background: var(--paper); color: var(--ink); }
+select option:is(:hover, :focus-visible, :checked) { background: var(--ink); color: var(--paper); outline: 0; }
+select::picker-icon { color: inherit; }
 textarea { font-family: 'HB Plex Mono', ui-monospace, monospace; font-size: 13px; resize: vertical; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .ico { display: inline-flex; flex: none; width: calc(12px * var(--s, 1)); height: calc(12px * var(--s, 1)); }

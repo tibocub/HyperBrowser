@@ -20,7 +20,7 @@ const ROLES = ['admin', 'trusted', 'editor', 'reader']
 const EVENTS = ['change', 'sync', 'progress', 'members', 'spaces', 'seed', 'bandwidth']
 const COPY_CHUNK = 1024 * 1024
 const STREAMS_MAX = 50 // transfers a page may read from at once
-const STREAM_KEEP_MS = 30 * 60 * 1000 // a transfer's reader outlives it this long
+const STREAM_KEEP_MS = 10 * 60 * 1000 // a reader outlives its last read this long
 const STREAM_READ_MAX = 1024 * 1024 // one read of a stream: the shell asks for less
 const OPENED_KEEP_MS = 24 * 60 * 60 * 1000 // a link made to open a file is kept this long after it was last opened
 const DOWNLOAD_PARALLEL = 4 // files of a download fetched at once
@@ -382,13 +382,20 @@ export function files ({ sfs, dir, seed }) {
     return done
   }
 
-  // For the viewer: the bytes where they can be read, not opened by the system. A file held here is read where it is;
-  // one that is not is fetched into the cache like `open`, and read as it arrives (`readStream`, a token for a reader of
-  // that transfer): a video starts playing, and a seek asks for another range, before the file is all here.
+  // For the viewer: the bytes where they can be read, not opened by the system. A file held here is read where it is; one that
+  // is not is read from the peers range by range (`readStream`, a token for a SwarmFS reader): only what is looked at is fetched,
+  // kept for others and evicted when room is needed. Looking at a file is not downloading it.
   /** @type {Map<string, { read: (offset: number, length: number) => Promise<Uint8Array>, size: number }>} token -> the reader of a transfer */
   const streams = new Map()
   /** @type {Map<string, string>} entry id -> the token of its transfer under way */
   const streamOf = new Map()
+  /** @type {Map<string, ReturnType<typeof setTimeout>>} */
+  const expiry = new Map()
+  /** A reader lives while it is read, and a while after: the player may be paused. @param {string} token @param {string} entryId */
+  function keep (token, entryId) {
+    clearTimeout(expiry.get(token))
+    expiry.set(token, setTimeout(() => { expiry.delete(token); streams.delete(token); if (streamOf.get(entryId) === token) streamOf.delete(entryId) }, STREAM_KEEP_MS).unref?.() ?? undefined)
+  }
   /** @param {unknown} key @param {unknown} entry */
   async function view (key, entry) {
     const e = await (await space(key)).get(id(entry))
@@ -398,24 +405,17 @@ export function files ({ sfs, dir, seed }) {
     const going = streamOf.get(e.id)
     if (going && streams.has(going)) return { stream: going, name: e.name, size: /** @type {{ size: number }} */ (streams.get(going)).size }
 
-    /** @type {{ size: number, read: (offset: number, length: number) => Promise<Uint8Array> } | null} */
-    let reader = null
-    /** @type {() => void} */
-    let begun = () => {}
-    const started = new Promise((resolve) => { begun = () => resolve(null) })
-    const done = open(key, entry, (r) => { reader = r; begun() })
-    const first = await Promise.race([done, started])
-    if (first || !reader) { // held after all, or fetched without a transfer to read from: the file itself
-      const got = first ?? await done
+    const reader = await (await space(key)).stream(e.id)
+    if (!reader) { // small enough to be in its record: the file itself
+      const got = await open(key, entry)
       return { path: got.path, name: e.name, size: (await fs.promises.stat(got.path)).size }
     }
     const token = b4a.toString(crypto.randomBytes(16), 'hex')
-    streams.set(token, /** @type {any} */ (reader))
+    streams.set(token, reader)
     streamOf.set(e.id, token)
     if (streams.size > STREAMS_MAX) streams.delete(/** @type {string} */ (streams.keys().next().value))
-    // kept for reading after the transfer ends, for a while: the player may be paused on the last bytes
-    done.then(() => {}, () => {}).then(() => setTimeout(() => { streams.delete(token); if (streamOf.get(e.id) === token) streamOf.delete(e.id) }, STREAM_KEEP_MS).unref?.())
-    return { stream: token, name: e.name, size: /** @type {{ size: number }} */ (reader).size }
+    keep(token, e.id)
+    return { stream: token, name: e.name, size: reader.size }
   }
 
   // ---- editing: the bytes of a text file, and a new version of it
@@ -467,6 +467,7 @@ export function files ({ sfs, dir, seed }) {
   async function readStream (token, offset, length) {
     const s = str(token) ? streams.get(token) : undefined
     if (!s) throw error('NOT_FOUND', 'no such stream')
+    for (const [entryId, t] of streamOf) if (t === token) keep(/** @type {string} */ (token), entryId)
     if (!Number.isInteger(offset) || !Number.isInteger(length) || /** @type {number} */ (offset) < 0 || /** @type {number} */ (length) < 0) throw error('INVALID_PARAMS', 'offset and length')
     return s.read(/** @type {number} */ (offset), Math.min(/** @type {number} */ (length), STREAM_READ_MAX))
   }
