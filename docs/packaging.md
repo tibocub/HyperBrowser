@@ -14,8 +14,7 @@ restart". The data folder (identity, installed sites, forums, settings) is elsew
 Why it works this way (a folder rather than MSIX or one `.exe`, who seeds, where the keys are): `specs/011-packaging/plan.md`.
 
 Swarmwire's native hasher (`native/prebuilds/<platform>-<arch>/swarmwire-native.node` in the vendored swarmwire) is copied
-in like the router's addon and pruned to the build's platform. `npm run build` warns when it is missing: the build then
-hashes files in JavaScript, about 30 times slower. Build it with `npm run build:native` in swarmwire (this machine only), or run `npm run fetch:native` there: it downloads
+in like the router's addon and pruned to the build's platform. swarmwire commits its prebuilds, so a build has it and hashing is native by default; `npm run build` fails when this platform's is missing (JavaScript hashing is about 30 times slower). If it is, build it with `npm run build:native` in swarmwire (this machine only), or run `npm run fetch:native` there: it downloads
 CI's prebuilds for every platform, which is what a Linux or macOS build needs.
 
 ## What you need

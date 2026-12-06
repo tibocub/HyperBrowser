@@ -75,7 +75,7 @@ if (appsFrom) {
 }
 vendorOf(ROOT)
 // swarmwire's native hasher (CI's native workflow, or `npm run build:native` there): without it hashing runs in JavaScript, ~30x slower
-if (!fs.existsSync(path.join(vendor, 'swarmwire', 'native', 'prebuilds', process.platform + '-' + process.arch, 'swarmwire-native.node'))) console.warn('no swarmwire native/prebuilds/' + process.platform + '-' + process.arch + ': this build hashes files in JavaScript')
+if (!fs.existsSync(path.join(vendor, 'swarmwire', 'native', 'prebuilds', process.platform + '-' + process.arch, 'swarmwire-native.node'))) throw new Error('no swarmwire native/prebuilds/' + process.platform + '-' + process.arch + ': run npm run fetch:native in swarmwire')
 /** @type {Record<string, string>} */
 const dependencies = {}
 for (const [name, spec] of Object.entries(pkg.dependencies)) {
