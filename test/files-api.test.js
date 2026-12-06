@@ -3,6 +3,7 @@ import test from 'brittle'
 import fs from 'fs'
 import path from 'path'
 import { engine, siteFolder, tmpDir, eventually, codeOf, bootstrap, sleep } from './helpers.js'
+import { startCollab } from '../sites/files/lib/collab.js'
 
 const FILES = { title: 'Files', permissions: ['space', 'files'] }
 
@@ -290,7 +291,7 @@ test('download from another device: many files at once keep their names, bytes a
   t.alike([r2.count, fs.readdirSync(twice).sort()], [2, ['f0 2.bin', 'f0.bin']])
 })
 
-test('view of a file another device holds: a stream read from while it arrives, any range, and the file lands in the cache after', async (t) => {
+test('view of a file another device holds: ranges are read from the peers, any order, and the file is not downloaded', async (t) => {
   t.timeout(180000)
   const net = await bootstrap(t)
   const a = await filer(t, { bootstrap: net })
@@ -298,7 +299,7 @@ test('view of a file another device holds: a stream read from while it arrives, 
   const s = await a.f('create', 'Streams')
   await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
   await eventually(async () => (await a.f('members', s.key)).length === 2, 60000, 200)
-  const size = 4 * 1024 * 1024 + 123
+  const size = 24 * 1024 * 1024 + 123
   const content = Buffer.alloc(size)
   for (let i = 0; i < size; i += 4096) content.writeUInt32LE((i * 2654435761) >>> 0, i) // not all one byte: a wrong range would show
   const [added] = await a.f('drop', s.key, s.key, [write(t, 'film.bin', content)])
@@ -314,11 +315,9 @@ test('view of a file another device holds: a stream read from while it arrives, 
   t.is(await codeOf(b.f('readStream', 'nope', 0, 1)), 'NOT_FOUND')
   t.is(await codeOf(b.f('readStream', v.stream, -1, 1)), 'INVALID_PARAMS')
 
-  const here = await eventually(async () => { const e = await b.f('get', s.key, added.id); return e.holders.find((h) => h.device !== a.device && h.path)?.path ?? null }, 120000, 200)
-  t.ok(here, 'the transfer went on to the whole file in the cache')
-  t.alike(fs.readFileSync(here), content)
-  t.alike(Buffer.from(await b.f('readStream', v.stream, 2000000, 100)), content.subarray(2000000, 2000100), 'read after the transfer ended')
-  t.is((await b.f('view', s.key, added.id)).path, here, 'now held: the file itself')
+  await new Promise((resolve) => setTimeout(resolve, 2000)) // time for a download that should not be happening
+  t.absent((await b.f('get', s.key, added.id)).holders.find((h) => h.device !== a.device && h.path), 'looking at a file did not download it')
+  t.alike(Buffer.from(await b.f('readStream', v.stream, 12000000, 100)), content.subarray(12000000, 12000100), 'a range far from the others')
 })
 
 test('every job tells what it is: imports, downloads, copies and moves; cancelAll stops them all', async (t) => {
@@ -511,6 +510,7 @@ test('editing: read and write a text file as new versions, a stale base is a con
 
   const saved = await a.f('write', s.key, note.id, Buffer.from('two'), first.hash)
   t.not(saved.hash, first.hash, 'a new version has its own hash')
+  t.ok(await eventually(async () => { const e = await b.f('get', s.key, note.id); return e.hash === saved.hash && e.holders.some((h) => h.device !== b.device && h.online) }, 60000, 200), 'the other device sees the writer hold the new version, not unavailable')
   t.is(Buffer.from((await a.f('read', s.key, note.id)).bytes).toString(), 'two')
   t.is((await a.f('history', s.key, note.id)).items.length, 2, 'the history keeps the first')
   const again = await a.f('write', s.key, note.id, Buffer.from('three'), saved.hash)
@@ -528,4 +528,93 @@ test('editing: read and write a text file as new versions, a stale base is a con
   await a.f('setFolderRule', s.key, s.key, { minRole: 'admin' })
   await eventually(async () => (await b.f('canWrite', s.key, s.key)) === false, 60000, 200)
   t.is(await codeOf(b.f('write', s.key, note.id, Buffer.from('no'))), 'NOT_ALLOWED', 'a folder rule refuses the save')
+})
+
+test('co-editing room: editors hear each other, a reader is not heard, leaving is heard', async (t) => {
+  t.timeout(180000)
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const c = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Together')
+  await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await c.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await eventually(async () => (await a.f('members', s.key)).length === 3, 60000, 200)
+  const [note] = await a.f('drop', s.key, s.key, [write(t, 'note.txt', 'one')])
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.length === 1 && (await c.f('list', s.key, s.key)).items.length === 1, 60000, 200)
+
+  /** @param {any} who */
+  const listen = async (who) => {
+    const got = []
+    const sub = await who.rpc.request('site.on', { key: who.site, event: 'files:collab' })
+    who.listeners.add((event, data) => { if (event === 'event' && data.id === sub.id) got.push(data.data) })
+    return got
+  }
+  const heardA = await listen(a)
+  const heardB = await listen(b)
+  const mineA = await a.f('collabJoin', s.key, note.id)
+  await b.f('collabJoin', s.key, note.id)
+  t.ok(mineA.device, 'joining says which device this is')
+  t.ok(await eventually(() => heardA.some((e) => e.type === 'join') && heardB.some((e) => e.type === 'join'), 60000, 100), 'each hears the other join')
+  t.is(await a.f('collabSend', s.key, note.id, Buffer.from('hello')), 1, 'sent to one editor')
+  t.ok(await eventually(() => heardB.some((e) => e.type === 'message' && Buffer.from(e.data).toString() === 'hello' && e.entry === note.id), 30000, 100), 'and heard')
+  t.is(await codeOf(a.f('collabSend', s.key, 'other-entry', Buffer.from('x'))), 'NOT_FOUND', 'not in that room')
+  await a.f('collabLeave', s.key, note.id)
+  t.ok(await eventually(() => heardB.some((e) => e.type === 'leave'), 30000, 100), 'a leaving is heard')
+
+  // who may not write the file is not heard: a message of theirs would be saved by whoever saves
+  await b.f('collabLeave', s.key, note.id)
+  await a.f('setFolderRule', s.key, s.key, { minRole: 'admin' })
+  await eventually(async () => (await b.f('canWrite', s.key, s.key)) === false, 60000, 200)
+  await sleep(5500) // the engine looks at who may write every few seconds
+  heardA.length = 0
+  await a.f('collabJoin', s.key, note.id)
+  await b.f('collabJoin', s.key, note.id)
+  await sleep(2000)
+  await b.f('collabSend', s.key, note.id, Buffer.from('let me in'))
+  await sleep(2000)
+  t.is(heardA.filter((e) => e.device !== mineA.device).length, 0, 'nothing of an editor the folder rule shut out is heard')
+})
+
+test('co-editing through two engines: the document, a big one, edits made together and who writes the file', async (t) => {
+  t.timeout(180000)
+  if (typeof Bare !== 'undefined') return t.pass('skipped on Bare: Yjs needs node:crypto') // test/files-collab.test.js runs the logic on Node
+  const Y = await import('yjs')
+  const { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates } = await import('y-protocols/awareness')
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Docs')
+  await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await eventually(async () => (await a.f('members', s.key)).length === 2, 60000, 200)
+  const big = ('a line of the file' + String.fromCharCode(10)).repeat(15000) // 285 KB: over twenty messages
+  const [note] = await a.f('drop', s.key, s.key, [write(t, 'note.txt', big)])
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.length === 1, 60000, 200)
+
+  /** the page's api, over an engine: what startCollab needs of it */
+  const pageOf = (who) => {
+    const subs = new Set()
+    const ready = who.rpc.request('site.on', { key: who.site, event: 'files:collab' }).then((sub) => {
+      who.listeners.add((event, data) => { if (event === 'event' && data.id === sub.id) for (const fn of subs) fn({ ...data.data, data: data.data.data ? Uint8Array.from(data.data.data) : undefined }) })
+    })
+    return {
+      on: (event, fn) => { subs.add(fn); return () => subs.delete(fn) },
+      collabJoin: async (space, entry) => { await ready; return who.f('collabJoin', space, entry) },
+      collabLeave: (space, entry) => who.f('collabLeave', space, entry),
+      collabSend: (space, entry, bytes, to) => who.f('collabSend', space, entry, bytes, to)
+    }
+  }
+  const lib = { Y, Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates }
+  const user = (name) => ({ name, color: '#000', colorLight: '#fff' })
+  const ca = await startCollab({ api: pageOf(a), space: s.key, entry: note.id, text: big, lib, user: user('a') })
+  const cb = await startCollab({ api: pageOf(b), space: s.key, entry: note.id, text: big, lib, user: user('b') })
+  await Promise.all([ca.ready, cb.ready])
+  t.ok(await eventually(() => ca.peers().length === 1 && cb.peers().length === 1, 60000, 100), 'each sees the other')
+  t.is(ca.ytext.toString(), big, 'the file once, not twice')
+  t.is(cb.ytext.toString(), big)
+  ca.ytext.insert(0, 'from a: ')
+  cb.ytext.insert(cb.ytext.length, 'from b')
+  t.ok(await eventually(() => ca.ytext.toString() === cb.ytext.toString() && ca.ytext.toString().startsWith('from a: ') && ca.ytext.toString().endsWith('from b'), 30000, 100), 'edits made together are both kept, the same for both')
+  t.alike([ca.leader(), cb.leader()].sort(), [false, true], 'one of them writes the file')
+  await ca.destroy(); await cb.destroy()
 })

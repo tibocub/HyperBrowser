@@ -70,7 +70,9 @@
     "brittle": "^4.5.0",
     "electron": "^42.11.18",
     "hypermd": "file:../HyperMD",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
   },
   "engines": {
     "bare": ">=1.27",

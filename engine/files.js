@@ -7,6 +7,7 @@ import { BIN } from 'swarmfs/lib/types.js'
 import crypto from 'hypercore-crypto'
 import b4a from 'b4a'
 import { linkOrCopy } from './projects.js'
+import * as live from './live.js'
 
 const CIRCLES = 'hyperbrowser/circles'
 const IGNORE = '.swarmfsignore'
@@ -17,10 +18,11 @@ const DROP_MAX = 1000
 const IGNORE_MAX = 64 * 1024
 const SWARM_FILES = 1000
 const ROLES = ['admin', 'trusted', 'editor', 'reader']
-const EVENTS = ['change', 'sync', 'progress', 'members', 'spaces', 'seed', 'bandwidth']
+const EVENTS = ['change', 'sync', 'progress', 'members', 'spaces', 'seed', 'bandwidth', 'collab']
+const WRITERS_MS = 5000 // who may write a file, as far as a live room is listened to
 const COPY_CHUNK = 1024 * 1024
 const STREAMS_MAX = 50 // transfers a page may read from at once
-const STREAM_KEEP_MS = 30 * 60 * 1000 // a transfer's reader outlives it this long
+const STREAM_KEEP_MS = 10 * 60 * 1000 // a reader outlives its last read this long
 const STREAM_READ_MAX = 1024 * 1024 // one read of a stream: the shell asks for less
 const OPENED_KEEP_MS = 24 * 60 * 60 * 1000 // a link made to open a file is kept this long after it was last opened
 const DOWNLOAD_PARALLEL = 4 // files of a download fetched at once
@@ -103,6 +105,9 @@ export function files ({ sfs, dir, seed }) {
       case 'readStream': return readStream(a, b, c)
       case 'read': return read(a, b)
       case 'write': return write(a, b, c, d)
+      case 'collabJoin': return collabJoin(a, b)
+      case 'collabLeave': return collabLeave(a, b)
+      case 'collabSend': return collabSend(a, b, c, d)
       case 'reveal': return reveal(a, b)
       case 'download': return download(a, b, c)
       case 'copy': return copyTo(a, b, c, d, false)
@@ -382,13 +387,20 @@ export function files ({ sfs, dir, seed }) {
     return done
   }
 
-  // For the viewer: the bytes where they can be read, not opened by the system. A file held here is read where it is;
-  // one that is not is fetched into the cache like `open`, and read as it arrives (`readStream`, a token for a reader of
-  // that transfer): a video starts playing, and a seek asks for another range, before the file is all here.
+  // For the viewer: the bytes where they can be read, not opened by the system. A file held here is read where it is; one that
+  // is not is read from the peers range by range (`readStream`, a token for a SwarmFS reader): only what is looked at is fetched,
+  // kept for others and evicted when room is needed. Looking at a file is not downloading it.
   /** @type {Map<string, { read: (offset: number, length: number) => Promise<Uint8Array>, size: number }>} token -> the reader of a transfer */
   const streams = new Map()
   /** @type {Map<string, string>} entry id -> the token of its transfer under way */
   const streamOf = new Map()
+  /** @type {Map<string, ReturnType<typeof setTimeout>>} */
+  const expiry = new Map()
+  /** A reader lives while it is read, and a while after: the player may be paused. @param {string} token @param {string} entryId */
+  function keep (token, entryId) {
+    clearTimeout(expiry.get(token))
+    expiry.set(token, setTimeout(() => { expiry.delete(token); streams.delete(token); if (streamOf.get(entryId) === token) streamOf.delete(entryId) }, STREAM_KEEP_MS).unref?.() ?? undefined)
+  }
   /** @param {unknown} key @param {unknown} entry */
   async function view (key, entry) {
     const e = await (await space(key)).get(id(entry))
@@ -398,24 +410,17 @@ export function files ({ sfs, dir, seed }) {
     const going = streamOf.get(e.id)
     if (going && streams.has(going)) return { stream: going, name: e.name, size: /** @type {{ size: number }} */ (streams.get(going)).size }
 
-    /** @type {{ size: number, read: (offset: number, length: number) => Promise<Uint8Array> } | null} */
-    let reader = null
-    /** @type {() => void} */
-    let begun = () => {}
-    const started = new Promise((resolve) => { begun = () => resolve(null) })
-    const done = open(key, entry, (r) => { reader = r; begun() })
-    const first = await Promise.race([done, started])
-    if (first || !reader) { // held after all, or fetched without a transfer to read from: the file itself
-      const got = first ?? await done
+    const reader = await (await space(key)).stream(e.id)
+    if (!reader) { // small enough to be in its record: the file itself
+      const got = await open(key, entry)
       return { path: got.path, name: e.name, size: (await fs.promises.stat(got.path)).size }
     }
     const token = b4a.toString(crypto.randomBytes(16), 'hex')
-    streams.set(token, /** @type {any} */ (reader))
+    streams.set(token, reader)
     streamOf.set(e.id, token)
     if (streams.size > STREAMS_MAX) streams.delete(/** @type {string} */ (streams.keys().next().value))
-    // kept for reading after the transfer ends, for a while: the player may be paused on the last bytes
-    done.then(() => {}, () => {}).then(() => setTimeout(() => { streams.delete(token); if (streamOf.get(e.id) === token) streamOf.delete(e.id) }, STREAM_KEEP_MS).unref?.())
-    return { stream: token, name: e.name, size: /** @type {{ size: number }} */ (reader).size }
+    keep(token, e.id)
+    return { stream: token, name: e.name, size: reader.size }
   }
 
   // ---- editing: the bytes of a text file, and a new version of it
@@ -463,10 +468,61 @@ export function files ({ sfs, dir, seed }) {
     return { hash: (await d.get(e.id)).hash }
   }
 
+  // ---- co-editing: a live room per file (engine/live.js) carries the editors' messages, nothing is stored. Only what a
+  // member who may write the file says is heard: the editor that saves writes what the others made, so a reader must not be one of them.
+  /** @type {Set<(e: any) => void>} listeners of the 'collab' event */
+  const collabs = new Set()
+  /** @type {Map<string, () => void>} space/entry -> leaves its room */
+  const roomsOf = new Map()
+  /** @type {Map<string, { at: number, who: Set<string> }>} space/entry -> identities that may write it */
+  const writersOf = new Map()
+  /** @param {string} key @param {string} entry */
+  const roomName = (key, entry) => 'f:' + b4a.toString(crypto.hash(b4a.from(key + '/' + entry)).subarray(0, 16), 'hex')
+  /** @param {string} key @param {string} entry @returns {Promise<Set<string>>} */
+  async function writers (key, entry) {
+    const k = key + '/' + entry
+    const known = writersOf.get(k)
+    if (known && Date.now() - known.at < WRITERS_MS) return known.who
+    const d = await space(key)
+    const e = await d.get(entry)
+    const who = new Set((await d.members(e.parent)).filter((/** @type {any} */ m) => !m.removed && !m.banned && m.write?.allowed !== false && m.role !== 'reader').map((/** @type {any} */ m) => m.identity))
+    writersOf.set(k, { at: Date.now(), who })
+    return who
+  }
+  /** Joins the room of a file's editors; what happens there comes as 'collab' events. @param {unknown} key @param {unknown} entry */
+  async function collabJoin (key, entry) {
+    const d = await space(key)
+    const at = id(entry)
+    const k = /** @type {string} */ (key) + '/' + at
+    if (!roomsOf.has(k)) {
+      const name = /** @type {string} */ (key)
+      roomsOf.set(k, live.join(d.space, roomName(name, at), async (/** @type {any} */ e) => {
+        const identity = e.identity ?? hg.space(name).peers().find((/** @type {{ device: string }} */ p) => p.device === e.device)?.identity ?? null
+        if (!identity || !(await writers(name, at).catch(() => new Set())).has(identity)) return
+        for (const f of collabs) f({ space: name, entry: at, ...e, identity })
+      }))
+    }
+    return { device: hg.device.publicKey }
+  }
+  /** @param {unknown} key @param {unknown} entry */
+  async function collabLeave (key, entry) {
+    await space(key)
+    const k = /** @type {string} */ (key) + '/' + id(entry)
+    roomsOf.get(k)?.()
+    roomsOf.delete(k)
+    return true
+  }
+  /** @param {unknown} key @param {unknown} entry @param {unknown} bytes @param {unknown} to a device: one of the editors; none: all */
+  async function collabSend (key, entry, bytes, to) {
+    const d = await space(key)
+    return live.send(d.space, roomName(/** @type {string} */ (key), id(entry)), bytes, str(to) ? { to } : null)
+  }
+
   /** Verified bytes of a range of a transfer `view` started: for the shell, which answers the player's byte ranges with them. @param {unknown} token @param {unknown} offset @param {unknown} length */
   async function readStream (token, offset, length) {
     const s = str(token) ? streams.get(token) : undefined
     if (!s) throw error('NOT_FOUND', 'no such stream')
+    for (const [entryId, t] of streamOf) if (t === token) keep(/** @type {string} */ (token), entryId)
     if (!Number.isInteger(offset) || !Number.isInteger(length) || /** @type {number} */ (offset) < 0 || /** @type {number} */ (length) < 0) throw error('INVALID_PARAMS', 'offset and length')
     return s.read(/** @type {number} */ (offset), Math.min(/** @type {number} */ (length), STREAM_READ_MAX))
   }
@@ -955,6 +1011,7 @@ export function files ({ sfs, dir, seed }) {
       const f = (e) => { if (mineKey(e.space)) fn(e) }
       sfs.on('members', f); stops.push(() => sfs.off('members', f))
     }
+    if (event === 'collab') { collabs.add(fn); stops.push(() => { collabs.delete(fn); if (!collabs.size) { for (const leave of roomsOf.values()) leave(); roomsOf.clear() } }) } // the page is gone: so are its editors
     if (event === 'spaces') { const f = () => fn({}); sfs.on('spaces', f); stops.push(() => sfs.off('spaces', f)) }
     if (event === 'seed') {
       /** @param {any} e */
