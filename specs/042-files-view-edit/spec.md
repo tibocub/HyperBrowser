@@ -31,7 +31,7 @@ the entry like any other.
 | 5 | **Built** (viewer, annotations and forms; the PDFium spike was not needed, see docs/files.md). PDF | PDF.js; spike against PDFium WASM first (memory on heavy files) | annotations, form filling |
 | 6 | Spreadsheets | Univer Sheets; spike on xlsx fidelity, size, start time, memory | yes |
 | 7 | Documents (docx, odt) | Univer Docs, or conversion; spike | yes |
-| 8 | Real-time co-editing | Yjs through a room of the space | yes |
+| 8 | **Built** for text (PDFs, sheets and documents come with their steps). Real-time co-editing | Yjs through a room of the space | yes |
 
 Each step is a spec-sized piece of work with its own branch, tests and docs; 4 is the first that edits.
 

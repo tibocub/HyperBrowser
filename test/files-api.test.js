@@ -3,6 +3,9 @@ import test from 'brittle'
 import fs from 'fs'
 import path from 'path'
 import { engine, siteFolder, tmpDir, eventually, codeOf, bootstrap, sleep } from './helpers.js'
+import * as Y from 'yjs'
+import { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
+import { startCollab } from '../sites/files/lib/collab.js'
 
 const FILES = { title: 'Files', permissions: ['space', 'files'] }
 
@@ -573,4 +576,44 @@ test('co-editing room: editors hear each other, a reader is not heard, leaving i
   await b.f('collabSend', s.key, note.id, Buffer.from('let me in'))
   await sleep(2000)
   t.is(heardA.filter((e) => e.device !== mineA.device).length, 0, 'nothing of an editor the folder rule shut out is heard')
+})
+
+test('co-editing through two engines: the document, a big one, edits made together and who writes the file', async (t) => {
+  t.timeout(180000)
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Docs')
+  await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await eventually(async () => (await a.f('members', s.key)).length === 2, 60000, 200)
+  const big = ('a line of the file' + String.fromCharCode(10)).repeat(15000) // 285 KB: over twenty messages
+  const [note] = await a.f('drop', s.key, s.key, [write(t, 'note.txt', big)])
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.length === 1, 60000, 200)
+
+  /** the page's api, over an engine: what startCollab needs of it */
+  const pageOf = (who) => {
+    const subs = new Set()
+    const ready = who.rpc.request('site.on', { key: who.site, event: 'files:collab' }).then((sub) => {
+      who.listeners.add((event, data) => { if (event === 'event' && data.id === sub.id) for (const fn of subs) fn({ ...data.data, data: data.data.data ? Uint8Array.from(data.data.data) : undefined }) })
+    })
+    return {
+      on: (event, fn) => { subs.add(fn); return () => subs.delete(fn) },
+      collabJoin: async (space, entry) => { await ready; return who.f('collabJoin', space, entry) },
+      collabLeave: (space, entry) => who.f('collabLeave', space, entry),
+      collabSend: (space, entry, bytes, to) => who.f('collabSend', space, entry, bytes, to)
+    }
+  }
+  const lib = { Y, Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates }
+  const user = (name) => ({ name, color: '#000', colorLight: '#fff' })
+  const ca = await startCollab({ api: pageOf(a), space: s.key, entry: note.id, text: big, lib, user: user('a') })
+  const cb = await startCollab({ api: pageOf(b), space: s.key, entry: note.id, text: big, lib, user: user('b') })
+  await Promise.all([ca.ready, cb.ready])
+  t.ok(await eventually(() => ca.peers().length === 1 && cb.peers().length === 1, 60000, 100), 'each sees the other')
+  t.is(ca.ytext.toString(), big, 'the file once, not twice')
+  t.is(cb.ytext.toString(), big)
+  ca.ytext.insert(0, 'from a: ')
+  cb.ytext.insert(cb.ytext.length, 'from b')
+  t.ok(await eventually(() => ca.ytext.toString() === cb.ytext.toString() && ca.ytext.toString().startsWith('from a: ') && ca.ytext.toString().endsWith('from b'), 30000, 100), 'edits made together are both kept, the same for both')
+  t.alike([ca.leader(), cb.leader()].sort(), [false, true], 'one of them writes the file')
+  await ca.destroy(); await cb.destroy()
 })

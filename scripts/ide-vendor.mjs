@@ -20,6 +20,9 @@ const VERSIONS = {
   '@codemirror/lang-css': '6.3.1',
   '@codemirror/lang-json': '6.0.2',
   '@codemirror/lang-markdown': '6.5.2',
+  yjs: '13.6.33',
+  'y-codemirror.next': '0.3.6',
+  'y-protocols': '1.0.7',
   esbuild: '0.28.2'
 }
 
@@ -60,9 +63,10 @@ const look = EditorView.theme({
 })
 
 // An editor in \`parent\` for a file named \`name\`: { get(), set(text), focus(), undo(), redo(), search(), destroy() }.
+// extensions: more CodeMirror extensions (the Files app co-editing); history: false when they bring their own undo.
 // In a shadow root: its styles stay there (a <style> in the page would turn HyperBrowser's default theme off).
 // wrap: long lines wrapped; tabSize: a tab's width and an indent's; lineNumbers: shown.
-export function editor (parent, { name = '', doc = '', onChange = () => {}, label = 'Code', wrap = false, tabSize = 2, lineNumbers: numbers = true } = {}) {
+export function editor (parent, { name = '', doc = '', onChange = () => {}, label = 'Code', wrap = false, tabSize = 2, lineNumbers: numbers = true, extensions = [], history: undoable = true } = {}) {
   const lang = LANGS[name.split('.').pop().toLowerCase()]
   const root = parent.shadowRoot || parent.attachShadow({ mode: 'open' })
   const view = new EditorView({
@@ -72,13 +76,14 @@ export function editor (parent, { name = '', doc = '', onChange = () => {}, labe
       doc,
       extensions: [
         ...(numbers ? [lineNumbers()] : []), ...(wrap ? [EditorView.lineWrapping] : []),
-        EditorState.tabSize.of(tabSize), indentUnit.of(' '.repeat(tabSize)), highlightSpecialChars(), history(), drawSelection(), indentOnInput(), bracketMatching(),
+        EditorState.tabSize.of(tabSize), indentUnit.of(' '.repeat(tabSize)), highlightSpecialChars(), ...(undoable ? [history()] : []), drawSelection(), indentOnInput(), bracketMatching(),
         highlightActiveLine(), syntaxHighlighting(defaultHighlightStyle, { fallback: true }), search({ top: true }),
         keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
         look,
         EditorView.contentAttributes.of({ 'aria-label': label }),
         EditorView.updateListener.of((u) => { if (u.docChanged) onChange() }),
-        ...(lang ? [lang()] : [])
+        ...(lang ? [lang()] : []),
+        ...extensions
       ]
     })
   })
@@ -92,6 +97,16 @@ export function editor (parent, { name = '', doc = '', onChange = () => {}, labe
     destroy: () => view.destroy()
   }
 }
+`)
+// the Files app: the same editor, and what its co-editing needs from Yjs in the same bundle (a second copy of @codemirror/state breaks)
+fs.writeFileSync(path.join(tmp, 'files-editor.js'), `
+export { editor } from './editor.js'
+export * as Y from 'yjs'
+import { yUndoManagerKeymap } from 'y-codemirror.next'
+import { keymap } from '@codemirror/view'
+export { yCollab } from 'y-codemirror.next'
+export const undoKeys = keymap.of(yUndoManagerKeymap)
+export { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 `)
 fs.writeFileSync(path.join(tmp, 'hmd.js'), `
 export { parse, renderPage, applyLayout, siteMenu, createNode, plainText, pageTitle } from 'hypermd'
@@ -117,9 +132,10 @@ await build({
   outfile: path.join(OUT, 'hmd.js'),
   alias: { fs: path.join(tmp, 'empty.js'), path: path.join(tmp, 'empty.js'), b4a: path.join(ROOT, 'node_modules', 'b4a', 'browser.js') }
 })
-// the Files app edits text with the same editor
+// the Files app edits text with the same editor, and co-edits it (its types: sites/files/vendor/editor.d.ts, by hand)
 const FILES = path.join(ROOT, 'sites', 'files', 'vendor')
 fs.mkdirSync(FILES, { recursive: true })
-for (const f of ['editor.js', 'editor.d.ts']) fs.copyFileSync(path.join(OUT, f), path.join(FILES, f))
+await build({ ...common, entryPoints: [path.join(tmp, 'files-editor.js')], outfile: path.join(FILES, 'editor.js') })
+console.log('files editor.js', fs.statSync(path.join(FILES, 'editor.js')).size, 'bytes')
 for (const f of ['editor.js', 'hmd.js']) console.log(f, fs.statSync(path.join(OUT, f)).size, 'bytes')
 try { fs.rmSync(tmp, { recursive: true, force: true }) } catch { console.log('left ' + tmp + ' (esbuild still loaded): delete it') }

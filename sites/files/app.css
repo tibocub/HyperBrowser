@@ -122,6 +122,9 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
 .hb-seg > button { display: inline-flex; align-items: center; padding: 6px 12px; }
 .hb-seg > [aria-checked="true"], .hb-chip[aria-pressed="true"], .hb-nav > [aria-current="page"] { background: var(--ink); color: var(--paper); }
 .banner { display: flex; align-items: center; gap: 10px; padding: 8px 14px; margin-bottom: 12px; border: 1px dashed var(--ink); }
+.presence { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 6px 14px; border-bottom: 1px dotted var(--ink); }
+.presence .who { display: inline-flex; align-items: center; gap: 6px; }
+.presence .dot { width: 10px; height: 10px; border: 1px solid var(--ink); }
 .table { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--ink); }
 .thead { display: grid; grid-template-columns: minmax(0, 1fr) 92px 140px 130px 36px; border-bottom: 1px solid var(--ink); min-height: 40px; flex: none; text-transform: uppercase; font-size: 11px; letter-spacing: .04em; padding: 0 30px 0 16px; }
 .thead[hidden] { display: none; }

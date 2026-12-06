@@ -39,6 +39,18 @@ ask a friend to **keep** it, and it stops depending on one computer.
 **On this device** (the filter at the top) lists the files whose bytes are here. Opening a file fetches it, with a
 progress bar and a cancel button for big ones. **Show in folder** shows the copy on your disk.
 
+## Looking at and editing files
+
+Double-click a picture, a sound, a video, a PDF or a text file to open it right here. A video or a sound that is not on
+your device plays from the devices that hold it, and **only what you watch is fetched**: looking at a file does not
+download it (use **Download** for that). Text files and PDFs can be edited if you may write in the folder; they save by
+themselves a moment after you stop, as a new version in the history.
+
+**Editing together.** When several people open the same text file, they see each other's changes as they are typed,
+with each person's cursor, and a line above the text says who is editing it now and how many they are, so nothing
+comes as a surprise. One of the editors saves the file for all of them, so the history gets one version, not one each.
+Someone who can only read a file does not take part.
+
 ## Bin and trash
 
 - **Deleting** a file in a shared space moves it to the space's **bin**, for everyone. Anyone who can edit may

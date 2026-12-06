@@ -7,10 +7,14 @@
 import { h, fill } from './dom.js'
 import { icon } from './icon.js'
 import { viewKind, sizeText, errorText, codeOf } from './logic.js'
+import { startCollab } from './collab.js'
 
 /** @typedef {import('./logic.js').Entry} Entry */
 /** @typedef {import('./api.js').Api} Api */
-/** @typedef {{ id: string, hash: string | null, dirty: boolean, conflict: boolean, saving: Promise<void> | null, timer: number, delay: number, banner: HTMLElement, bytes: () => Promise<Uint8Array>, reload: () => Promise<void>, saved?: () => void, destroy: () => void }} Doc what is being edited, a text or a PDF: `hash` the version it started from (none: overwrite), `bytes` what to save, `reload` the other version in place of it */
+/** @typedef {{ id: string, hash: string | null, dirty: boolean, conflict: boolean, saving: Promise<void> | null, timer: number, delay: number, banner: HTMLElement, bytes: () => Promise<Uint8Array>, reload: () => Promise<void>, saved?: () => void, follower?: () => boolean, text?: string, clean?: () => void, destroy: () => void }} Doc what is being edited, a text or a PDF: `hash` the version it started from (none: overwrite), `bytes` what to save, `reload` the other version in place of it, `follower`: another editor of the file writes it (co-editing: one of them does) */
+
+// cursor colours that read on a light and a dark page
+const CURSORS = ['#d9480f', '#1c7ed6', '#2f9e44', '#ae3ec9', '#c2255c', '#0c8599', '#e67700', '#5f3dc4']
 
 /**
  * @param {object} o
@@ -65,6 +69,7 @@ export function openViewer ({ api, space, entries, id, openWith }) {
   async function save (d) {
     clearTimeout(d.timer)
     if (d.saving) return d.saving
+    if (d.follower?.()) { d.dirty = false; say('Editing together'); return } // what is typed reaches the editor who writes the file
     if (!d.dirty || d.conflict) return
     d.saving = (async () => {
       while (d.dirty && !d.conflict) {
@@ -73,6 +78,7 @@ export function openViewer ({ api, space, entries, id, openWith }) {
         try {
           d.hash = (await api.write(space, d.id, await d.bytes(), d.hash)).hash
           d.saved?.()
+          d.clean?.()
           if (!d.dirty) say('Saved')
         } catch (err) {
           d.dirty = true
@@ -113,24 +119,73 @@ export function openViewer ({ api, space, entries, id, openWith }) {
     const text = new TextDecoder().decode(v.bytes)
     stage.classList.add('text')
     if (!writable) { fill(stage, h('pre', { class: 'plain', tabindex: 0, 'aria-label': e.name }, text)); say('Read only'); return }
-    const { editor } = await import('../vendor/editor.js')
+    const lib = await import('../vendor/editor.js')
     if (my !== token) return
     const host = h('div', { class: 'editor' })
     const banner = h('div', { class: 'banner', role: 'alert', hidden: true })
-    fill(stage, banner, host)
-    /** @type {Doc} */
-    const d = {
-      id: e.id, hash: v.hash, dirty: false, conflict: false, saving: null, timer: 0, delay: 1500, banner,
-      bytes: async () => new TextEncoder().encode(ed.get()),
-      reload: async () => { const w = await api.read(space, e.id); ed.set(new TextDecoder().decode(w.bytes)); d.hash = w.hash },
-      destroy: () => ed.destroy()
+    const presence = h('div', { class: 'presence', role: 'status', 'aria-live': 'polite', hidden: true })
+    fill(stage, banner, presence, host)
+    const people = await api.members(space).catch(() => [])
+    const you = people.find((m) => m.you)
+    const user = colourOf(you?.identity ?? e.id, you?.name || 'You')
+    /** @type {Awaited<ReturnType<typeof startCollab>> | null} */
+    let collab = null
+    /** @type {Doc | null} */
+    let d = null // what the room's first events may reach before the editor is made
+    /** @type {import('../vendor/editor.js').Editor | null} */
+    let ed = null
+    try {
+      collab = await startCollab({
+        api, space, entry: e.id, text, lib, user,
+        onPeers: () => showPeople(), onLeader: () => { if (collab?.leader() && d && ed && ed.get() !== d.text) changed(d) },
+        onSaved: (hash) => { if (d) d.hash = hash }
+      })
+      await collab.ready
+    } catch { collab?.destroy(); collab = null } // no room (an old engine, an anonymous identity): edited alone, as before
+    if (my !== token) { collab?.destroy(); return }
+    /** @param {string} identity */
+    const nameOf = (identity) => people.find((m) => m.identity === identity)?.name || 'Someone'
+    /** Who is editing now: how many, and who, so that no one is surprised by a cursor or a change. */
+    function showPeople () {
+      if (!collab) return
+      const others = collab.peers()
+      presence.hidden = others.length === 0
+      if (!others.length) return
+      const colourFor = (/** @type {string} */ device) => { for (const c of collab?.clientsOf(device) ?? []) { const u = collab?.awareness.getStates().get(c)?.user; if (u) return u.color } return '#888' }
+      fill(presence,
+        h('strong', null, others.length + 1 + ' people editing now'),
+        h('span', { class: 'who' }, h('span', { class: 'dot', style: 'background:' + user.color }), ' You'),
+        ...others.map((p) => h('span', { class: 'who' }, h('span', { class: 'dot', style: 'background:' + colourFor(p.device) }), ' ' + (p.identity ? nameOf(p.identity) : 'Someone'))))
+      say(collab.leader() ? 'Editing together · you save' : 'Editing together')
     }
-    const ed = editor(host, {
-      name: e.name, doc: text, label: 'Editing ' + e.name, wrap: true,
-      onChange: () => changed(d)
+    /** @type {Doc} */
+    const mine = {
+      id: e.id, hash: v.hash, dirty: false, conflict: false, saving: null, timer: 0, delay: 1500, banner, text,
+      bytes: async () => new TextEncoder().encode(ed?.get()),
+      reload: async () => { const w = await api.read(space, e.id); ed?.set(new TextDecoder().decode(w.bytes)); mine.hash = w.hash; mine.text = ed?.get() },
+      follower: () => !!collab && !collab.leader() && collab.peers().length > 0,
+      saved: () => collab?.saved(mine.hash ?? ''),
+      clean: () => { mine.text = ed?.get() },
+      destroy: () => { ed?.destroy(); collab?.destroy() }
+    }
+    d = mine
+    ed = lib.editor(host, {
+      name: e.name, doc: collab ? collab.ytext.toString() : text, label: 'Editing ' + e.name, wrap: true,
+      history: !collab, extensions: collab ? [lib.yCollab(collab.ytext, collab.awareness, { undoManager: new lib.Y.UndoManager(collab.ytext) }), lib.undoKeys] : [],
+      onChange: () => changed(mine)
     })
-    doc = d
+    doc = mine
+    showPeople()
+    if (collab && collab.peers().length) say('Editing together')
     ed.focus()
+  }
+
+  /** The cursor colour of a person, from who they are: the same on every device. @param {string} who @param {string} name */
+  function colourOf (who, name) {
+    let n = 0
+    for (let i = 0; i < who.length; i++) n = (n * 31 + who.charCodeAt(i)) >>> 0
+    const c = CURSORS[n % CURSORS.length]
+    return { name, color: c, colorLight: c + '33' }
   }
 
   /** @param {Doc} d something was edited: saved after a pause */
