@@ -1,0 +1,6 @@
+{
+  "title": "HyperDoom",
+  "description": "Doom in your browser (UZDoom in WebAssembly), with Freedoom included. Bring your own WAD or mods.",
+  "entry": "index.html",
+  "icon": "icon.svg"
+}
