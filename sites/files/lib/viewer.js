@@ -10,7 +10,7 @@ import { viewKind, sizeText, errorText, codeOf } from './logic.js'
 
 /** @typedef {import('./logic.js').Entry} Entry */
 /** @typedef {import('./api.js').Api} Api */
-/** @typedef {{ id: string, hash: string | null, dirty: boolean, conflict: boolean, saving: Promise<void> | null, timer: number, banner: HTMLElement, ed: import('../vendor/editor.js').Editor }} Doc the text being edited: `hash` the version it started from (none: overwrite) */
+/** @typedef {{ id: string, hash: string | null, dirty: boolean, conflict: boolean, saving: Promise<void> | null, timer: number, delay: number, banner: HTMLElement, bytes: () => Promise<Uint8Array>, reload: () => Promise<void>, saved?: () => void, destroy: () => void }} Doc what is being edited, a text or a PDF: `hash` the version it started from (none: overwrite), `bytes` what to save, `reload` the other version in place of it */
 
 /**
  * @param {object} o
@@ -71,7 +71,8 @@ export function openViewer ({ api, space, entries, id, openWith }) {
         d.dirty = false
         say('Saving…')
         try {
-          d.hash = (await api.write(space, d.id, new TextEncoder().encode(d.ed.get()), d.hash)).hash
+          d.hash = (await api.write(space, d.id, await d.bytes(), d.hash)).hash
+          d.saved?.()
           if (!d.dirty) say('Saved')
         } catch (err) {
           d.dirty = true
@@ -98,9 +99,7 @@ export function openViewer ({ api, space, entries, id, openWith }) {
   /** Their version replaces what is in the editor. @param {Doc} d */
   async function reload (d) {
     try {
-      const v = await api.read(space, d.id)
-      d.ed.set(new TextDecoder().decode(v.bytes))
-      d.hash = v.hash
+      await d.reload()
       d.dirty = d.conflict = false
       d.banner.hidden = true
       say('Showing their version')
@@ -120,19 +119,47 @@ export function openViewer ({ api, space, entries, id, openWith }) {
     const banner = h('div', { class: 'banner', role: 'alert', hidden: true })
     fill(stage, banner, host)
     /** @type {Doc} */
-    const d = { id: e.id, hash: v.hash, dirty: false, conflict: false, saving: null, timer: 0, banner, ed: /** @type {any} */ (null) }
-    d.ed = editor(host, {
+    const d = {
+      id: e.id, hash: v.hash, dirty: false, conflict: false, saving: null, timer: 0, delay: 1500, banner,
+      bytes: async () => new TextEncoder().encode(ed.get()),
+      reload: async () => { const w = await api.read(space, e.id); ed.set(new TextDecoder().decode(w.bytes)); d.hash = w.hash },
+      destroy: () => ed.destroy()
+    }
+    const ed = editor(host, {
       name: e.name, doc: text, label: 'Editing ' + e.name, wrap: true,
-      onChange: () => { d.dirty = true; say('Unsaved'); clearTimeout(d.timer); d.timer = window.setTimeout(() => save(d), 1500) }
+      onChange: () => changed(d)
     })
     doc = d
-    d.ed.focus()
+    ed.focus()
+  }
+
+  /** @param {Doc} d something was edited: saved after a pause */
+  function changed (d) { d.dirty = true; say('Unsaved'); clearTimeout(d.timer); d.timer = window.setTimeout(() => save(d), d.delay) }
+
+  /** A PDF: drawn by PDF.js from the address of the file, edited (annotations, forms) by who can write it. @param {Entry} e @param {number} my */
+  async function showPdf (e, my) {
+    const [v, writable] = await Promise.all([api.view(space, e.id), api.canWrite(space, e.parent).catch(() => false)])
+    if (my !== token) return
+    const { showPdf: open } = await import('./pdf.js')
+    stage.classList.add('text')
+    /** @type {Doc | null} */
+    let d = null
+    const p = await open({ stage, url: v.url, editable: writable, changed: () => { if (d) changed(d) }, say })
+    if (my !== token) { p.destroy(); return }
+    const banner = h('div', { class: 'banner', role: 'alert', hidden: true })
+    stage.prepend(banner)
+    d = {
+      id: e.id, hash: e.hash ?? null, dirty: false, conflict: false, saving: null, timer: 0, delay: 4000, banner,
+      bytes: p.bytes, saved: p.saved, destroy: p.destroy,
+      reload: async () => { Object.assign(list[at], await api.get(space, e.id)); window.setTimeout(show) } // the file again, as the other version has it
+    }
+    doc = d
   }
 
   function dropText () {
     if (!doc) return
     clearTimeout(doc.timer)
-    doc.ed.destroy()
+    doc.destroy()
     doc = null
   }
 
@@ -150,6 +177,7 @@ export function openViewer ({ api, space, entries, id, openWith }) {
     try {
       const kind = viewKind(e.name)
       if (kind === 'text') return await showText(e, my)
+      if (kind === 'pdf') return await showPdf(e, my)
       const v = await api.view(space, e.id)
       if (my !== token) return
       const media = kind === 'image'

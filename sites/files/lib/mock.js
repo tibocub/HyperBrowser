@@ -2,7 +2,7 @@
 // fetch progress and cancel, holders that are offline, a space nobody is online for, `complete: false`, conflict
 // copies, paused links, errors, and one folder of 10 000 entries. Its data is made up.
 
-import { ApiError, PAGE, nameError, compareNames, fileKind } from './logic.js'
+import { ApiError, PAGE, nameError, compareNames, fileKind, viewKind } from './logic.js'
 
 /**
  * @typedef {import('./api.js').Api} Api
@@ -33,6 +33,20 @@ function rng (seed) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+}
+
+/** A one-page PDF with the name on it, for the demo. @param {string} name */
+function madePdf (name) {
+  const nl = String.fromCharCode(10) // no escapes: the file is easier to patch
+  const text = [...name].map((c) => (c >= ' ' && c <= '~' && !'()' .includes(c) && c !== String.fromCharCode(92) ? c : '?')).join('')
+  const stream = `BT /F1 24 Tf 40 150 Td (${text}) Tj ET`
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    ['<< /Length ' + stream.length + ' >>', 'stream', stream, 'endstream'].join(nl), '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+  let pdf = '%PDF-1.4' + nl
+  const at = objs.map((o, i) => { const n = pdf.length; pdf += [(i + 1) + ' 0 obj', o, 'endobj', ''].join(nl); return n })
+  const xref = pdf.length
+  const table = ['xref', '0 ' + (objs.length + 1), '0000000000 65535 f ', ...at.map((n) => String(n).padStart(10, '0') + ' 00000 n ')]
+  return pdf + [...table, 'trailer', '<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>', 'startxref', xref, '%%EOF'].join(nl)
 }
 
 /** @param {MockOptions} [opts] @returns {Api} */
@@ -491,6 +505,7 @@ Made-up text for the demo.
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#ddd"/><text x="320" y="210" font-size="28" text-anchor="middle" font-family="monospace">${e.name.replace(/[<&>]/g, '')}</text></svg>`
         return { url: 'data:image/svg+xml,' + encodeURIComponent(svg), type: 'image/svg+xml', name: e.name, size: e.size ?? 0 }
       }
+      if (viewKind(e.name) === 'pdf') return { url: 'data:application/pdf;base64,' + btoa(madePdf(e.name)), type: 'application/pdf', name: e.name, size: e.size ?? 0 }
       if (kind === 'audio') {
         const rate = 8000
         const pcm = rate // one second of 8-bit silence

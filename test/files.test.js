@@ -1,7 +1,7 @@
 // The Files app's logic and its mock adapter (sites/files): sorting, filters, the virtual window, search, and
 // what the mock does that a real swarm does (pages, offline holders, errors, progress, cancel).
 import test from 'brittle'
-import { sortEntries, filterEntries, windowRows, search, availability, sizeText, timeText, nameError, initials, fileKind, PAGE, matchChats } from '../sites/files/lib/logic.js'
+import { sortEntries, filterEntries, windowRows, search, availability, sizeText, timeText, nameError, initials, fileKind, viewKind, PAGE, matchChats } from '../sites/files/lib/logic.js'
 import { createMock } from '../sites/files/lib/mock.js'
 import { describe, createActivity } from '../sites/files/lib/activity.js'
 import { nest } from '../sites/files/lib/tree.js'
@@ -180,4 +180,8 @@ test('transfers: an import in the mock shows copy, hash and done, and cancel sto
   await new Promise((r) => { const off = api.on('progress', (p) => { if (p.phase === 'copy') { off(); r(tr.cancel(p.id)) } }) })
   t.is((await dropping.catch((e) => e)).code, 'CANCELLED')
   t.is(tr.jobs.size, 0)
+})
+
+test('what the viewer opens: pictures, sounds and videos Chromium plays, text and code in the editor, PDFs in PDF.js', (t) => {
+  t.alike(['a.PNG', 'b.mp3', 'c.webm', 'd.md', 'e.JSON', 'f.pdf', 'g.docx', 'h'].map(viewKind), ['image', 'audio', 'video', 'text', 'text', 'pdf', null, null])
 })
