@@ -430,6 +430,11 @@ declare namespace Hyper {
       read (space: Key, id: string): Promise<{ bytes: Uint8Array, hash: string, name: string, size: number }>
       /** Saves bytes as the entry's next version (a rename of a temporary file: never a torn one). `base`: the `hash` `read` gave; another edit since is `CONFLICT` and nothing changes. Without `base` it overwrites (the history keeps what it replaced). Gives the new version's `hash`. */
       write (space: Key, id: string, bytes: Uint8Array, base?: string | null): Promise<{ hash: string }>
+      /** Joins the live room of the people editing this file (needs write there). Nothing is stored; what happens in it comes as 'collab' events `{ space, entry, type: 'join' | 'leave' | 'message', device, identity, data? }`, only from members who may write the file. Left with `collabLeave`, or when the page's listeners are gone. */
+      collabJoin (space: Key, id: string): Promise<{ device: string }>
+      collabLeave (space: Key, id: string): Promise<true>
+      /** A message of at most 16 KB to the other editors, or to one `device`: how many it reached. */
+      collabSend (space: Key, id: string, bytes: Uint8Array, to?: string): Promise<number>
       view (space: Key, id: string): Promise<{ url: string, type: string, name: string, size: number }>
       /** Copies entries (folders with all under them) into a folder of a space, this one or another: the new entries, a taken name getting a number. Free where this device holds the file; `cancel(id)` of any of `ids` stops it. */
       copy (space: Key, ids: string[], toSpace: Key, folder: string): Promise<FilesEntry[]>
@@ -495,7 +500,7 @@ declare namespace Hyper {
        * at most 4 a second a job: done and size are the current file's, all the whole import's (hash has no bytes yet).
        * 'bandwidth' is what `bandwidth()` returns, twice a second while somebody listens.
        */
-      on (event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed' | 'bandwidth', fn: (data: any) => void): Unsubscribe
+      on (event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed' | 'bandwidth' | 'collab', fn: (data: any) => void): Unsubscribe
     }
     /** Any site, through HyperBrowser: opening needs a click on the page; a request, the person's yes. */
     people: {

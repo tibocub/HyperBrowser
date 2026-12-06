@@ -774,6 +774,10 @@ Made-up text for the demo.
       const heldBytes = sps.reduce((n, s) => n + [...s.entries.values()].filter(onDevice).reduce((m, e) => m + (e.size ?? 0), 0), 0)
       return { free: 284e9, total: 500e9, held: heldBytes }
     },
+    // nobody else edits in the preview: a room of one
+    async collabJoin () { await tick(); return { device: 'mock-device' } },
+    async collabLeave () { return true },
+    async collabSend () { return 0 },
     async bandwidth () { return { ...meter } },
     on (event, fn) {
       const list = listeners.get(event) ?? []

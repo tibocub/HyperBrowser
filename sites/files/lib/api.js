@@ -49,6 +49,9 @@ import { createMock } from './mock.js'
  * @property {(space: string, id: string) => Promise<{ path: string, opened: boolean }>} open fetches into the cache, then opens (`opened: false`: an executable type, only shown in its folder); `cancel(id)` stops it
  * @property {(space: string, id: string) => Promise<{ bytes: Uint8Array, hash: string, name: string, size: number }>} read a text file's bytes for an editor (at most 5 MiB, `TOO_LARGE`), fetched first if not held; `hash` is the version, what `write` takes as `base`
  * @property {(space: string, id: string, bytes: Uint8Array, base?: string | null) => Promise<{ hash: string }>} write the next version of the entry (a rename of a temporary file); `base`: the `hash` `read` gave, another edit since is `CONFLICT` and nothing changes; none: overwrites
+ * @property {(space: string, id: string) => Promise<{ device: string }>} collabJoin joins the live room of the people editing this file (needs write): what happens there comes as 'collab' events { space, entry, type: 'join' | 'leave' | 'message', device, identity, data? }, only from members who may write it; the room is left with `collabLeave` or when the page goes
+ * @property {(space: string, id: string) => Promise<true>} collabLeave
+ * @property {(space: string, id: string, bytes: Uint8Array, to?: string) => Promise<number>} collabSend a message (16 KB at most) to the other editors, or to one device: how many it reached
  * @property {(space: string, id: string) => Promise<{ url: string, type: string, name: string, size: number }>} view an address in this site to show or play the file with (images, audio, video), fetched first if not held; `cancel(id)` stops the fetch; `NOT_SUPPORTED`: a type not shown
  * @property {(space: string, id: string) => Promise<void>} reveal show the file on this device in the system's file manager
  * @property {(space: string, ids: string[], toSpace: string, folder: string) => Promise<Entry[]>} copy into a folder of this or another space (the new entries): free where this device holds the file, fetched first where not; `cancel(id)` of any of `ids` stops it
@@ -89,7 +92,7 @@ import { createMock } from './mock.js'
  * @property {() => Promise<Device[]>} devices
  * @property {() => Promise<{ free: number, total: number, held: number }>} storage
  * @property {{ status: (o?: { files?: boolean }) => Promise<SeedStatus>, setMode: (space: string, mode: SeedMode) => Promise<boolean>, setCap: (space: string | null, bytes: number | null) => Promise<boolean>, setPriority: (space: string, id: string, level: 'critical' | 'normal' | 'low') => Promise<boolean>, pin: (space: string, id: string) => Promise<boolean>, unpin: (space: string, id: string) => Promise<boolean> }} seed what this device holds for others (spec 032): modes, caps, priority, pins, health; null space: the device
- * @property {(event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed' | 'bandwidth', fn: (e: any) => void) => () => void} on returns the off function; 'progress' is a Progress for a download, an ImportProgress for an import (it has `phase`)
+ * @property {(event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed' | 'bandwidth' | 'collab', fn: (e: any) => void) => () => void} on returns the off function; 'progress' is a Progress for a download, an ImportProgress for an import (it has `phase`)
  */
 
 export { ApiError, errorText, codeOf } from './logic.js'

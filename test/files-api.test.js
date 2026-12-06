@@ -528,3 +528,49 @@ test('editing: read and write a text file as new versions, a stale base is a con
   await eventually(async () => (await b.f('canWrite', s.key, s.key)) === false, 60000, 200)
   t.is(await codeOf(b.f('write', s.key, note.id, Buffer.from('no'))), 'NOT_ALLOWED', 'a folder rule refuses the save')
 })
+
+test('co-editing room: editors hear each other, a reader is not heard, leaving is heard', async (t) => {
+  t.timeout(180000)
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const c = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Together')
+  await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await c.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await eventually(async () => (await a.f('members', s.key)).length === 3, 60000, 200)
+  const [note] = await a.f('drop', s.key, s.key, [write(t, 'note.txt', 'one')])
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.length === 1 && (await c.f('list', s.key, s.key)).items.length === 1, 60000, 200)
+
+  /** @param {any} who */
+  const listen = async (who) => {
+    const got = []
+    const sub = await who.rpc.request('site.on', { key: who.site, event: 'files:collab' })
+    who.listeners.add((event, data) => { if (event === 'event' && data.id === sub.id) got.push(data.data) })
+    return got
+  }
+  const heardA = await listen(a)
+  const heardB = await listen(b)
+  const mineA = await a.f('collabJoin', s.key, note.id)
+  await b.f('collabJoin', s.key, note.id)
+  t.ok(mineA.device, 'joining says which device this is')
+  t.ok(await eventually(() => heardA.some((e) => e.type === 'join') && heardB.some((e) => e.type === 'join'), 60000, 100), 'each hears the other join')
+  t.is(await a.f('collabSend', s.key, note.id, Buffer.from('hello')), 1, 'sent to one editor')
+  t.ok(await eventually(() => heardB.some((e) => e.type === 'message' && Buffer.from(e.data).toString() === 'hello' && e.entry === note.id), 30000, 100), 'and heard')
+  t.is(await codeOf(a.f('collabSend', s.key, 'other-entry', Buffer.from('x'))), 'NOT_FOUND', 'not in that room')
+  await a.f('collabLeave', s.key, note.id)
+  t.ok(await eventually(() => heardB.some((e) => e.type === 'leave'), 30000, 100), 'a leaving is heard')
+
+  // who may not write the file is not heard: a message of theirs would be saved by whoever saves
+  await b.f('collabLeave', s.key, note.id)
+  await a.f('setFolderRule', s.key, s.key, { minRole: 'admin' })
+  await eventually(async () => (await b.f('canWrite', s.key, s.key)) === false, 60000, 200)
+  await sleep(5500) // the engine looks at who may write every few seconds
+  heardA.length = 0
+  await a.f('collabJoin', s.key, note.id)
+  await b.f('collabJoin', s.key, note.id)
+  await sleep(2000)
+  await b.f('collabSend', s.key, note.id, Buffer.from('let me in'))
+  await sleep(2000)
+  t.is(heardA.filter((e) => e.device !== mineA.device).length, 0, 'nothing of an editor the folder rule shut out is heard')
+})

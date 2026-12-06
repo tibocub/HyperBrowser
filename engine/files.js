@@ -7,6 +7,7 @@ import { BIN } from 'swarmfs/lib/types.js'
 import crypto from 'hypercore-crypto'
 import b4a from 'b4a'
 import { linkOrCopy } from './projects.js'
+import * as live from './live.js'
 
 const CIRCLES = 'hyperbrowser/circles'
 const IGNORE = '.swarmfsignore'
@@ -17,7 +18,8 @@ const DROP_MAX = 1000
 const IGNORE_MAX = 64 * 1024
 const SWARM_FILES = 1000
 const ROLES = ['admin', 'trusted', 'editor', 'reader']
-const EVENTS = ['change', 'sync', 'progress', 'members', 'spaces', 'seed', 'bandwidth']
+const EVENTS = ['change', 'sync', 'progress', 'members', 'spaces', 'seed', 'bandwidth', 'collab']
+const WRITERS_MS = 5000 // who may write a file, as far as a live room is listened to
 const COPY_CHUNK = 1024 * 1024
 const STREAMS_MAX = 50 // transfers a page may read from at once
 const STREAM_KEEP_MS = 10 * 60 * 1000 // a reader outlives its last read this long
@@ -103,6 +105,9 @@ export function files ({ sfs, dir, seed }) {
       case 'readStream': return readStream(a, b, c)
       case 'read': return read(a, b)
       case 'write': return write(a, b, c, d)
+      case 'collabJoin': return collabJoin(a, b)
+      case 'collabLeave': return collabLeave(a, b)
+      case 'collabSend': return collabSend(a, b, c, d)
       case 'reveal': return reveal(a, b)
       case 'download': return download(a, b, c)
       case 'copy': return copyTo(a, b, c, d, false)
@@ -461,6 +466,56 @@ export function files ({ sfs, dir, seed }) {
     }
     if (before) await fs.promises.rm(before, { force: true }).then(() => fs.promises.rmdir(path.dirname(before))).catch(() => {}) // the folder only if it is left empty
     return { hash: (await d.get(e.id)).hash }
+  }
+
+  // ---- co-editing: a live room per file (engine/live.js) carries the editors' messages, nothing is stored. Only what a
+  // member who may write the file says is heard: the editor that saves writes what the others made, so a reader must not be one of them.
+  /** @type {Set<(e: any) => void>} listeners of the 'collab' event */
+  const collabs = new Set()
+  /** @type {Map<string, () => void>} space/entry -> leaves its room */
+  const roomsOf = new Map()
+  /** @type {Map<string, { at: number, who: Set<string> }>} space/entry -> identities that may write it */
+  const writersOf = new Map()
+  /** @param {string} key @param {string} entry */
+  const roomName = (key, entry) => 'f:' + b4a.toString(crypto.hash(b4a.from(key + '/' + entry)).subarray(0, 16), 'hex')
+  /** @param {string} key @param {string} entry @returns {Promise<Set<string>>} */
+  async function writers (key, entry) {
+    const k = key + '/' + entry
+    const known = writersOf.get(k)
+    if (known && Date.now() - known.at < WRITERS_MS) return known.who
+    const d = await space(key)
+    const e = await d.get(entry)
+    const who = new Set((await d.members(e.parent)).filter((/** @type {any} */ m) => !m.removed && !m.banned && m.write?.allowed !== false && m.role !== 'reader').map((/** @type {any} */ m) => m.identity))
+    writersOf.set(k, { at: Date.now(), who })
+    return who
+  }
+  /** Joins the room of a file's editors; what happens there comes as 'collab' events. @param {unknown} key @param {unknown} entry */
+  async function collabJoin (key, entry) {
+    const d = await space(key)
+    const at = id(entry)
+    const k = /** @type {string} */ (key) + '/' + at
+    if (!roomsOf.has(k)) {
+      const name = /** @type {string} */ (key)
+      roomsOf.set(k, live.join(d.space, roomName(name, at), async (/** @type {any} */ e) => {
+        const identity = e.identity ?? hg.space(name).peers().find((/** @type {{ device: string }} */ p) => p.device === e.device)?.identity ?? null
+        if (!identity || !(await writers(name, at).catch(() => new Set())).has(identity)) return
+        for (const f of collabs) f({ space: name, entry: at, ...e, identity })
+      }))
+    }
+    return { device: hg.device.publicKey }
+  }
+  /** @param {unknown} key @param {unknown} entry */
+  async function collabLeave (key, entry) {
+    await space(key)
+    const k = /** @type {string} */ (key) + '/' + id(entry)
+    roomsOf.get(k)?.()
+    roomsOf.delete(k)
+    return true
+  }
+  /** @param {unknown} key @param {unknown} entry @param {unknown} bytes @param {unknown} to a device: one of the editors; none: all */
+  async function collabSend (key, entry, bytes, to) {
+    const d = await space(key)
+    return live.send(d.space, roomName(/** @type {string} */ (key), id(entry)), bytes, str(to) ? { to } : null)
   }
 
   /** Verified bytes of a range of a transfer `view` started: for the shell, which answers the player's byte ranges with them. @param {unknown} token @param {unknown} offset @param {unknown} length */
@@ -956,6 +1011,7 @@ export function files ({ sfs, dir, seed }) {
       const f = (e) => { if (mineKey(e.space)) fn(e) }
       sfs.on('members', f); stops.push(() => sfs.off('members', f))
     }
+    if (event === 'collab') { collabs.add(fn); stops.push(() => { collabs.delete(fn); if (!collabs.size) { for (const leave of roomsOf.values()) leave(); roomsOf.clear() } }) } // the page is gone: so are its editors
     if (event === 'spaces') { const f = () => fn({}); sfs.on('spaces', f); stops.push(() => sfs.off('spaces', f)) }
     if (event === 'seed') {
       /** @param {any} e */
