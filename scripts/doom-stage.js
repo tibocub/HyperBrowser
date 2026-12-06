@@ -26,7 +26,10 @@ if (fs.existsSync(path.join(LOCAL, 'uzdoom.wasm'))) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'doom-'))
   try {
     execFileSync('gh', ['release', 'download', 'web-latest', '--repo', REPO, '--pattern', 'uzdoom-web.tar.gz', '--dir', tmp, '--clobber'], { stdio: 'pipe' })
-    execFileSync('tar', ['-xzf', path.join(tmp, 'uzdoom-web.tar.gz'), '-C', OUT])
+    // relative names: GNU tar (Git for Windows) reads `C:` in a path as a host
+    fs.mkdirSync(path.join(tmp, 'x'))
+    execFileSync('tar', ['-xzf', 'uzdoom-web.tar.gz', '-C', 'x'], { cwd: tmp })
+    fs.cpSync(path.join(tmp, 'x'), OUT, { recursive: true })
   } catch (err) {
     fs.rmSync(OUT, { recursive: true, force: true })
     console.log(`doom: no build in ${LOCAL} and none to fetch from ${REPO} (run its "Publish the web bundle" workflow, or build it): HyperDoom is not published`)
