@@ -1,11 +1,13 @@
 // The Files app's co-editing (sites/files/lib/collab.js, frames.js) on Yjs, two or three editors joined by a fake live room.
 import test from 'brittle'
-import * as Y from 'yjs'
-import { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
-import { startCollab } from '../sites/files/lib/collab.js'
 import { cut, Parts, KIND, PART } from '../sites/files/lib/frames.js'
 
+// Yjs needs node:crypto, which Bare has not: the framing runs on both, the rest on Node
+const Y = typeof Bare === 'undefined' ? await import('yjs') : null
+const { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates } = Y ? await import('y-protocols/awareness') : {}
+const { startCollab } = Y ? await import('../sites/files/lib/collab.js') : {}
 const lib = { Y, Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates }
+const solo = (name, fn) => test(name, Y ? fn : (t) => t.pass('skipped on Bare: Yjs needs node:crypto'))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** One room of the engine, in memory: what a device sends reaches the others in it, in order, a moment later. */
@@ -52,7 +54,7 @@ test('frames: a small message is one, a big one is cut and put together, a lost 
   t.is(lost.add('a', new Uint8Array(0)), null, 'nothing')
 })
 
-test('the first editor starts from the file, the next takes the document of those there', async (t) => {
+solo('the first editor starts from the file, the next takes the document of those there', async (t) => {
   const api = room()
   const a = await open(api, 'a', 'hello')
   await a.ready
@@ -67,7 +69,7 @@ test('the first editor starts from the file, the next takes the document of thos
   a.destroy(); b.destroy()
 })
 
-test('editors who start together add the file once, and edits made at the same time all stay', async (t) => {
+solo('editors who start together add the file once, and edits made at the same time all stay', async (t) => {
   const api = room()
   const [a, b, c] = await Promise.all([open(api, 'a', 'one two'), open(api, 'b', 'one two'), open(api, 'c', 'one two')])
   await Promise.all([a.ready, b.ready, c.ready])
@@ -81,7 +83,7 @@ test('editors who start together add the file once, and edits made at the same t
   a.destroy(); b.destroy(); c.destroy()
 })
 
-test('a big document is cut into messages and arrives whole', async (t) => {
+solo('a big document is cut into messages and arrives whole', async (t) => {
   const api = room()
   const big = 'line of text\n'.repeat(20000) // 260 KB
   const a = await open(api, 'a', big)
@@ -93,7 +95,7 @@ test('a big document is cut into messages and arrives whole', async (t) => {
   a.destroy(); b.destroy()
 })
 
-test('who writes the file: the first of the editors, and the next when it leaves; the others are listed with their cursors', async (t) => {
+solo('who writes the file: the first of the editors, and the next when it leaves; the others are listed with their cursors', async (t) => {
   const api = room()
   const a = await open(api, 'a', 'x')
   const b = await open(api, 'b', 'x')
@@ -111,7 +113,7 @@ test('who writes the file: the first of the editors, and the next when it leaves
   b.destroy()
 })
 
-test('saved: the others are told the new version', async (t) => {
+solo('saved: the others are told the new version', async (t) => {
   const api = room()
   const seen = []
   const a = await startCollab({ api: api('a'), space: 's', entry: 'e', text: 'x', lib, user: { name: 'a', color: '#000', colorLight: '#fff' } })

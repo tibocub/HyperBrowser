@@ -3,8 +3,6 @@ import test from 'brittle'
 import fs from 'fs'
 import path from 'path'
 import { engine, siteFolder, tmpDir, eventually, codeOf, bootstrap, sleep } from './helpers.js'
-import * as Y from 'yjs'
-import { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import { startCollab } from '../sites/files/lib/collab.js'
 
 const FILES = { title: 'Files', permissions: ['space', 'files'] }
@@ -580,6 +578,9 @@ test('co-editing room: editors hear each other, a reader is not heard, leaving i
 
 test('co-editing through two engines: the document, a big one, edits made together and who writes the file', async (t) => {
   t.timeout(180000)
+  if (typeof Bare !== 'undefined') return t.pass('skipped on Bare: Yjs needs node:crypto') // test/files-collab.test.js runs the logic on Node
+  const Y = await import('yjs')
+  const { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates } = await import('y-protocols/awareness')
   const net = await bootstrap(t)
   const a = await filer(t, { bootstrap: net })
   const b = await filer(t, { bootstrap: net })
