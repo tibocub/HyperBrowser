@@ -749,6 +749,7 @@ export function createFiles (ctx) {
     if (e.by) rows.push(['Changed by', ctx.nameOf(e.by.identity) || e.by.name || 'Someone'])
     rows.push(['Where', [space.name, ...trail.map((t) => t.name), e.name].join(' / ')])
     if (e.kind === 'file') rows.push(['On this device', here ? 'Yes' : 'No'])
+    if (e.kind === 'file' && e.hash) rows.push(['Hash', e.hash])
     return h('dl', { class: 'details' }, ...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]))
   }
 
