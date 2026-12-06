@@ -166,13 +166,14 @@ export function fileKind (name) {
  * What the viewer shows a file as, by its extension: only what Chromium shows or plays by itself, the same types the shell
  * answers for (shell/media.js).
  * @param {string} name
- * @returns {'image' | 'audio' | 'video' | 'text' | null} text: the editor's, not Chromium's
+ * @returns {'image' | 'audio' | 'video' | 'text' | 'pdf' | null} text and pdf: the editors', not Chromium's
  */
 export function viewKind (name) {
   const ext = (name.match(/\.([^.]+)$/)?.[1] ?? '').toLowerCase()
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg'].includes(ext)) return 'image'
   if (['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus', 'weba'].includes(ext)) return 'audio'
   if (['mp4', 'm4v', 'mov', 'webm', 'mkv', 'ogv'].includes(ext)) return 'video'
+  if (ext === 'pdf') return 'pdf'
   if (['txt', 'md', 'hmd', 'json', 'js', 'mjs', 'cjs', 'ts', 'css', 'html', 'htm', 'csv', 'tsv', 'xml', 'yml', 'yaml', 'toml', 'ini', 'log', 'sh', 'py', 'rs', 'go', 'c', 'h', 'cpp', 'java', 'sql'].includes(ext)) return 'text'
   return null
 }

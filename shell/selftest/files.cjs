@@ -91,6 +91,14 @@ app.whenReady().then(async () => {
         check(at('editor: typing is unsaved at first'), await until("document.querySelector('.hb-viewer [role=status]').textContent === 'Unsaved'"))
         check(at('editor: and saved after a pause'), await until("document.querySelector('.hb-viewer [role=status]').textContent === 'Saved'"))
       })
+      // a PDF: PDF.js draws it from the mock's made-up file, with the tools of who can write
+      await screen('pdf', 'files/studio', async () => {
+        await enter('Research')
+        await js(`[...document.querySelectorAll('[data-id] .title')].find((t) => t.textContent === 'Competitors.pdf').closest('[data-id]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); 0`)
+        check(at('pdf: the page is drawn'), await until("document.querySelector('dialog.hb-viewer[open] .pdfViewer canvas')"))
+        check(at('pdf: the page count and the editing tools are there'), await js("document.querySelector('.hb-viewer .pdf-bar .hint').textContent === '1 of 1' && document.querySelectorAll('.hb-viewer .pdf-bar [aria-pressed]').length === 3"))
+        await wait(200)
+      })
       await screen('bin', 'bin/studio')
       if (name === 'desktop' && theme === 'light') {
         // several things running: each has a Cancel that works at any time, a window chooses what to stop, Cancel everything is in view

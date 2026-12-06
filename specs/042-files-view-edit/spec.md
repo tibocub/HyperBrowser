@@ -28,7 +28,7 @@ the entry like any other.
 | 2 | **Built.** Images, audio, video | `<img>`, `<audio>`, `<video>` (measured: all common codecs play, no WASM) | – |
 | 3 | **Built.** Streaming reads for held and not-held files | privileged scheme answering 206 from the held file, or from swarmwire groups when not held | – |
 | 4 | **Built.** Text, code, JSON, CSV, Markdown | CodeMirror 6 (already vendored for the IDE) | yes: save writes the file; SwarmFS records the version |
-| 5 | PDF | PDF.js; spike against PDFium WASM first (memory on heavy files) | annotations, form filling |
+| 5 | **Built** (viewer, annotations and forms; the PDFium spike was not needed, see docs/files.md). PDF | PDF.js; spike against PDFium WASM first (memory on heavy files) | annotations, form filling |
 | 6 | Spreadsheets | Univer Sheets; spike on xlsx fidelity, size, start time, memory | yes |
 | 7 | Documents (docx, odt) | Univer Docs, or conversion; spike | yes |
 | 8 | Real-time co-editing | Yjs through a room of the space | yes |

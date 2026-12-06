@@ -322,6 +322,10 @@ kbd { font: inherit; font-size: 11px; padding: 0 5px; border: 1px solid var(--in
 .hb-viewer audio { width: min(100%, 520px); }
 .hb-viewer .stage.text { align-items: stretch; justify-content: flex-start; padding: 0; gap: 0; overflow: hidden; }
 .hb-viewer .editor { flex: 1; min-height: 0; }
+.hb-viewer .pdf-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 12px; border-bottom: 1px solid var(--ink); }
+.hb-viewer .pdf-bar [aria-pressed=true] { background: var(--ink); color: var(--paper); }
+.hb-viewer .pdf-wrap { flex: 1; min-height: 0; position: relative; }
+.hb-viewer .pdf-pages { position: absolute; inset: 0; overflow: auto; }
 .hb-viewer .plain { flex: 1; margin: 0; padding: 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .hb-viewer .banner { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--ink); }
 .hb-viewer .banner[hidden] { display: none; }
