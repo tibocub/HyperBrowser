@@ -78,6 +78,10 @@ its "HyperBrowser" instance, Apps, Chat, Contacts, the IDE, Files) from that eng
 - lists each app in the Apps store as an `app` record, from its `site.json` `title`, `description` and icon;
 - prints what changed, or "no change".
 
+HyperDoom (UZDoom in WebAssembly) is in the store only, not in `preset.json`, so it is not installed by default. Its folder `out/doom` is
+made by `npm run doom:stage` (run by `apps:publish`) from the `uzdoom-wasm` repo's `build-wasm/` (or `UZDOOM_BUILD`); without that build the
+app is left out and the rest is published as usual.
+
 A key already in `preset.json` that differs is never overwritten (it prints `KEPT`) unless you add `--replace`.
 `--stay` keeps every app and the forum online until Ctrl+C.
 
