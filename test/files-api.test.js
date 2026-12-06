@@ -509,6 +509,7 @@ test('editing: read and write a text file as new versions, a stale base is a con
 
   const saved = await a.f('write', s.key, note.id, Buffer.from('two'), first.hash)
   t.not(saved.hash, first.hash, 'a new version has its own hash')
+  t.ok(await eventually(async () => { const e = await b.f('get', s.key, note.id); return e.hash === saved.hash && e.holders.some((h) => h.device !== b.device && h.online) }, 60000, 200), 'the other device sees the writer hold the new version, not unavailable')
   t.is(Buffer.from((await a.f('read', s.key, note.id)).bytes).toString(), 'two')
   t.is((await a.f('history', s.key, note.id)).items.length, 2, 'the history keeps the first')
   const again = await a.f('write', s.key, note.id, Buffer.from('three'), saved.hash)
