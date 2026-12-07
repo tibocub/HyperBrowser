@@ -24,7 +24,7 @@ export function userData (platform = process.platform, env = process.env, home =
 }
 
 /**
- * What a purge deletes and keeps. A PC: everything in the app's data folder. A helper (`helper`): everything in its
+ * What a purge deletes and keeps. A PC: everything in the app's data folder, and the CLI's engine folder (`dir`, default ~/.hyperbrowser). A helper (`helper`): everything in its
  * engine folder but its I2P key (its address is listed in shell/i2p-bootstrap.json); `all`: that key and its config too.
  * @param {{ helper?: boolean, all?: boolean, dir?: string, config?: string }} [o] dir, config: the helper's, if not the defaults
  * @returns {Plan}
@@ -32,7 +32,10 @@ export function userData (platform = process.platform, env = process.env, home =
 export function plan ({ helper = false, all = false, dir, config } = {}) {
   if (!helper) {
     const root = userData()
-    return { root: safe(root), remove: list(root), keep: [], running: appRunning(root) }
+    // the CLI's own engine (`publish`, `open`): its identity is as local as the app's, and a format change breaks it too
+    const cli = safe(dir || path.join(os.homedir(), '.hyperbrowser'))
+    // shortcut: no running check for the CLI's engine (it leaves no pid file), stop `publish` first
+    return { root: safe(root), remove: [...list(root), ...(fs.existsSync(cli) ? [cli] : [])], keep: [], running: appRunning(root) }
   }
   const file = config || configFile()
   /** @type {Partial<import('./helper-config.js').HelperConfig>} */
