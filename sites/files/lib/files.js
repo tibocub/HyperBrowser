@@ -3,9 +3,10 @@
 
 import { h, fill } from './dom.js'
 import { icon } from './icon.js'
-import { availability, filterEntries, sortEntries, windowRows, sizeText, timeText, initials, fileKind, nameError, errorText, codeOf, whoText, PAGE } from './logic.js'
+import { availability, filterEntries, sortEntries, windowRows, sizeText, timeText, initials, fileKind, viewKind, nameError, errorText, codeOf, whoText, PAGE } from './logic.js'
 import { writeReason } from './rules.js'
 import { learn } from './permissions.js'
+import { openViewer } from './viewer.js'
 import { canManage } from './people.js'
 import { ask, confirmBox, modal, actions, popMenu, menuUnder, onContextMenu, toast, narrow, note, doButton } from './ui.js'
 
@@ -19,6 +20,7 @@ import { ask, confirmBox, modal, actions, popMenu, menuUnder, onContextMenu, toa
  * @property {Api} api
  * @property {(text: string) => void} say a line for the activity log
  * @property {(identity: string) => string} nameOf
+ * @property {() => Space[]} spaces the spaces held, for choosing where to copy or move to
  * @property {() => void} invite
  * @property {() => void} help
  * @property {(trail: Array<{ id: string, name: string }>, children: Array<{ id: string, name: string }>) => void} onFolders the sidebar tree hears the folders seen
@@ -82,6 +84,8 @@ export function createFiles (ctx) {
   let rightsToken = 0
   /** @type {Map<string, { minRole?: string | null } | null>} the rule set on each folder seen (null: none): the lock markers */
   const ruled = new Map()
+  /** @type {Set<string>} the starred entries of this space (the person's own marks) */
+  let starred = new Set()
   const canEdit = () => space.role !== 'reader' && rights.allowed
   const noWrite = () => rights.reason || NOT_EDITOR
   const currentFolder = () => ({ id: folder, name: trail.length ? trail[trail.length - 1].name : space.name })
@@ -136,6 +140,7 @@ export function createFiles (ctx) {
       error = null
       note2(page.items)
       markRules()
+      markStars()
     } catch (err) {
       if (my !== token) return
       error = err
@@ -229,6 +234,28 @@ export function createFiles (ctx) {
     if (my !== rightsToken) return
     rights = next
     drawHead(); drawState(); paint(true)
+  }
+
+  /** The star markers: asked with each page, since another device of the person may have starred since. */
+  async function markStars () {
+    const my = token
+    try {
+      const mine = new Set((await api.starred()).filter((s) => s.space === space.key).map((s) => s.entry.id))
+      if (my !== token || (mine.size === starred.size && [...mine].every((id) => starred.has(id)))) return
+      starred = mine
+      paint(true)
+    } catch { /* no marks shown: the files are still there */ }
+  }
+
+  /** @param {Entry[]} list */
+  async function star (list) {
+    const on = !list.every((e) => starred.has(e.id))
+    try {
+      for (const e of list) await api.star(space.key, e.id, on)
+      for (const e of list) on ? starred.add(e.id) : starred.delete(e.id)
+      paint(true)
+      ctx.say(on ? `Starred ${list.length === 1 ? list[0].name : list.length + ' items'}` : 'Star removed')
+    } catch (err) { toast(errorText(err), { error: true }) }
   }
 
   /** The lock markers: which of the folders seen carry a rule. Asked once per folder until the rules change. */
@@ -381,7 +408,7 @@ export function createFiles (ctx) {
       onclick: (/** @type {MouseEvent} */ ev) => { ev.stopPropagation(); const r = more.getBoundingClientRect(); selectOnly(e.id); entryMenu(r.left, r.bottom + 2, e) } }, icon('more'))
     const rule = e.kind === 'folder' ? ruled.get(e.id) : null
     const name = h('div', { class: 'name' }, icon(e.kind === 'folder' ? 'folder' : fileKind(e.name), grid ? 4 : 2),
-      h('div', { class: 'copy' }, h('span', { class: 'title' }, e.name, rule && h('span', { class: 'lock', role: 'img', title: whoText(rule.minRole ?? null) + ' can change files here', 'aria-label': whoText(rule.minRole ?? null) + ' can change files here' }, icon('lock'))), h('span', { class: 'meta' }, meta), bar(e.id)))
+      h('div', { class: 'copy' }, h('span', { class: 'title' }, e.name, starred.has(e.id) && h('span', { class: 'star', role: 'img', title: 'Starred', 'aria-label': 'Starred' }, icon('star')), rule && h('span', { class: 'lock', role: 'img', title: whoText(rule.minRole ?? null) + ' can change files here', 'aria-label': whoText(rule.minRole ?? null) + ' can change files here' }, icon('lock'))), h('span', { class: 'meta' }, meta), bar(e.id)))
     const row = h('div', {
       class: (grid ? 'tile' : 'frow hb-row') + (e.id === cursor ? ' is-cursor' : '') + (availability(e) === 'unavailable' ? ' hb-dim' : ''), id: 'e-' + CSS.escape(e.id), role: 'option', 'aria-selected': String(on), 'data-id': e.id, 'data-i': i, draggable: canEdit(),
       'aria-label': e.name + (e.kind === 'folder' ? ', folder' : ', ' + sizeText(e.size)) + (availability(e) === 'unavailable' ? ', unavailable' : '')
@@ -544,13 +571,16 @@ export function createFiles (ctx) {
     const here = e.holders.some((hd) => hd.path)
     popMenu([
       { label: 'Open', disabled: many, run: () => openEntry(e) },
+      ...(e.kind === 'file' && viewKind(e.name) && !many ? [{ label: 'Open with the system app', run: () => openSystem(e) }] : []),
       { label: 'Select', run: () => { for (const f of list) sel.add(f.id); paint(true) } },
+      { label: list.every((f) => starred.has(f.id)) ? 'Remove star' : 'Star', run: () => star(list) },
       { label: 'Show in folder', disabled: many || e.kind === 'folder' || !here, why: here || many || e.kind === 'folder' ? undefined : 'Not on this device', run: () => reveal(e) },
       { label: many ? `Download ${list.length} items` : 'Download', run: () => download(list) },
       { label: unkeep ? 'Stop keeping on this device' : 'Keep on this device', disabled: !files.length, why: files.length ? undefined : 'Files only', run: () => keep(files, !unkeep) },
       null,
       { label: 'Rename', disabled: many || !canEdit(), why, run: () => renameDialog(e) },
       { label: many ? `Move ${list.length} items` : 'Move', disabled: !canEdit(), why, run: () => moveDialog(list) },
+      { label: many ? `Copy ${list.length} items` : 'Copy', run: () => moveDialog(list, true) },
       { label: many ? `Delete ${list.length} items` : 'Delete', disabled: !canEdit(), why, run: () => removeDialog(list) },
       null,
       { label: 'History', disabled: many, run: () => ctx.history({ id: e.id, name: e.name, kind: e.kind, parent: e.parent }) },
@@ -572,7 +602,21 @@ export function createFiles (ctx) {
     } catch (err) { toast(errorText(err), { error: true }) }
   }
   /** @param {Entry} e */
-  async function openEntry (e) {
+  // A picture, a sound or a video opens in the viewer; the rest in the system's own app.
+  /** @param {Entry} e */
+  function openEntry (e) {
+    if (e.kind === 'folder') { show(space, e.id); return Promise.resolve() }
+    if (viewKind(e.name)) return preview(e)
+    return openSystem(e)
+  }
+
+  /** @param {Entry} e */
+  async function preview (e) {
+    openViewer({ api, space: space.key, entries: shown, id: e.id, openWith: (x) => { openSystem(x) } })
+  }
+
+  /** @param {Entry} e */
+  async function openSystem (e) {
     if (e.kind === 'folder') { show(space, e.id); return }
     if (progress.has(e.id)) return
     try {
@@ -644,30 +688,42 @@ export function createFiles (ctx) {
   }
 
   /** @param {Entry[]} list */
-  function moveDialog (list) {
-    return modal('Move ' + (list.length === 1 ? list[0].name : list.length + ' items'), (close) => {
+  function moveDialog (list, copying = false) {
+    return modal((copying ? 'Copy ' : 'Move ') + (list.length === 1 ? list[0].name : list.length + ' items'), (close) => {
       /** @type {Array<{ id: string, name: string }>} */
       let at = []
+      // Into this space or another one where the person can write
+      let target = space
+      const targets = ctx.spaces().filter((s) => s.state === 'ok' && ['owner', 'admin', 'trusted', 'editor'].includes(s.role))
       const crumb = h('p', { class: 'hint' })
       const box = h('div', { class: 'picker', role: 'listbox', 'aria-label': 'Folders' })
       const err = note()
-      const here = () => (at.length ? at[at.length - 1].id : space.key)
+      const here = () => (at.length ? at[at.length - 1].id : target.key)
+      const pickSpace = targets.length > 1 ? h('select', { 'aria-label': 'Space', onchange: (/** @type {Event} */ ev) => { target = targets.find((s) => s.key === /** @type {HTMLSelectElement} */ (ev.target).value) ?? space; at = []; load() } },
+        ...targets.map((s) => h('option', { value: s.key, selected: s.key === space.key }, s.name))) : null
       async function load () {
-        fill(crumb, 'Into: ' + [space.name, ...at.map((a) => a.name)].join(' / '))
+        fill(crumb, 'Into: ' + [target.name, ...at.map((a) => a.name)].join(' / '))
         fill(box, h('p', { class: 'hint' }, 'Loading…'))
         try {
           /** @type {Entry[]} */
           let all = []
-          for (let page; !page || page.items.length === PAGE; ) { page = await api.list(space.key, here(), { after: all[all.length - 1]?.id, limit: PAGE }); all = all.concat(page.items) }
-          const folders = all.filter((e) => e.kind === 'folder' && !list.some((m) => m.id === e.id))
+          for (let page; !page || page.items.length === PAGE; ) { page = await api.list(target.key, here(), { after: all[all.length - 1]?.id, limit: PAGE }); all = all.concat(page.items) }
+          const folders = all.filter((e) => e.kind === 'folder' && !(target.key === space.key && list.some((m) => m.id === e.id)))
           fill(box, at.length ? h('button', { type: 'button', class: 'pick', onclick: () => { at.pop(); load() } }, icon('back'), '..') : null,
             ...folders.map((f) => h('button', { type: 'button', class: 'pick', onclick: () => { at.push({ id: f.id, name: f.name }); load() } }, icon('folder'), f.name)),
             !folders.length && h('p', { class: 'hint' }, 'No folders here.'))
         } catch (e) { fill(box, h('p', { role: 'alert' }, errorText(e))) }
       }
       load()
-      return [crumb, box, err, actions(h('button', { type: 'button', onclick: () => close() }, 'Cancel'),
-        doButton('Move here', async () => { await moveInto(list.map((e) => e.id), here()) }, err, { close: () => close() }))]
+      return [pickSpace, crumb, box, err, actions(h('button', { type: 'button', onclick: () => close() }, 'Cancel'),
+        doButton(copying ? 'Copy here' : 'Move here', async () => {
+          const ids = list.map((e) => e.id)
+          if (!copying && target.key === space.key) return moveInto(ids, here())
+          await (copying ? api.copy : api.moveTo)(space.key, ids, target.key, here())
+          toast(copying ? (ids.length === 1 ? 'Copied' : `Copied ${ids.length} items`) : `Moved to ${target.name}`)
+          sel.clear()
+          await refresh()
+        }, err, { close: () => close() }))]
     })
   }
 
@@ -693,6 +749,7 @@ export function createFiles (ctx) {
     if (e.by) rows.push(['Changed by', ctx.nameOf(e.by.identity) || e.by.name || 'Someone'])
     rows.push(['Where', [space.name, ...trail.map((t) => t.name), e.name].join(' / ')])
     if (e.kind === 'file') rows.push(['On this device', here ? 'Yes' : 'No'])
+    if (e.kind === 'file' && e.hash) rows.push(['Hash', e.hash])
     return h('dl', { class: 'details' }, ...rows.flatMap(([k, v]) => [h('dt', null, k), h('dd', null, v)]))
   }
 

@@ -3,6 +3,7 @@ import test from 'brittle'
 import fs from 'fs'
 import path from 'path'
 import { engine, siteFolder, tmpDir, eventually, codeOf, bootstrap, sleep } from './helpers.js'
+import { startCollab } from '../sites/files/lib/collab.js'
 
 const FILES = { title: 'Files', permissions: ['space', 'files'] }
 
@@ -36,7 +37,7 @@ test('the files permission: declared, asked first, refused after a no; none for 
   t.is(await codeOf(e.rpc.request('site.on', { key: other, event: 'files:change' })), 'NOT_ALLOWED', 'events too')
 })
 
-test('spaces: sites and circles hidden; entries, mkdir, drop copies, names', async (t) => {
+test('spaces: sites and circles hidden; entries, mkdir, drop in place, names', async (t) => {
   t.timeout(120000)
   const a = await filer(t)
   t.alike(await a.f('spaces'), [])
@@ -55,7 +56,9 @@ test('spaces: sites and circles hidden; entries, mkdir, drop copies, names', asy
   const [two] = await a.f('drop', s.key, dir.id, [src])
   t.alike([one.name, two.name], ['a.txt', 'a 2.txt'], 'a taken name gets a number')
   t.is(fs.readFileSync(src, 'utf-8'), 'hello', 'the original is untouched')
-  t.ok((await a.f('get', s.key, one.id)).holders.some((h) => h.path && h.path.startsWith(a.dir)), 'copied into the engine folder: ' + JSON.stringify(one.holders))
+  t.is((await a.f('get', s.key, one.id)).holders.find((h) => h.path)?.path, src, 'held where it lies: no copy')
+  t.is((await a.f('get', s.key, two.id)).holders.find((h) => h.path)?.path, src, 'and the renamed one too')
+  t.absent(fs.existsSync(path.join(a.dir, 'files')), 'nothing in the engine folder')
   t.ok(one.mtime > 0)
 
   const tree = path.join(tmpDir(t, 'tree'), 'Pics')
@@ -79,6 +82,9 @@ test('spaces: sites and circles hidden; entries, mkdir, drop copies, names', asy
   t.is(fs.readFileSync((await a.f('reveal', s.key, one.id)).path, 'utf-8'), 'hello', 'reveal gives the engine its path')
   t.is(fs.readFileSync((await a.f('open', s.key, one.id)).path, 'utf-8'), 'hello', 'a file held here opens in place')
   t.is(await codeOf(a.f('open', s.key, folder.id)), 'INVALID_PARAMS')
+  const seen = await a.f('view', s.key, one.id)
+  t.alike(seen, { path: src, name: (await a.f('get', s.key, one.id)).name, size: 5 }, 'view: where the bytes can be read, not opened by the system')
+  t.is(await codeOf(a.f('view', s.key, folder.id)), 'INVALID_PARAMS')
   t.ok((await a.f('storage')).total > 0)
 })
 
@@ -107,7 +113,16 @@ test('two devices: invite, join, roles, fetch with progress, bin and restore', a
   t.ok(there, 'listed on the other device')
   t.absent(there.holders.some((h) => h.path), 'not held there yet')
   const opened = await b.f('open', s.key, added.id)
-  t.ok(opened.path.startsWith(b.dir) && opened.path.endsWith('.bin'), 'fetched into the cache: ' + opened.path)
+  t.ok(opened.path.startsWith(b.dir) && path.basename(opened.path) === 'big.bin', 'opened under its own name: ' + opened.path)
+  const cached = fs.readdirSync(path.join(b.dir, 'app-storage')).find((n) => /^[0-9a-f]{64}\.bin$/.test(n))
+  t.ok(cached, 'the cache keeps its hash name')
+  t.is(fs.statSync(opened.path).ino, fs.statSync(path.join(b.dir, 'app-storage', cached)).ino, 'a link to it: no second copy of the bytes')
+  t.is((await b.f('open', s.key, added.id)).path, opened.path, 'opened again: the same link')
+  fs.rmSync(path.join(b.dir, 'app-storage', cached)) // evicted from the cache: the link alone keeps the bytes
+  t.is(fs.statSync(opened.path).nlink, 1)
+  const again = await b.f('open', s.key, added.id) // fetched again; the stale link is removed first, then made anew to the new cache file
+  t.is(again.path, opened.path)
+  t.is(fs.statSync(again.path).nlink, 2, 'a link to the new cache file')
   t.is(fs.statSync(opened.path).size, size)
   await eventually(() => got.some((p) => p.id === added.id && p.size === size), 10000, 100)
   t.ok(got.some((p) => p.id === added.id && p.size === size), 'progress events')
@@ -178,6 +193,10 @@ test('link: the path is the shell\'s; ignore rules only of a linked folder', asy
   await a.f('setIgnore', l.path, '*.tmp\n')
   t.is(fs.readFileSync(path.join(folder, '.swarmfsignore'), 'utf-8'), '*.tmp\n')
   t.is(await codeOf(a.f('ignore', path.join(folder, '..'))), 'NOT_FOUND', 'a path that is not a link')
+  const inside = path.join(folder, 'inside.txt')
+  fs.writeFileSync(inside, 'inside')
+  const [copied] = await a.f('drop', s.key, s.key, [inside])
+  t.ok((await a.f('get', s.key, copied.id)).holders.some((h) => h.path && h.path.startsWith(a.dir)), 'a file of a linked folder is copied out: it is an entry already')
   await a.f('unlink', l.path)
   t.alike(await a.f('links'), [])
 })
@@ -242,7 +261,126 @@ test('download: files and folders to a chosen folder, names, the page cannot nam
   t.is(await codeOf(a.f('download', s.key, ['nope'], dest)), 'NOT_FOUND')
 })
 
-test('an import tells its copy, hashing and announce, rate-bounded, and can be cancelled; the bandwidth meter', async (t) => {
+test('download from another device: many files at once keep their names, bytes and structure; a failure names its cause', async (t) => {
+  t.timeout(180000)
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Many')
+  await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await eventually(async () => (await a.f('members', s.key)).length === 2, 60000, 200)
+
+  const tree = path.join(tmpDir(t, 'tree'), 'Pack')
+  fs.mkdirSync(path.join(tree, 'in'), { recursive: true })
+  const bytes = (i) => Buffer.concat([Buffer.from(`file ${i}
+`), Buffer.alloc(1000 + i * 131, i)])
+  for (let i = 0; i < 12; i++) fs.writeFileSync(path.join(tree, i % 3 ? 'in' : '', `f${i}.bin`), bytes(i))
+  const [pack, same] = await a.f('drop', s.key, s.key, [tree, write(t, 'f0.bin', 'a file of the same name at the top')])
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.length === 2 && (await b.f('list', s.key, pack.id)).items.length === 5, 60000, 200)
+
+  const dest = tmpDir(t, 'dest')
+  const r = await b.f('download', s.key, [pack.id, same.id], dest)
+  t.is(r.count, 13)
+  for (let i = 0; i < 12; i++) t.ok(fs.readFileSync(path.join(dest, 'Pack', i % 3 ? 'in' : '', `f${i}.bin`)).equals(bytes(i)), `f${i}.bin`)
+  t.is(fs.readFileSync(path.join(dest, 'f0.bin'), 'utf-8'), 'a file of the same name at the top')
+  t.alike(fs.readdirSync(dest).filter((n) => /\.part/.test(n)), [], 'no resume marker is left')
+
+  // a taken name is found while the files of the job are still being fetched, not only on disk
+  const twice = tmpDir(t, 'twice')
+  const r2 = await b.f('download', s.key, [same.id, same.id], twice)
+  t.alike([r2.count, fs.readdirSync(twice).sort()], [2, ['f0 2.bin', 'f0.bin']])
+})
+
+test('view of a file another device holds: ranges are read from the peers, any order, and the file is not downloaded', async (t) => {
+  t.timeout(180000)
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Streams')
+  await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await eventually(async () => (await a.f('members', s.key)).length === 2, 60000, 200)
+  const size = 24 * 1024 * 1024 + 123
+  const content = Buffer.alloc(size)
+  for (let i = 0; i < size; i += 4096) content.writeUInt32LE((i * 2654435761) >>> 0, i) // not all one byte: a wrong range would show
+  const [added] = await a.f('drop', s.key, s.key, [write(t, 'film.bin', content)])
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.find((e) => e.id === added.id), 60000, 200)
+
+  const v = await b.f('view', s.key, added.id)
+  t.ok(v.stream && !v.path, 'not held here: a stream, no path')
+  t.alike([v.name, v.size], ['film.bin', size])
+  t.alike(Buffer.from(await b.f('readStream', v.stream, size - 1000, 1000)), content.subarray(size - 1000), 'the end first')
+  t.alike(Buffer.from(await b.f('readStream', v.stream, 0, 5000)), content.subarray(0, 5000), 'the start')
+  t.alike(Buffer.from(await b.f('readStream', v.stream, 1500000, 70000)), content.subarray(1500000, 1570000), 'the middle')
+  t.is((await b.f('view', s.key, added.id)).stream, v.stream, 'asked again while it goes on: the same stream')
+  t.is(await codeOf(b.f('readStream', 'nope', 0, 1)), 'NOT_FOUND')
+  t.is(await codeOf(b.f('readStream', v.stream, -1, 1)), 'INVALID_PARAMS')
+
+  await new Promise((resolve) => setTimeout(resolve, 2000)) // time for a download that should not be happening
+  t.absent((await b.f('get', s.key, added.id)).holders.find((h) => h.device !== a.device && h.path), 'looking at a file did not download it')
+  t.alike(Buffer.from(await b.f('readStream', v.stream, 12000000, 100)), content.subarray(12000000, 12000100), 'a range far from the others')
+})
+
+test('every job tells what it is: imports, downloads, copies and moves; cancelAll stops them all', async (t) => {
+  t.timeout(120000)
+  const a = await filer(t)
+  const one = await a.f('create', 'First')
+  const two = await a.f('create', 'Second')
+  const got = []
+  const sub = await a.rpc.request('site.on', { key: a.site, event: 'files:progress' })
+  a.listeners.add((event, data) => { if (event === 'event' && data.id === sub.id) got.push(data.data) })
+  const kinds = () => [...new Set(got.filter((p) => p.phase).map((p) => p.kind + ':' + p.to))].sort()
+
+  const [file] = await a.f('drop', one.key, one.key, [write(t, 'a.txt', 'hello')])
+  await a.f('copy', one.key, [file.id], two.key, two.key)
+  const [moved] = await a.f('moveTo', one.key, [file.id], two.key, two.key)
+  const dest = tmpDir(t, 'dest')
+  await a.f('download', two.key, [moved.id], dest)
+  t.alike(kinds(), ['copy:Second', 'download:', 'import:First', 'move:Second'], 'kind and, for what goes into a space, its name')
+  const downloaded = got.filter((p) => p.kind === 'download')
+  t.alike([downloaded.at(-1).phase, downloaded.at(-1).all.files, downloaded.at(-1).all.count], ['done', 1, 1], 'a download counts its files')
+  t.is(await a.f('cancelAll'), 0, 'nothing running: nothing stopped')
+
+  // two imports running; cancelAll stops both at once, and what was added stays
+  got.length = 0
+  const first = a.f('drop', one.key, one.key, [write(t, 'x1.bin', Buffer.alloc(8 * 1024 * 1024, 1)), write(t, 'x2.bin', Buffer.alloc(8 * 1024 * 1024, 2)), write(t, 'x3.bin', Buffer.alloc(8 * 1024 * 1024, 3))])
+  const second = a.f('drop', two.key, two.key, [write(t, 'y1.bin', Buffer.alloc(8 * 1024 * 1024, 4)), write(t, 'y2.bin', Buffer.alloc(8 * 1024 * 1024, 5)), write(t, 'y3.bin', Buffer.alloc(8 * 1024 * 1024, 6))])
+  const stopped = [first, second].map((p) => p.then(() => 'finished', (e) => e.code))
+  for (let end = Date.now() + 20000; new Set(got.filter((p) => p.phase === 'hash').map((p) => p.id)).size < 2 && Date.now() < end;) await sleep(2)
+  const n = await a.f('cancelAll')
+  t.ok(n >= 2, `cancelAll said ${n}`)
+  t.alike(await Promise.all(stopped), ['CANCELLED', 'CANCELLED'], 'both imports stop')
+  t.is(await a.f('cancelAll'), 0, 'and nothing is left running')
+})
+
+test('copy and move between spaces: the same bytes on the same file, names numbered, folders deep, the move after the copy', async (t) => {
+  t.timeout(120000)
+  const a = await filer(t)
+  const one = await a.f('create', 'One')
+  const two = await a.f('create', 'Two')
+  const src = write(t, 'a.txt', 'hello')
+  const tree = path.join(tmpDir(t, 'tree'), 'Pics')
+  fs.mkdirSync(path.join(tree, 'in'), { recursive: true })
+  fs.writeFileSync(path.join(tree, 'in', 'x.txt'), 'x')
+  const [file, folder] = await a.f('drop', one.key, one.key, [src, tree])
+
+  const [c1] = await a.f('copy', one.key, [file.id], two.key, two.key)
+  t.is(c1.name, 'a.txt')
+  t.is((await a.f('get', two.key, c1.id)).holders.find((h) => h.path)?.path, src, 'held on the same file: no second copy of the bytes')
+  t.absent(fs.existsSync(path.join(a.dir, 'files', two.key)), 'nothing written for it')
+  t.is((await a.f('copy', one.key, [file.id], two.key, two.key))[0].name, 'a 2.txt', 'a taken name gets a number')
+
+  const [pics] = await a.f('copy', one.key, [folder.id], two.key, two.key)
+  const inner = (await a.f('list', two.key, pics.id)).items[0]
+  t.is((await a.f('list', two.key, inner.id)).items[0].name, 'x.txt', 'a folder with all under it')
+
+  const moved = await a.f('moveTo', one.key, [file.id], two.key, two.key)
+  t.is(moved[0].name, 'a 3.txt')
+  t.is(await codeOf(a.f('get', one.key, file.id)), 'NOT_FOUND', 'the original is gone once copied')
+  t.is(await codeOf(a.f('copy', one.key, [], two.key, two.key)), 'INVALID_PARAMS')
+  t.is(await codeOf(a.f('copy', one.key, ['nope'], two.key, two.key)), 'NOT_FOUND')
+})
+
+test('an import tells its hashing and announce, rate-bounded, and can be cancelled in the middle of a file; the bandwidth meter', async (t) => {
   t.timeout(120000)
   const a = await filer(t)
   const s = await a.f('create', 'Imports')
@@ -261,21 +399,21 @@ test('an import tells its copy, hashing and announce, rate-bounded, and can be c
   const [one] = await a.f('drop', s.key, s.key, [write(t, 'one.bin', Buffer.alloc(size, 1))])
   const spent = Date.now() - start
   const mine = got.filter((p) => p.phase)
-  t.alike([...new Set(mine.map((p) => p.phase))], ['copy', 'hash', 'announce', 'done'], 'the phases, in order')
+  t.alike([...new Set(mine.map((p) => p.phase))], ['hash', 'announce', 'done'], 'the phases, in order: nothing is copied')
   t.ok(mine.every((p) => p.space === s.key && p.id === mine[0].id), 'one job')
-  const copied = mine.filter((p) => p.phase === 'copy')
-  t.alike([copied[0].done, copied.at(-1).done, copied.at(-1).size, copied.at(-1).all.size, copied.at(-1).all.done], [0, size, size, size, size], 'the copy counts to the end')
+  t.alike([mine.at(-1).all.size, mine.at(-1).all.done, mine.at(-1).all.files], [size, size, 1], 'the overall bar reaches its end')
   t.ok(mine.length <= 6 + Math.ceil(spent / 250) + 1, `at most 4 a second a job: ${mine.length} in ${spent} ms`)
   t.is((await a.f('list', s.key, s.key)).items[0].id, one.id)
 
-  // cancel at the first copy event: the drop fails, nothing is added and no copy is left
+  // cancel at the first hash event: the file being hashed stops (not added unless it had finished), the next is not added
   const seen = got.length
-  const dropping = a.f('drop', s.key, s.key, [write(t, 'two.bin', Buffer.alloc(150 * 1024 * 1024, 2))])
+  const dropping = a.f('drop', s.key, s.key, [write(t, 'two.bin', Buffer.alloc(8 * 1024 * 1024, 2)), write(t, 'three.bin', 'x')])
   let settled = false
   dropping.then(() => { settled = true }, () => { settled = true })
-  while (!settled) { const job = got.slice(seen).find((p) => p.phase === 'copy'); if (job) await a.f('cancel', job.id); await sleep(10) }
+  while (!settled) { const job = got.slice(seen).find((p) => p.phase === 'hash'); if (job) await a.f('cancel', job.id); await sleep(1) }
   t.is(await codeOf(dropping), 'CANCELLED')
-  t.alike((await a.f('list', s.key, s.key)).items.map((e) => e.name), ['one.bin'], 'nothing added')
+  const names = (await a.f('list', s.key, s.key)).items.map((e) => e.name)
+  t.ok(names.includes('one.bin') && !names.includes('three.bin'), 'the next file is not added') // two.bin: added only when its hashing was done before the cancel got there (a slow machine's fast disk)
   t.is(got.at(-1).phase, 'done', 'and the job is over')
 
   const bw = await a.f('bandwidth')
@@ -349,4 +487,134 @@ test('folder rules over two devices: the admin sets one, the member is refused n
   await a.f('setKeepVersions', s.key, 14)
   t.is(await a.f('keepVersions', s.key), 14)
   t.is(await codeOf(b.f('setKeepVersions', s.key, 3)), 'NOT_ALLOWED')
+})
+
+test('editing: read and write a text file as new versions, a stale base is a conflict, too large and folders refused, a folder rule refuses the save', async (t) => {
+  t.timeout(240000)
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Edits')
+  await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await eventually(async () => (await a.f('members', s.key)).length === 2, 60000, 200)
+  const [note] = await a.f('drop', s.key, s.key, [write(t, 'note.txt', 'one')])
+  const [big] = await a.f('drop', s.key, s.key, [write(t, 'big.txt', Buffer.alloc(5 * 1024 * 1024 + 1, 97))])
+  const folder = await a.f('mkdir', s.key, s.key, 'F')
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.length === 3, 60000, 200)
+
+  const first = await a.f('read', s.key, note.id)
+  t.alike([Buffer.from(first.bytes).toString(), first.name, first.size], ['one', 'note.txt', 3])
+  t.is(await codeOf(a.f('read', s.key, big.id)), 'TOO_LARGE')
+  t.is(await codeOf(a.f('read', s.key, folder.id)), 'INVALID_PARAMS')
+  t.is(await codeOf(a.f('write', s.key, folder.id, Buffer.from('x'))), 'INVALID_PARAMS')
+
+  const saved = await a.f('write', s.key, note.id, Buffer.from('two'), first.hash)
+  t.not(saved.hash, first.hash, 'a new version has its own hash')
+  t.ok(await eventually(async () => { const e = await b.f('get', s.key, note.id); return e.hash === saved.hash && e.holders.some((h) => h.device !== b.device && h.online) }, 60000, 200), 'the other device sees the writer hold the new version, not unavailable')
+  t.is(Buffer.from((await a.f('read', s.key, note.id)).bytes).toString(), 'two')
+  t.is((await a.f('history', s.key, note.id)).items.length, 2, 'the history keeps the first')
+  const again = await a.f('write', s.key, note.id, Buffer.from('three'), saved.hash)
+  t.is(Buffer.from((await a.f('read', s.key, note.id)).bytes).toString(), 'three', 'saved again from the version the last save gave')
+
+  // the other device read the old text, and the first has saved since
+  const theirs = await eventually(async () => { const v = await b.f('read', s.key, note.id); return Buffer.from(v.bytes).toString() === 'three' ? v : null }, 60000, 200)
+  await a.f('write', s.key, note.id, Buffer.from('four'), again.hash)
+  t.is(await codeOf(b.f('write', s.key, note.id, Buffer.from('mine'), theirs.hash)), 'CONFLICT', 'a stale base is refused')
+  await eventually(async () => Buffer.from((await b.f('read', s.key, note.id)).bytes).toString() === 'four', 60000, 200)
+  t.is(Buffer.from((await a.f('read', s.key, note.id)).bytes).toString(), 'four', 'nothing was changed by the refused save')
+  await b.f('write', s.key, note.id, Buffer.from('mine'), null)
+  t.is(Buffer.from((await b.f('read', s.key, note.id)).bytes).toString(), 'mine', 'without a base it overwrites')
+
+  await a.f('setFolderRule', s.key, s.key, { minRole: 'admin' })
+  await eventually(async () => (await b.f('canWrite', s.key, s.key)) === false, 60000, 200)
+  t.is(await codeOf(b.f('write', s.key, note.id, Buffer.from('no'))), 'NOT_ALLOWED', 'a folder rule refuses the save')
+})
+
+test('co-editing room: editors hear each other, a reader is not heard, leaving is heard', async (t) => {
+  t.timeout(180000)
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const c = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Together')
+  await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await c.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await eventually(async () => (await a.f('members', s.key)).length === 3, 60000, 200)
+  const [note] = await a.f('drop', s.key, s.key, [write(t, 'note.txt', 'one')])
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.length === 1 && (await c.f('list', s.key, s.key)).items.length === 1, 60000, 200)
+
+  /** @param {any} who */
+  const listen = async (who) => {
+    const got = []
+    const sub = await who.rpc.request('site.on', { key: who.site, event: 'files:collab' })
+    who.listeners.add((event, data) => { if (event === 'event' && data.id === sub.id) got.push(data.data) })
+    return got
+  }
+  const heardA = await listen(a)
+  const heardB = await listen(b)
+  const mineA = await a.f('collabJoin', s.key, note.id)
+  await b.f('collabJoin', s.key, note.id)
+  t.ok(mineA.device, 'joining says which device this is')
+  t.ok(await eventually(() => heardA.some((e) => e.type === 'join') && heardB.some((e) => e.type === 'join'), 60000, 100), 'each hears the other join')
+  t.is(await a.f('collabSend', s.key, note.id, Buffer.from('hello')), 1, 'sent to one editor')
+  t.ok(await eventually(() => heardB.some((e) => e.type === 'message' && Buffer.from(e.data).toString() === 'hello' && e.entry === note.id), 30000, 100), 'and heard')
+  t.is(await codeOf(a.f('collabSend', s.key, 'other-entry', Buffer.from('x'))), 'NOT_FOUND', 'not in that room')
+  await a.f('collabLeave', s.key, note.id)
+  t.ok(await eventually(() => heardB.some((e) => e.type === 'leave'), 30000, 100), 'a leaving is heard')
+
+  // who may not write the file is not heard: a message of theirs would be saved by whoever saves
+  await b.f('collabLeave', s.key, note.id)
+  await a.f('setFolderRule', s.key, s.key, { minRole: 'admin' })
+  await eventually(async () => (await b.f('canWrite', s.key, s.key)) === false, 60000, 200)
+  await sleep(5500) // the engine looks at who may write every few seconds
+  heardA.length = 0
+  await a.f('collabJoin', s.key, note.id)
+  await b.f('collabJoin', s.key, note.id)
+  await sleep(2000)
+  await b.f('collabSend', s.key, note.id, Buffer.from('let me in'))
+  await sleep(2000)
+  t.is(heardA.filter((e) => e.device !== mineA.device).length, 0, 'nothing of an editor the folder rule shut out is heard')
+})
+
+test('co-editing through two engines: the document, a big one, edits made together and who writes the file', async (t) => {
+  t.timeout(180000)
+  if (typeof Bare !== 'undefined') return t.pass('skipped on Bare: Yjs needs node:crypto') // test/files-collab.test.js runs the logic on Node
+  const Y = await import('yjs')
+  const { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates } = await import('y-protocols/awareness')
+  const net = await bootstrap(t)
+  const a = await filer(t, { bootstrap: net })
+  const b = await filer(t, { bootstrap: net })
+  const s = await a.f('create', 'Docs')
+  await b.f('join', await a.f('invite', s.key, { role: 'editor', uses: 1 }))
+  await eventually(async () => (await a.f('members', s.key)).length === 2, 60000, 200)
+  const big = ('a line of the file' + String.fromCharCode(10)).repeat(15000) // 285 KB: over twenty messages
+  const [note] = await a.f('drop', s.key, s.key, [write(t, 'note.txt', big)])
+  await eventually(async () => (await b.f('list', s.key, s.key)).items.length === 1, 60000, 200)
+
+  /** the page's api, over an engine: what startCollab needs of it */
+  const pageOf = (who) => {
+    const subs = new Set()
+    const ready = who.rpc.request('site.on', { key: who.site, event: 'files:collab' }).then((sub) => {
+      who.listeners.add((event, data) => { if (event === 'event' && data.id === sub.id) for (const fn of subs) fn({ ...data.data, data: data.data.data ? Uint8Array.from(data.data.data) : undefined }) })
+    })
+    return {
+      on: (event, fn) => { subs.add(fn); return () => subs.delete(fn) },
+      collabJoin: async (space, entry) => { await ready; return who.f('collabJoin', space, entry) },
+      collabLeave: (space, entry) => who.f('collabLeave', space, entry),
+      collabSend: (space, entry, bytes, to) => who.f('collabSend', space, entry, bytes, to)
+    }
+  }
+  const lib = { Y, Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates }
+  const user = (name) => ({ name, color: '#000', colorLight: '#fff' })
+  const ca = await startCollab({ api: pageOf(a), space: s.key, entry: note.id, text: big, lib, user: user('a') })
+  const cb = await startCollab({ api: pageOf(b), space: s.key, entry: note.id, text: big, lib, user: user('b') })
+  await Promise.all([ca.ready, cb.ready])
+  t.ok(await eventually(() => ca.peers().length === 1 && cb.peers().length === 1, 60000, 100), 'each sees the other')
+  t.is(ca.ytext.toString(), big, 'the file once, not twice')
+  t.is(cb.ytext.toString(), big)
+  ca.ytext.insert(0, 'from a: ')
+  cb.ytext.insert(cb.ytext.length, 'from b')
+  t.ok(await eventually(() => ca.ytext.toString() === cb.ytext.toString() && ca.ytext.toString().startsWith('from a: ') && ca.ytext.toString().endsWith('from b'), 30000, 100), 'edits made together are both kept, the same for both')
+  t.alike([ca.leader(), cb.leader()].sort(), [false, true], 'one of them writes the file')
+  await ca.destroy(); await cb.destroy()
 })

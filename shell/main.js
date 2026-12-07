@@ -11,6 +11,8 @@ import { folders } from './folders.js'
 import { createSiteView, resolveNoNames } from './views.js'
 import { startFrame } from './frame.js'
 import { filesCall } from './files-bridge.js'
+import { VIEW, createGrants } from './media.js'
+import { HYPER } from './scheme.js'
 import { identities } from './identities.js'
 import { i2p as makeI2P, admit } from './i2p.js'
 
@@ -81,7 +83,7 @@ app.on('second-instance', () => ui?.show())
 // From the repo, Electron's own id is left as is. shortcut: unchecked by hand yet; a balloon if it fails.
 if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('org.hyperscape.app')
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'hyper', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
+protocol.registerSchemesAsPrivileged([{ scheme: 'hyper', privileges: HYPER }])
 if (GUARDS) resolveNoNames()
 
 // null before startEngine and after stopEngine; what may run then checks (rpc?.)
@@ -349,7 +351,9 @@ async function bridge (wc, msg) {
       pickFiles: () => pick('Add files', ['openFile', 'multiSelections']),
       pickFolder: () => pickFolder('Choose a folder'),
       openPath: (f) => shell.openPath(f),
-      showItemInFolder: (f) => shell.showItemInFolder(f)
+      showItemInFolder: (f) => shell.showItemInFolder(f),
+      grantStream: (token, name, size) => { const g = grantsOf(key).grantSource({ size, read: (offset, length) => rpc.request('site.call', { key, sub: null, instance: null, method: 'files.readStream', args: [token, offset, length] }) }, name); return g && { url: 'hyper://' + key + VIEW + g.token, type: g.type } },
+      grant: (f, name) => { const g = grantsOf(key).grant(f, name); return g && { url: 'hyper://' + key + VIEW + g.token, type: g.type } }
     })
   } else {
     result = await send(params)
@@ -474,13 +478,18 @@ ipcMain.handle('circles', async (evt, msg) => {
   }
 })
 
+/** @type {Map<string, ReturnType<typeof createGrants>>} what each site's page may show or play (media.js): never shared between sites */
+const grants = new Map()
+/** @param {string} key */
+const grantsOf = (key) => { let g = grants.get(key); if (!g) grants.set(key, g = createGrants()); return g }
+
 /** @param {string} key @returns {Promise<SiteView>} */
 async function openSite (key, query = '') {
   const { manifest, dynamic, key: real, instance = null, ...rest } = await rpc.request('site.open', { key })
   sites.set(real, { manifest, dynamic })
   if (instance) query = '?instance=' + instance + (query.startsWith('#') ? query : '')
   if (rest.notify === 'ask') askNotify(real)
-  const v = createSiteView(real, { dynamic, serve, guards: GUARDS, persist: !SELFTEST, query, prefix: ids.current().prefix, allowFullscreen: () => askFullscreen(real), folders: siteFolders(real) })
+  const v = createSiteView(real, { dynamic, serve, media: grantsOf(real), guards: GUARDS, persist: !SELFTEST, query, prefix: ids.current().prefix, allowFullscreen: () => askFullscreen(real), folders: siteFolders(real) })
   viewOf.set(v.webContents.id, real)
   v.webContents.on('destroyed', () => {
     stopAll(v.webContents)

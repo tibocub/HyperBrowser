@@ -150,7 +150,7 @@ so its I2P address listed in `shell/i2p-bootstrap.json` stays; the config file s
 
 `node engine/cli.js purge` (`npm run purge`) is the same for Hyperscape on a PC: every identity and everything
 in the app's data folder (`identities.json`, each engine folder, `Partitions`, Local Storage, the caches, `selftest-*`
-leftovers, the I2P router's data, rebuilt at the next start), never the projects in `Documents/Hyperscape`. The
+leftovers, the I2P router's data, rebuilt at the next start) and the CLI's engine folder (`~/.hyperscape`, or `--dir`: the identity `publish` and `open` use; stop them first), never the projects in `Documents/Hyperscape`. The
 folder is Electron's `userData` worked out without Electron (`userData()` in `engine/purge.js`). `--helper` is the
 helper's folder and config instead (`--config`, `--dir` as for `helper`).
 

@@ -73,7 +73,57 @@ app.whenReady().then(async () => {
       await screen('files read-only', 'files/family')
       await screen('files empty', 'files/scratch')
       await screen('files offline', 'files/old')
+      await screen('viewer', 'files/studio', async () => {
+        await enter('Projects'); await enter('Aurora'); await enter('References')
+        await js(`[...document.querySelectorAll('[data-id] .title')].find((t) => t.textContent === 'reference-03.jpg').closest('[data-id]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); 0`)
+        await until("document.querySelector('dialog.hb-viewer[open] img')")
+        await wait(200)
+        check(at('viewer: shows the picture and where it is in the folder'), await js("document.querySelector('.hb-viewer .hint').textContent.startsWith('3 of ')"), 'position')
+        await js("document.querySelector('.hb-viewer').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))")
+        await until("document.querySelector('.hb-viewer h2')?.textContent === 'reference-04.jpg'")
+        check(at('viewer: the right arrow goes to the next picture'), true)
+      })
+      // text opens in the editor: typing saves by itself, a version saved elsewhere meanwhile is a conflict to settle
+      await screen('editor', 'files/studio', async () => {
+        await js(`[...document.querySelectorAll('[data-id] .title')].find((t) => t.textContent === 'Welcome.md').closest('[data-id]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); 0`)
+        await until("document.querySelector('dialog.hb-viewer[open] .editor')?.shadowRoot?.querySelector('.cm-content')")
+        await js("const c = document.querySelector('.hb-viewer .editor').shadowRoot.querySelector('.cm-content'); c.focus(); document.execCommand('insertText', false, 'Hello '); 0")
+        check(at('editor: typing is unsaved at first'), await until("document.querySelector('.hb-viewer [role=status]').textContent === 'Unsaved'"))
+        check(at('editor: and saved after a pause'), await until("document.querySelector('.hb-viewer [role=status]').textContent === 'Saved'"))
+      })
+      // a PDF: PDF.js draws it from the mock's made-up file, with the tools of who can write
+      await screen('pdf', 'files/studio', async () => {
+        await enter('Research')
+        await js(`[...document.querySelectorAll('[data-id] .title')].find((t) => t.textContent === 'Competitors.pdf').closest('[data-id]').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); 0`)
+        check(at('pdf: the page is drawn'), await until("document.querySelector('dialog.hb-viewer[open] .pdfViewer canvas')"))
+        check(at('pdf: the page count and the editing tools are there'), await js("document.querySelector('.hb-viewer .pdf-bar .hint').textContent === '1 of 1' && document.querySelectorAll('.hb-viewer .pdf-bar [aria-pressed]').length === 3"))
+        await wait(200)
+      })
       await screen('bin', 'bin/studio')
+      if (name === 'desktop' && theme === 'light') {
+        // several things running: each has a Cancel that works at any time, a window chooses what to stop, Cancel everything is in view
+        await open('files/studio')
+        await enter('Projects')
+        const upload = async () => {
+          await click('.f-actions .primary')
+          await until("[...document.querySelectorAll('button')].some((b) => b.textContent === 'Upload files')")
+          await js("[...document.querySelectorAll('button')].find((b) => b.textContent === 'Upload files').click(); 0")
+        }
+        await upload(); await upload()
+        check('jobs: two imports are listed', await until("document.querySelectorAll('.jobs .job').length === 2"))
+        check('jobs: each has a Cancel that is not disabled, whatever phase it is in', await js("[...document.querySelectorAll('.jobs .job .job-head button')].every((b) => b.textContent === 'Cancel' && !b.disabled)"))
+        check('jobs: Cancel everything is in view', await js("[...document.querySelectorAll('.jobs .job-bar button')].some((b) => b.textContent === 'Cancel everything' && b.offsetParent && b.classList.contains('primary'))"))
+        await js("[...document.querySelectorAll('.jobs .job-bar button')].find((b) => b.textContent.startsWith('Choose')).click(); 0")
+        check('jobs: the window lists them to choose from', await until("document.querySelectorAll('dialog .stop-item input').length === 2"))
+        await js("document.querySelector('dialog .stop-item input').click(); 0")
+        check('jobs: Stop selected counts what is ticked', await js("[...document.querySelectorAll('dialog button')].some((b) => b.textContent === 'Stop selected (1)' && !b.disabled)"))
+        await js("[...document.querySelectorAll('dialog button')].find((b) => b.textContent === 'Stop selected (1)').click(); 0")
+        check('jobs: only the one ticked stops, the other goes on', await until("document.querySelectorAll('.jobs .job').length === 1 && !document.querySelector('dialog[open]')"))
+        await upload()
+        await until("document.querySelectorAll('.jobs .job').length === 2")
+        await js("[...document.querySelectorAll('.jobs .job-bar button')].find((b) => b.textContent === 'Cancel everything').click(); 0")
+        check('jobs: Cancel everything stops them all', await until("document.querySelectorAll('.jobs .job').length === 0"))
+      }
       await screen('settings', 'settings/studio')
       await screen('menu', 'files/studio', async () => { await enter('Projects'); await enter('Aurora'); await click('[data-id] .more'); await wait(200) })
       await screen('invite', 'files/studio', async () => { await click('.f-actions button:first-child'); await wait(200) })

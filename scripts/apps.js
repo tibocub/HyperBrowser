@@ -13,7 +13,8 @@ export const APPS = [
   { id: 'preset:chat', folder: 'sites/chat' },
   { id: 'preset:contacts', folder: 'sites/contacts' },
   { id: 'preset:ide', folder: 'sites/ide' },
-  { id: 'preset:files', folder: 'sites/files' }
+  { id: 'preset:files', folder: 'sites/files' },
+  { id: 'doom', folder: 'out/doom' } // Hyperdoom: in the store only; out/doom is made by npm run doom:stage, and is not there without its site
 ]
 /**
  * @typedef {{ id: string, folder: string, instance?: string, store?: true }} App
@@ -41,6 +42,7 @@ const MIME = { svg: 'image/svg+xml', png: 'image/png', gif: 'image/gif', webp: '
 export async function publishApps (rpc, { root, preset, apps = APPS, replace = false, log = () => {} }) {
   /** @type {Record<string, string>} */
   const keys = {}
+  apps = apps.filter((a) => fs.existsSync(path.join(root, a.folder)) || (log(`${a.id}: ${a.folder} is not there, left out`), false))
   for (const app of apps) {
     const r = await publish(rpc, path.join(root, app.folder), { instance: app.instance || null })
     keys[app.id] = r.instance || r.key

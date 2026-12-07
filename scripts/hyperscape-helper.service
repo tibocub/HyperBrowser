@@ -6,7 +6,7 @@ Wants=network-online.target
 
 [Service]
 User=hyperscape
-WorkingDirectory=/opt/hyperscape/HyperBrowser
+WorkingDirectory=/opt/hyperscape/Hyperscape
 ExecStart=/usr/bin/env node engine/cli.js helper
 Restart=on-failure
 RestartSec=10

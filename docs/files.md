@@ -9,6 +9,28 @@ it gets `window.hyper`) and `files` (the permission of `hyper.files`, [site-api.
 which has the same shape (`test/files-contract.test.js` runs the same assertions on both). The mock stays for the tests
 and the browser-less preview. User documentation: `sites/home/files.hmd` (the Help dialog links to it).
 
+## The viewer
+
+Double-click or Enter on a picture, a sound or a video opens it in the viewer, over the list (`sites/files/lib/viewer.js`): a picture is an `<img>`, a sound an `<audio>`, a video a `<video>` with the browser's own controls and codecs (measured in this Electron: H.264, H.265, VP9, AV1, AAC, MP3, FLAC, Ogg, Opus all play, no WASM needed). Left and right go through the other viewable files of the folder, Escape closes, and "Open with the system app" (also in the menu) keeps the old way for anything else. Space still selects a row. A file this device does not hold is played from the peers: `view` asks SwarmFS for a reader (`drive.stream`) and gives the page an address backed by it (`readStream`: the groups asked for come first, so a seek is a read somewhere else and the first seconds of a video need the first few hundred KiB). Only what the player reads, and 2 MiB after it, is fetched: looking at a file does not download it, and no file is made. What was fetched is kept as a partial of the seed (served to others, evicted when room is needed, like any rare file); "Download" and "Open with the system app" are what fetch a whole file. The shell reads a piece at a time as the player takes bytes and stops when the player gives a range up; a reader lives while it is read and ten minutes after. Measured on loopback, a 64 MiB file: the first 256 KiB read 18 to 28 ms after the download started and a seek to the middle 11 to 115 ms (two runs: the spread is the disk and the first connection), where the whole file takes about 2.5 s (measured when the transfer went on to the whole file; now only the ranges are fetched). Checked in the real shell by `shell/selftest/media.cjs` (audio plays and seeks, a picture shows, ranges answer 206, another site's token is nothing) and by the viewer and editor screens of `shell/selftest/files.cjs` at three widths.
+
+### Text: the editor
+
+Text and code files (`viewKind` says `text`) open in the same viewer, in CodeMirror (the IDE's bundle, copied to `sites/files/vendor/` by `scripts/ide-vendor.mjs`, loaded only when a text file opens). The page reads the bytes with `hyper.files.read` (at most 5 MiB, `TOO_LARGE` otherwise: "Open with the system app" is offered), fetching the file first if this device does not hold it, with the `hash` of the version it got. It saves by itself 1.5 s after the last keystroke, on Ctrl+S, and before the viewer closes or goes to another file, with `hyper.files.write(space, id, bytes, base)`: the engine writes a new file of its own (`files/<space>/<time>-<n>/content`, a temporary name then a rename: never a torn file; a new one each time because Windows cannot rename over a file that is open), and SwarmFS's `replace(id, path, { base })` records it as the entry's next version and this device's held copy. The person's own file and a cache file are never written to. `base` is the `hash` the editor started from: if the entry's content is another one by then, nothing is changed and the editor shows a banner ("Use their version" reloads theirs, "Keep mine" saves over it: the history keeps both). Who cannot write the folder (a reader, a folder rule) gets the text read-only. The status line says Unsaved, Saving…, Saved or why not. With other people editing the same file the text is shared live (below).
+
+### PDF
+
+### Co-editing
+
+Who may write a text file and opens it joins a live room of that file (`collabJoin`: engine/live.js, one room per file on the space's own connections, nothing stored in it) and shares a Yjs document with the others there (`sites/files/lib/collab.js`; Yjs and y-codemirror.next are in the Files copy of the editor bundle, built by `scripts/ide-vendor.mjs`). The first to open starts the document from the file's text; one who arrives takes it from whoever is there; people who start at the same moment add the file once, because the first text is made by one author everyone shares. Typing goes out as Yjs updates (cut into parts of 12 KB for the room's 16 KB limit: `frames.js`), cursors and selections with the person's name and colour as awareness, drawn by y-codemirror.next. A line above the text says how many people are editing now and who; the status says "Editing together". Undo undoes only your own changes.
+
+The file is written by one of the editors, the one whose device sorts first, after a pause as before (the others' changes reach it as they are typed): one version in the history for a session, not one per person. When that editor closes, the next takes over, and the one who is left alone writes what is unsaved. The writer tells the others the new version (`SAVED`) so that the next writer's `base` is right; a version saved by somebody who is not in the room is still a conflict, with the same banner. The engine passes on only what members who may write that file say (it asks for who may, as for `write`, every 5 s): a reader or an editor a folder rule shuts out is not heard, since what the room holds is what gets saved. Measured by tests: two real engines share a 285 KB file (over twenty messages) and merge edits made at once (`test/files-api.test.js`), and the logic runs against a fake room in `test/files-collab.test.js`.
+
+Not done: a badge in the list for files being edited now (it would need a room per visible file), people who only read (they see saved versions, not the live text), co-editing of PDFs, sheets and documents.
+
+A `.pdf` opens in the viewer drawn by PDF.js (`sites/files/vendor/pdf/`, Apache-2.0, pinned in `scripts/pdf-vendor.mjs`, 5.5 MiB with its fonts, colour profiles and WASM decoders; loaded only when a PDF opens; `sites/files/lib/pdf.js`). The file comes from the same address as a picture (`view`, with byte ranges, so a PDF not held yet shows its first page before the rest is here: PDF.js asks for the ranges it needs through a range transport). It has the text layer (select, copy), links, page and zoom buttons, and for who can write the folder the annotation editor: highlight, text and drawing, and form fields are filled in the page. The edits are saved after a pause (4 s), on Ctrl+S and when the viewer closes, as the next version of the file (`write`, so 5 MiB at most for now: a bigger PDF is shown and its edits are not saved, with the reason on the status line), with the same conflict banner as text; the version it started from is the entry's `hash` at the time it was opened.
+
+Chromium's own PDF viewer (PDFium) was tried first and is not used: the shell's guards block the extension it needs (`ERR_BLOCKED_BY_CLIENT`), opening it would mean letting a browser extension into every site view, and it can only "download" its edits, not give them back. A PDFium WASM build was not spiked: PDF.js held a 200-page file's script heap at 5 MB, and the memory of a heavy scanned file is measured when one is at hand (spec 042). `shell/selftest/pdf.cjs` (in `npm run test:sandbox`) opens a 200-page PDF by ranges in the real shell, checks the first page is drawn, its text found, the page count and that a save gives a PDF back.
+
 ## Run it for real
 
 The app is a site: publish it into a throwaway engine folder and open it in the shell started on that folder, so
@@ -70,8 +92,10 @@ space's key for the top). Errors are `ApiError` with SwarmFS's codes (`NOT_FOUND
 | Spaces | `spaces()` → `Space[]` (`key`, `name`, `role`, `members`, `online`, `state`: `'ok'` or `'offline'`), `create(name)`, `join(code)`, `leave(space)` |
 | Entries | `list(space, folder, { after, limit })` → `{ items, complete }` (pages of 100; `after` is the last id), `get(space, id)`, `mkdir(space, parent, name)`, `rename(space, id, name)`, `move(space, id, folder)`, `remove(space, id)` |
 | Bin and trash | `bin(space)`, `restore(space, id)`, `emptyBin(space)` → `{ removed, kept }`, `trash()`, `emptyTrash()` |
-| Bytes | `open(space, id)` → `{ path, opened }` (fetches, then opens; `opened: false`: an executable, only shown), `reveal(space, id)`, `download(space, ids)` → `{ path, count }` (copies to a folder the person picks, keeping a folder's structure; not the cache), `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
+| Bytes | `open(space, id)` → `{ path, opened }` (fetches, then opens: a file fetched into the cache is opened through a hard link under its own name in `opened/<hash start>/`, so the app's title shows the name, not the hash; `opened: false`: an executable, only shown), `reveal(space, id)`, `download(space, ids)` → `{ path, count }` (copies to a folder the person picks, keeping a folder's structure, 4 files at a time; not the cache), `copy(space, ids, toSpace, folder)` and `moveTo(...)` → the new entries (into a folder of this or another space, folders with all under them, a taken name getting a number; a file this device holds is added in place on the same file, so no bytes are copied, and one it does not hold is fetched first into the engine's own folder of the destination space; `moveTo` removes the originals, to the bin in a shared space, only when every copy was made; `cancel(id)` stops it), `cancel(id)`, `addFiles(space, folder)`, `addFolder(space, folder)`, `drop(space, folder, files)` |
 | Reach | `swarm(space)` → `{ devices, online, available }`, `recent(limit)`, `storage()` → `{ free, total, held }` |
+| View | `view(space, id)` → `{ url, type, name, size }`: an address in the site itself (`hyper://<site>/.hb/view/<token>`) for showing or playing a file of a type Chromium shows by itself (pictures, audio, video), fetched into the cache first if this device does not hold it; `NOT_SUPPORTED` for any other type. The shell answers the address from the file with byte ranges (`shell/media.js`), so a seek in a video is a new range; a grant lasts as long as the site's view and is never shared between sites. The page never sees a path. |
+| Stars | `star(space, id, on = true)`, `starred()` → `[{ space, spaceName, entry }]`: the person's own marks (SwarmFS's personal space, so on every device of theirs; other members never see them), newest first. The menu says Star or Remove star, a starred row carries a star, Home lists them above the recent files. |
 | People | `members(space, folder?)` (with a folder each person has `write: { allowed, from, folder }`), `invite(space, { role, uses, expires })` → code, `revokeInvite`, `setRole(space, identity, role)`, `removeMember(space, identity)` (roles are per space) |
 | Folder rules | `folderRule(space, folder)` → `{ rule, effective }`, `setFolderRule(space, folder, rule)`, `canWrite(space, folder)`: who writes in a folder and below |
 | History | `history(space, id, { author, limit, after })` → `{ items, next }`, `restore(space, id, version?, { folder? })`, `revertFolder(space, folder, asOf)` → report, `keepVersions(space)`, `setKeepVersions(space, days)` |
@@ -89,13 +113,21 @@ calls: the smart seed handler (spec 032) changes what they mean, not the UI.
 
 ### Transfers: imports and the meter
 
-An import (`addFiles`, `addFolder`, `drop`) copies each file into the engine's folder, then SwarmFS adds it, then the
-space's holdings are announced. The engine tells it on `progress` as `{ space, id, phase, path, done, size, all }`:
-`phase` is `copy` (bytes of the current file, counted as it is copied), `hash` (no bytes: SwarmFS's `add` gives none,
-request F23), `announce` or `done`; `all` is the whole job (`done` and `size` bytes, `files` finished of `count`).
-At most 4 events a second a job. `cancel(id)` takes the job's `id` (the same call as for a download) and stops the copy
-between chunks; what was added stays, the copy of the file being copied is removed, and the `drop` call rejects with
-`CANCELLED`. A download's `progress` has no `phase`.
+Every long operation is a **job** told on `progress` as `{ space, id, kind, to, phase, path, done, size, all }`: `kind` is `import`
+(`addFiles`, `addFolder`, `drop`), `download`, `copy`, `move` or `revert`; `to` the name of the space an import, copy or move
+goes into; `phase` is `copy` (an import's fallback only: bytes of the current file, counted as it is copied), `hash` (no
+bytes: SwarmFS's `add` gives none, request F23), `announce`, `download`, `place` (a copy or move, item by item), `revert` or
+`done`; `all` is the whole job (`done` and `size` bytes, `files` finished of `count`). An import adds each file where it
+lies (SwarmFS's `add` with the entry's name: no copy of the bytes, the person's file is only read), then the space's
+holdings are announced; a file inside a folder linked here is the one exception: it is an entry already, so a copy goes
+into the engine's folder and is added from there. At most 4 events a second a job.
+
+`cancel(id)` takes a job's `id` (also a download's entries, as before) and stops it **wherever it is**: a file being hashed is
+stopped within a batch of 64 MiB (SwarmFS's `add` takes the job's signal), a fetch between groups, a copy between chunks and
+entries; what was added stays, and the call rejects with `CANCELLED`. `cancelAll()` stops everything running (jobs and the
+fetches that open a file) and says how many. The page lists the jobs with a Cancel that is never disabled (it says
+"Stopping…" until the job ends); with two or more it adds a window that asks what to stop (tick some, or none) and a
+"Cancel everything" that is always in view.
 
 `bandwidth()` is `{ up, down, upRate, downRate, limit }`: bytes swarmwire sent and received since the engine started
 (its `traffic` counter, content bytes), the rates over the last half second, and the upload limit in force (null: none).
@@ -143,7 +175,8 @@ opens on a phone until something is selected, then it selects; a long press (or 
 files dropped from the system upload. Double-click is read from the click's `detail`, not a `dblclick` listener: the first
 click redraws the rows. The List and Grid buttons are a radio group (`aria-checked`, arrows move the choice), saved per
 device. **Download** (the menu and the footer) calls `download(space, ids)`: the shell's folder dialog gives the
-destination and the engine copies what the ids name there (a folder keeps its structure); the selected rows show the
+destination and the engine copies what the ids name there (a folder keeps its structure; the tree is walked first, so each
+file's name is reserved, then 4 files are fetched at once: asking, opening and flushing a file are waits the others hide); the selected rows show the
 progress, and "Cancel download" in the footer stops it. While something is selected the footer (under the list) shows
 the selection's actions in place of its note, so the list keeps its size. An Unavailable entry is drawn muted
 (`.hb-dim`, `--hb-dim` in the theme) with its icon dimmed. The space menu is as wide as its button (`width` of `popMenu`, `.hb-menu.is-fit`).

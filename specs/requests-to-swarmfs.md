@@ -11,6 +11,9 @@ What HyperBrowser needs from SwarmFS and doesn't work around (constitution IV). 
 - **Ask**: a fetch into the cache that keeps the entry's name, e.g. `app-storage/<root>/<name>` counted and evicted as one
   file by `seed`.
 - **Here meanwhile**: `engine/files.js` `open`: `<hash><ext>`.
+- **Done here, no SwarmFS change needed (2026-12-05)**: what is opened is a hard link to the cache file named as the entry is, in
+  `<engine folder>/opened/<hash start>/` (a copy where links are not possible); SwarmFS counts and evicts the cache file
+  as before, and each open removes the links whose cache file is gone or that were not opened for a day.
 
 ## F20. Rename this device (2026-12-01, spec 038)
 
@@ -191,3 +194,10 @@ What HyperBrowser needs from SwarmFS and doesn't work around (constitution IV). 
 - **Today**: the engine tells `hash` with no bytes, then waits for `add` to return.
 - **Ask**: `drive.add(path, { onprogress({ bytes, total }) })` (swarmwire's `downloadCollection` has the same shape),
   called at most a few times a second, and an abort `signal` if the hashing can stop.
+
+## F24. A name for `add` (2026-12-04)
+
+- **Need**: an upload adds the person's file where it lies, with no copy; a taken name has to become `name 2.ext` in the
+  space while the file on disk keeps its own.
+- **Today**: `drive.add` names the entry after the file, so the engine copied the file under the free name first.
+- **Done**: `drive.add(path, { parent, name })` for a file (`INVALID_NAME`, and `INVALID_PARAMS` with a folder).

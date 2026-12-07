@@ -31,7 +31,8 @@
     "forum:publish": "node engine/cli.js publish sites/forum --instance Hyperscape",
     "chat:publish": "node engine/cli.js publish sites/chat",
     "contacts:publish": "node engine/cli.js publish sites/contacts",
-    "apps:publish": "npm run home:build && node scripts/apps-publish.js",
+    "doom:stage": "node scripts/doom-stage.js",
+    "apps:publish": "npm run home:build && npm run doom:stage && node scripts/apps-publish.js",
     "apps:seed": "npm run apps:publish -- --dir ../hyperbrowser-owner --stay",
     "test:all": "npm test && npm run test:bare && npm run test:sandbox",
     "build": "node scripts/build.js",
@@ -70,7 +71,9 @@
     "brittle": "^4.5.0",
     "electron": "^42.11.18",
     "hypermd": "file:../HyperMD",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
   },
   "engines": {
     "bare": ">=1.27",

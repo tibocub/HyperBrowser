@@ -423,6 +423,23 @@ declare namespace Hyper {
       reveal (space: Key, id: string): Promise<true>
       /** Copies the files (a folder: its files, same structure) to a folder the person picks in Hyperscape's dialog; `cancel` of any id stops it. CANCELLED if no folder is picked. */
       download (space: Key, ids: string[]): Promise<{ path: string, count: number }>
+      /** Stops everything running: imports, downloads, copies, moves, reverts and fetches for opening. How many. */
+      cancelAll (): Promise<number>
+      /** An address in this site for showing or playing a file (images, audio, video: `<img>`, `<audio>`, `<video>`, byte ranges answered): fetched first if this device does not hold it. `NOT_SUPPORTED`: a type the viewer does not show. */
+      /** A text file's bytes for an editor (at most 5 MiB: `TOO_LARGE`), fetched first if this device does not hold it, with the version they are: `hash` is what `write` takes as `base`. */
+      read (space: Key, id: string): Promise<{ bytes: Uint8Array, hash: string, name: string, size: number }>
+      /** Saves bytes as the entry's next version (a rename of a temporary file: never a torn one). `base`: the `hash` `read` gave; another edit since is `CONFLICT` and nothing changes. Without `base` it overwrites (the history keeps what it replaced). Gives the new version's `hash`. */
+      write (space: Key, id: string, bytes: Uint8Array, base?: string | null): Promise<{ hash: string }>
+      /** Joins the live room of the people editing this file (needs write there). Nothing is stored; what happens in it comes as 'collab' events `{ space, entry, type: 'join' | 'leave' | 'message', device, identity, data? }`, only from members who may write the file. Left with `collabLeave`, or when the page's listeners are gone. */
+      collabJoin (space: Key, id: string): Promise<{ device: string }>
+      collabLeave (space: Key, id: string): Promise<true>
+      /** A message of at most 16 KB to the other editors, or to one `device`: how many it reached. */
+      collabSend (space: Key, id: string, bytes: Uint8Array, to?: string): Promise<number>
+      view (space: Key, id: string): Promise<{ url: string, type: string, name: string, size: number }>
+      /** Copies entries (folders with all under them) into a folder of a space, this one or another: the new entries, a taken name getting a number. Free where this device holds the file; `cancel(id)` of any of `ids` stops it. */
+      copy (space: Key, ids: string[], toSpace: Key, folder: string): Promise<FilesEntry[]>
+      /** Like `copy`, then the originals are removed (to the bin in a shared space) once every copy was made. */
+      moveTo (space: Key, ids: string[], toSpace: Key, folder: string): Promise<FilesEntry[]>
       /** Stops the fetch of that entry, or the import (addFiles, addFolder, drop) whose progress event had that id. */
       cancel (id: string): Promise<true>
       addFiles (space: Key, folder: string): Promise<FilesEntry[]>
@@ -430,6 +447,10 @@ declare namespace Hyper {
       drop (space: Key, folder: string, files: File[]): Promise<FilesEntry[]>
       swarm (space: Key): Promise<{ devices: number, online: number, available: number }>
       recent (limit: number): Promise<Array<{ space: Key, spaceName: string, entry: FilesEntry }>>
+      /** Stars or unstars an entry: the person's own mark, on every device of theirs, never seen by the space's other members. */
+      star (space: Key, id: string, on?: boolean): Promise<boolean>
+      /** The starred entries of the spaces shown here, newest mark first. */
+      starred (): Promise<Array<{ space: Key, spaceName: string, entry: FilesEntry }>>
       storage (): Promise<{ free: number, total: number, held: number }>
       /** With a `folder`, each person also says whether they write there and why: `from` is `'role'` (the space's roles; owner and admins always), `'minRole'` or `'override'` (a rule), `folder` the one the rule is set on. */
       members (space: Key, folder?: string): Promise<Array<{ identity: Key, name: string, role: string, you: boolean, online: boolean, devices: number, write?: { allowed: boolean, from: 'role' | 'minRole' | 'override', folder: string | null } }>>
@@ -479,7 +500,7 @@ declare namespace Hyper {
        * at most 4 a second a job: done and size are the current file's, all the whole import's (hash has no bytes yet).
        * 'bandwidth' is what `bandwidth()` returns, twice a second while somebody listens.
        */
-      on (event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed' | 'bandwidth', fn: (data: any) => void): Unsubscribe
+      on (event: 'change' | 'sync' | 'progress' | 'members' | 'spaces' | 'seed' | 'bandwidth' | 'collab', fn: (data: any) => void): Unsubscribe
     }
     /** Any site, through Hyperscape: opening needs a click on the page; a request, the person's yes. */
     people: {

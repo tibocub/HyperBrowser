@@ -44,12 +44,14 @@ test('purge: a dry run deletes nothing; --yes all the app\'s data but the projec
   const data = userData(process.platform, envFor(home), home)
   const files = ['identities.json', 'engine/cores/a', '0123456789abcdef/index/LOCK', 'Partitions/site-x/Cookies', 'Local Storage/leveldb/1.log', 'Cache/data_0', 'selftest-42/engine/x', 'i2p-router/netDb/r']
   for (const f of files) write(path.join(data, f))
+  write(path.join(home, '.hyperscape', 'cores', 'a'))
   const project = path.join(home, 'Documents', 'Hyperscape', 'site', 'index.html')
   write(project)
 
   const dry = await run(home)
   t.is(dry.code, 0, dry.out)
   for (const top of ['identities.json', 'engine', 'Partitions', 'Local Storage', 'Cache', 'selftest-42', 'i2p-router']) t.ok(dry.out.includes(`delete: ${path.join(data, top)}`), top)
+  t.ok(dry.out.includes(`delete: ${path.join(home, '.hyperscape')}`), 'the CLI engine folder')
   t.ok(/nothing deleted: add --yes/.test(dry.out))
   for (const f of files) t.ok(fs.existsSync(path.join(data, f)), 'kept: ' + f)
 
@@ -63,6 +65,7 @@ test('purge: a dry run deletes nothing; --yes all the app\'s data but the projec
   const done = await run(home, '--yes')
   t.is(done.code, 0, done.out)
   t.alike(fs.readdirSync(data), [], 'the data folder is empty')
+  t.absent(fs.existsSync(path.join(home, '.hyperscape')), 'the CLI engine folder deleted')
   t.ok(fs.existsSync(project), 'the projects are not touched')
   t.ok(/nothing to delete/.test((await run(home, '--yes')).out), 'again: nothing')
 })

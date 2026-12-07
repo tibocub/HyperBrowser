@@ -43,7 +43,7 @@ const transfers = createTransfers(api)
 
 // ---------------------------------------------------------------- the parts
 const files = createFiles({
-  api, say, nameOf, invite: () => invite(), help: () => helpDialog(pages),
+  api, say, nameOf, spaces: () => spaces, invite: () => invite(), help: () => helpDialog(pages),
   onFolders (trail, children) {
     /** @param {string[]} names */
     const key = (names) => names.join('/')

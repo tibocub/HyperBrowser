@@ -1,6 +1,7 @@
 // The Files app's adapter contract (sites/files/lib/api.js): the same assertions on the mock and on the real
 // hyper.files (the engine over SwarmFS), so one drops in for the other (spec 038).
 import test from 'brittle'
+import b4a from 'b4a'
 import { engine, siteFolder, tmpDir } from './helpers.js'
 import { createMock } from '../sites/files/lib/mock.js'
 import { codeOf } from '../sites/files/lib/logic.js'
@@ -53,6 +54,28 @@ async function contract (t, api) {
   t.alike(Object.keys(bw).sort(), ['down', 'downRate', 'limit', 'up', 'upRate'], 'bandwidth')
   const off = api.on('change', () => {})
   t.is(typeof off, typeof (() => {}), 'on gives an off function')
+  // stars: the person's own marks, newest first, undone by `on: false`
+  t.alike(await api.starred(), [], 'nothing starred at first')
+  t.is(await api.star(space.key, a.id), true, 'star')
+  await api.star(space.key, a.id)
+  t.alike((await api.starred()).map((x) => [x.space, x.spaceName, x.entry.name]), [[space.key, 'Contract', 'Docs']], 'starred: once, with the space')
+  t.is(codeOf(await api.star(space.key, 'nothing-here').catch((e) => e)), 'NOT_FOUND', 'star: no such entry')
+  await api.star(space.key, a.id, false)
+  t.alike(await api.starred(), [], 'unstar')
+  // copy and move between spaces: folders deep, a taken name gets a number, a move removes the originals after
+  const other = await api.create('Contract 2')
+  const inner = await api.mkdir(space.key, a.id, 'Inside')
+  const copied = await api.copy(space.key, [a.id], other.key, other.key)
+  t.alike(copied.map((x) => [x.name, x.kind, x.parent]), [['Docs', 'folder', other.key]], 'copy into another space')
+  t.alike((await api.list(other.key, copied[0].id)).items.map((x) => x.name), ['Inside'], 'a folder is copied with what is under it')
+  t.is((await api.copy(space.key, [a.id], other.key, other.key))[0].name, 'Docs 2', 'a taken name gets a number')
+  t.is((await api.copy(space.key, [a.id], space.key, space.key))[0].name, 'Docs 2', 'a copy in the same space')
+  t.ok((await api.list(space.key, space.key)).items.some((x) => x.id === a.id), 'the original stays')
+  const moved = await api.moveTo(space.key, [inner.id], other.key, other.key)
+  t.is(moved[0].name, 'Inside')
+  t.absent((await api.list(space.key, a.id)).items.some((x) => x.id === inner.id), 'a move removes the original')
+  t.is(codeOf(await api.copy(space.key, ['nothing-here'], other.key, other.key).catch((e) => e)), 'NOT_FOUND', 'copy: no such entry')
+  await api.leave(other.key)
   // folder rules, history, revert, kept versions
   const rules = await api.mkdir(space.key, space.key, 'Policies')
   t.alike(await api.folderRule(space.key, rules.id), { rule: null, effective: null }, 'no rule at first')
@@ -98,4 +121,18 @@ test('contract: the real hyper.files', async (t) => {
   // on() is a subscription: the preload's; here the call itself is what the shell would make
   api.on = () => () => {}
   await contract(t, api)
+})
+
+test('the mock edits text as the real one does: a save is the next version, a stale base is a conflict, a folder is refused', async (t) => {
+  const api = createMock({ latency: 0, fetchMs: 0, events: false })
+  const welcome = (await api.list('studio', 'studio')).items.find((e) => e.name === 'Welcome.md')
+  const first = await api.read('studio', welcome.id)
+  t.alike([first.name, typeof first.hash, first.bytes instanceof Uint8Array], ['Welcome.md', 'string', true])
+  const saved = await api.write('studio', welcome.id, b4a.from('new'), first.hash)
+  t.not(saved.hash, first.hash)
+  t.is(b4a.toString((await api.read('studio', welcome.id)).bytes), 'new')
+  t.is(codeOf(await api.write('studio', welcome.id, b4a.from('late'), first.hash).catch((e) => e)), 'CONFLICT')
+  t.is(await (await api.write('studio', welcome.id, b4a.from('mine'), null)).hash !== saved.hash, true, 'without a base it overwrites')
+  const folder = (await api.list('studio', 'studio')).items.find((e) => e.kind === 'folder')
+  t.is(codeOf(await api.read('studio', folder.id).catch((e) => e)), 'INVALID_PARAMS')
 })

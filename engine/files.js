@@ -4,6 +4,10 @@ import fs from 'fs'
 import path from 'path'
 import { floor, freeSpace } from 'swarmfs/lib/trash.js'
 import { BIN } from 'swarmfs/lib/types.js'
+import crypto from 'hypercore-crypto'
+import b4a from 'b4a'
+import { linkOrCopy } from './projects.js'
+import * as live from './live.js'
 
 const CIRCLES = 'hyperscape/circles'
 const IGNORE = '.swarmfsignore'
@@ -14,8 +18,14 @@ const DROP_MAX = 1000
 const IGNORE_MAX = 64 * 1024
 const SWARM_FILES = 1000
 const ROLES = ['admin', 'trusted', 'editor', 'reader']
-const EVENTS = ['change', 'sync', 'progress', 'members', 'spaces', 'seed', 'bandwidth']
+const EVENTS = ['change', 'sync', 'progress', 'members', 'spaces', 'seed', 'bandwidth', 'collab']
+const WRITERS_MS = 5000 // who may write a file, as far as a live room is listened to
 const COPY_CHUNK = 1024 * 1024
+const STREAMS_MAX = 50 // transfers a page may read from at once
+const STREAM_KEEP_MS = 10 * 60 * 1000 // a reader outlives its last read this long
+const STREAM_READ_MAX = 1024 * 1024 // one read of a stream: the shell asks for less
+const OPENED_KEEP_MS = 24 * 60 * 60 * 1000 // a link made to open a file is kept this long after it was last opened
+const DOWNLOAD_PARALLEL = 4 // files of a download fetched at once
 const TELL_MS = 250 // a job's progress events: at most 4 a second, like SwarmFS's fetching
 const METER_MS = 500 // the bandwidth event: at most 2 a second
 
@@ -91,13 +101,29 @@ export function files ({ sfs, dir, seed }) {
       case 'trash': return trash()
       case 'emptyTrash': return sfs.emptyTrash()
       case 'open': return open(a, b)
+      case 'view': return view(a, b)
+      case 'readStream': return readStream(a, b, c)
+      case 'read': return read(a, b)
+      case 'write': return write(a, b, c, d)
+      case 'collabJoin': return collabJoin(a, b)
+      case 'collabLeave': return collabLeave(a, b)
+      case 'collabSend': return collabSend(a, b, c, d)
       case 'reveal': return reveal(a, b)
       case 'download': return download(a, b, c)
+      case 'copy': return copyTo(a, b, c, d, false)
+      case 'moveTo': return copyTo(a, b, c, d, true)
       case 'cancel': fetching.get(id(a))?.stop.abort(); return true
+      case 'cancelAll': { // everything running: imports, downloads, copies, reverts, fetches for opening
+        const stops = new Set([...fetching.values()].map((f) => f.stop))
+        for (const stop of stops) stop.abort()
+        return stops.size
+      }
       case 'bandwidth': return bandwidth()
       case 'drop': return drop(a, b, c)
       case 'swarm': return swarm(a)
       case 'recent': return recent(a)
+      case 'star': await space(a); await sfs.star(/** @type {string} */ (a), id(b), c !== false); return true
+      case 'starred': return starred()
       case 'storage': return storage()
       case 'members': return members(a, b)
       case 'folderRule': return (await space(a)).folderRule(folderOf(a, b))
@@ -209,10 +235,49 @@ export function files ({ sfs, dir, seed }) {
     return asSpace(drive.key, drive.name ?? '')
   }
 
-  // The cache is SwarmFS's app storage (its cap, its eviction, `used.requested`); the extension is what picks the app.
-  // shortcut: named by hash (requests-to-swarmfs F19 asks for the entry's name).
+  // The cache is SwarmFS's app storage (its cap, its eviction, `used.requested`), where a file is named by its hash: the
+  // extension is what picks the app, but the app's title and "Show in folder" would show the hash. So what is opened
+  // is a hard link to it named as the entry is, in `opened/<hash start>/`: no second copy of the bytes (a copy where
+  // links are not possible), and SwarmFS's accounting never sees it. A link outlives the cache entry's eviction, so
+  // each open first removes the links whose cache file is gone (a link count of 1) or that were not opened for a day.
+  /**
+   * @param {string} cached the cache file
+   * @param {{ hash: string | null, name: string }} e
+   * @returns {Promise<string>}
+   */
+  async function named (cached, e) {
+    const root = path.join(dir, 'opened')
+    await pruneOpened(root)
+    const safe = e.name.replace(/[<>:"/\\|?*\0-\x1f]/g, '_').replace(/[. ]+$/, '').slice(0, 120)
+    if (!safe || /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(safe)) return cached // a name Windows can't have: the hash's
+    const folder = path.join(root, (e.hash ?? '').slice(0, 16))
+    const to = path.join(folder, safe)
+    await fs.promises.mkdir(folder, { recursive: true })
+    const have = await fs.promises.stat(to).catch(() => null)
+    const same = have && (await fs.promises.stat(cached)).ino === have.ino
+    if (!same) {
+      await fs.promises.rm(to, { force: true }) // another file of the same name and start of hash: not this content
+      await linkOrCopy(cached, to)
+    }
+    const now = new Date()
+    await fs.promises.utimes(to, now, (await fs.promises.stat(to)).mtime).catch(() => {}) // opened now (atime), the file's own time kept
+    return to
+  }
+
+  /** @param {string} root */
+  async function pruneOpened (root) {
+    for (const folder of await fs.promises.readdir(root).catch(() => /** @type {string[]} */ ([]))) {
+      const at = path.join(root, folder)
+      for (const name of await fs.promises.readdir(at).catch(() => /** @type {string[]} */ ([]))) {
+        const st = await fs.promises.stat(path.join(at, name)).catch(() => null)
+        if (st && (st.nlink === 1 || Date.now() - st.atimeMs > OPENED_KEEP_MS)) await fs.promises.rm(path.join(at, name), { force: true }).catch(() => {}) // open in an app: left (Windows refuses)
+      }
+      await fs.promises.rmdir(at).catch(() => {}) // only when empty
+    }
+  }
+
   /** @param {unknown} key @param {unknown} entry */
-  async function open (key, entry) {
+  async function open (key, entry, /** @type {((reader: { size: number, read: (offset: number, length: number) => Promise<Uint8Array> }) => void) | undefined} */ onstart = undefined) {
     const d = await space(key)
     const e = await d.get(id(entry))
     if (e.kind !== 'file' || !e.hash) throw error('INVALID_PARAMS', 'a folder has no bytes to open')
@@ -224,11 +289,11 @@ export function files ({ sfs, dir, seed }) {
     const done = (async () => {
       await fs.promises.mkdir(sfs.appStorage, { recursive: true })
       try {
-        const got = { path: (await d.fetch(e.id, full, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) })).path }
+        const got = { path: (await d.fetch(e.id, full, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)), onstart })).path }
         await announce(d, /** @type {string} */ (key))
-        return got
+        return { path: got.path === full ? await named(full, e) : got.path } // a file held elsewhere here opens where it is
       } catch (err) {
-        if (/** @type {{ code?: string }} */ (err).code === 'EXISTS') return { path: full } // named by its hash: the same bytes
+        if (/** @type {{ code?: string }} */ (err).code === 'EXISTS') return { path: await named(full, e) } // named by its hash: the same bytes
         throw err
       }
     })().finally(() => fetching.delete(e.id))
@@ -248,38 +313,301 @@ export function files ({ sfs, dir, seed }) {
     if (!str(dest) || !path.isAbsolute(dest) || !(await fs.promises.stat(dest).catch(() => null))?.isDirectory()) throw error('INVALID_PARAMS', 'download needs a folder')
     const stop = stopper()
     let count = 0
+    // One job for the whole download, told as `download` events (files done of all, bytes): what the page lists and can stop
+    /** @type {Job} */
+    const job = { space: /** @type {string} */ (key), id: 'download-' + Date.now().toString(36) + '-' + copies++, kind: 'download', to: '', at: 0, done: 0, size: 0, files: 0, count: 0, stop }
+    fetching.set(job.id, { stop, done: Promise.resolve({ path: '' }) })
+    /** @type {Set<string>} */
+    const taken = new Set() // names given in this job to files not yet written: lstat can't see them
     /** @param {string} into @param {string} wanted */
     const freeName = async (into, wanted) => {
       if (wanted === '.' || wanted === '..' || /[\\/\0]/.test(wanted)) throw error('INVALID_NAME', 'not a usable name') // a peer's names are not trusted
-      for (let n = 2, name = wanted; ; name = wanted.replace(/(\.[^.]*)?$/, ` ${n++}$1`)) if (!(await fs.promises.lstat(path.join(into, name)).catch(() => null))) return name
+      for (let n = 2, name = wanted; ; name = wanted.replace(/(\.[^.]*)?$/, ` ${n++}$1`)) {
+        if (!taken.has(path.join(into, name)) && !(await fs.promises.lstat(path.join(into, name)).catch(() => null))) return name
+      }
     }
+    /** @type {Array<() => Promise<void>>} */
+    const fetches = []
+    /** @type {string[]} */
+    const toFetch = [] // roots to download: listed for SwarmFS's crash check in one go
+    // Folders are made as they are walked; each file is a fetch for the pool below
     /** @param {any} e @param {string} into @returns {Promise<void>} */
-    const put = async (e, into) => {
+    const walk = async (e, into) => {
       if (stop.signal.aborted) throw error('CANCELLED', 'cancelled')
       const at = path.join(into, await freeName(into, e.name))
+      taken.add(at)
       if (e.kind === 'folder') {
         await fs.promises.mkdir(at)
         for (let after = /** @type {string | undefined} */ (undefined); ;) {
           const r = await d.list(e.id, { after, limit: PAGE_MAX })
-          for (const child of r.items) await put(child, at)
+          for (const child of r.items) await walk(child, at)
           if (r.items.length < PAGE_MAX) break
           after = r.items[r.items.length - 1].id
         }
       } else {
-        const got = await d.fetch(e.id, at, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) }).catch(async (/** @type {unknown} */ err) => {
-          // SwarmFS leaves its resume marker (`<name>.part…`) beside a stopped fetch: not in the person's folder
-          for (const left of await fs.promises.readdir(into)) if (left.startsWith(path.basename(at) + '.part')) await fs.promises.rm(path.join(into, left), { force: true })
-          throw err
+        if (e.hash && !e.holders.some((/** @type {{ path?: string }} */ h) => h.path)) toFetch.push(e.hash)
+        job.count++
+        job.size += e.size ?? 0
+        fetches.push(async () => {
+          tell(job, 'download', e.name, 0, e.size ?? 0, true)
+          const into = path.dirname(at)
+          const got = await d.fetch(e.id, at, { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) }).catch(async (/** @type {unknown} */ err) => {
+            // SwarmFS leaves its resume marker (`<name>.part…`) beside a stopped fetch: not in the person's folder
+            for (const left of await fs.promises.readdir(into)) if (left.startsWith(path.basename(at) + '.part')) await fs.promises.rm(path.join(into, left), { force: true })
+            throw err
+          })
+          if (path.resolve(got.path) !== at) await fs.promises.copyFile(got.path, at, fs.constants.COPYFILE_EXCL) // already held here: fetch gives that path, no copy
+          count++
+          job.files++
+          job.done += e.size ?? 0
+          tell(job, 'download', e.name, e.size ?? 0, e.size ?? 0)
         })
-        if (path.resolve(got.path) !== at) await fs.promises.copyFile(got.path, at, fs.constants.COPYFILE_EXCL) // already held here: fetch gives that path, no copy
-        count++
       }
     }
     const done = (async () => {
-      for (const i of ids) await put(await d.get(i), dest)
+      for (const i of ids) await walk(await d.get(i), dest)
+      await sfs.prepareFetch(toFetch)
+      // Fetched a few at a time: each file has its own asking, opening and flushing to wait for, which the others hide
+      let failure = /** @type {unknown} */ (null)
+      await Promise.all(Array.from({ length: Math.min(DOWNLOAD_PARALLEL, fetches.length) }, async () => {
+        for (let next; failure === null && (next = fetches.shift());) {
+          try { await next() } catch (err) { failure ??= err; stop.abort() } // the others stop with it; what is thrown is the first cause
+        }
+      }))
+      if (failure !== null) throw failure
       await announce(d, /** @type {string} */ (key))
       return { path: dest, count }
-    })().finally(() => { for (const i of ids) if (fetching.get(i)?.stop === stop) fetching.delete(i) })
+    })().finally(() => {
+      for (const i of ids) if (fetching.get(i)?.stop === stop) fetching.delete(i)
+      fetching.delete(job.id)
+      tell(job, 'done', '', 0, 0, true)
+    })
+    done.catch(() => {})
+    for (const i of ids) if (!fetching.has(i)) fetching.set(i, { stop, done: /** @type {Promise<any>} */ (done) })
+    return done
+  }
+
+  // For the viewer: the bytes where they can be read, not opened by the system. A file held here is read where it is; one that
+  // is not is read from the peers range by range (`readStream`, a token for a SwarmFS reader): only what is looked at is fetched,
+  // kept for others and evicted when room is needed. Looking at a file is not downloading it.
+  /** @type {Map<string, { read: (offset: number, length: number) => Promise<Uint8Array>, size: number }>} token -> the reader of a transfer */
+  const streams = new Map()
+  /** @type {Map<string, string>} entry id -> the token of its transfer under way */
+  const streamOf = new Map()
+  /** @type {Map<string, ReturnType<typeof setTimeout>>} */
+  const expiry = new Map()
+  /** A reader lives while it is read, and a while after: the player may be paused. @param {string} token @param {string} entryId */
+  function keep (token, entryId) {
+    clearTimeout(expiry.get(token))
+    expiry.set(token, setTimeout(() => { expiry.delete(token); streams.delete(token); if (streamOf.get(entryId) === token) streamOf.delete(entryId) }, STREAM_KEEP_MS).unref?.() ?? undefined)
+  }
+  /** @param {unknown} key @param {unknown} entry */
+  async function view (key, entry) {
+    const e = await (await space(key)).get(id(entry))
+    if (e.kind !== 'file' || !e.hash) throw error('INVALID_PARAMS', 'a folder has no bytes to show')
+    const here = e.holders.find((/** @type {{ path?: string | null }} */ h) => h.path)?.path
+    if (here) return { path: here, name: e.name, size: (await fs.promises.stat(here)).size }
+    const going = streamOf.get(e.id)
+    if (going && streams.has(going)) return { stream: going, name: e.name, size: /** @type {{ size: number }} */ (streams.get(going)).size }
+
+    const reader = await (await space(key)).stream(e.id)
+    if (!reader) { // small enough to be in its record: the file itself
+      const got = await open(key, entry)
+      return { path: got.path, name: e.name, size: (await fs.promises.stat(got.path)).size }
+    }
+    const token = b4a.toString(crypto.randomBytes(16), 'hex')
+    streams.set(token, reader)
+    streamOf.set(e.id, token)
+    if (streams.size > STREAMS_MAX) streams.delete(/** @type {string} */ (streams.keys().next().value))
+    keep(token, e.id)
+    return { stream: token, name: e.name, size: reader.size }
+  }
+
+  // ---- editing: the bytes of a text file, and a new version of it
+  /** The most a file the app edits can be: a text editor holds it whole. */
+  const EDIT_MAX = 5 * 1024 * 1024
+
+  /** The file's bytes for an editor, with the version they are (`hash`: what `write` takes as `base`). @param {unknown} key @param {unknown} entry */
+  async function read (key, entry) {
+    const e = await (await space(key)).get(id(entry))
+    if (e.kind !== 'file' || !e.hash) throw error('INVALID_PARAMS', 'a folder has no bytes to read')
+    if ((e.size ?? 0) > EDIT_MAX) throw error('TOO_LARGE', `larger than ${EDIT_MAX / 1048576} MiB: open it with another app`)
+    const got = await open(key, entry) // held here, or fetched into the cache
+    const bytes = await fs.promises.readFile(got.path)
+    return { bytes, hash: e.hash, name: e.name, size: bytes.length }
+  }
+
+  /**
+   * Saves an editor's text as the entry's next version. `base` is the `hash` `read` gave: another edit since is `CONFLICT` and
+   * nothing is changed; none: overwrites (the history keeps what it replaced). Every save is a new file of the engine's own, written
+   * under a temporary name and renamed (never a torn file); Windows cannot replace a file something has open, so the file of the
+   * save before is removed after, if it can be. The person's own file, and a cache file other entries may share, are never touched.
+   * Returns the new `hash`: the `base` of the next save.
+   * @param {unknown} key @param {unknown} entry @param {unknown} bytes @param {unknown} base
+   */
+  async function write (key, entry, bytes, base) {
+    const d = await space(key)
+    if (!(bytes instanceof Uint8Array) || bytes.length > EDIT_MAX) throw error('INVALID_PARAMS', `bytes, at most ${EDIT_MAX / 1048576} MiB`)
+    if (base !== undefined && base !== null && !str(base)) throw error('INVALID_PARAMS', 'the hash it started from')
+    const e = await d.get(id(entry))
+    if (e.kind !== 'file') throw error('INVALID_PARAMS', 'a folder has no bytes')
+    const mine = path.join(dir, 'files', /** @type {string} */ (key)) + path.sep
+    const before = e.holders.find((/** @type {{ path?: string | null }} */ h) => h.path?.startsWith(mine))?.path ?? null
+    const home = path.join(mine, Date.now().toString(36) + '-' + copies++)
+    await fs.promises.mkdir(home, { recursive: true })
+    const target = path.join(home, 'content')
+    await fs.promises.writeFile(target + '.part', bytes)
+    await fs.promises.rename(target + '.part', target)
+    try {
+      await d.replace(e.id, target, base ? { base } : {})
+    } catch (err) {
+      await fs.promises.rm(home, { recursive: true, force: true })
+      throw err
+    }
+    if (before) await fs.promises.rm(before, { force: true }).then(() => fs.promises.rmdir(path.dirname(before))).catch(() => {}) // the folder only if it is left empty
+    return { hash: (await d.get(e.id)).hash }
+  }
+
+  // ---- co-editing: a live room per file (engine/live.js) carries the editors' messages, nothing is stored. Only what a
+  // member who may write the file says is heard: the editor that saves writes what the others made, so a reader must not be one of them.
+  /** @type {Set<(e: any) => void>} listeners of the 'collab' event */
+  const collabs = new Set()
+  /** @type {Map<string, () => void>} space/entry -> leaves its room */
+  const roomsOf = new Map()
+  /** @type {Map<string, { at: number, who: Set<string> }>} space/entry -> identities that may write it */
+  const writersOf = new Map()
+  /** @param {string} key @param {string} entry */
+  const roomName = (key, entry) => 'f:' + b4a.toString(crypto.hash(b4a.from(key + '/' + entry)).subarray(0, 16), 'hex')
+  /** @param {string} key @param {string} entry @returns {Promise<Set<string>>} */
+  async function writers (key, entry) {
+    const k = key + '/' + entry
+    const known = writersOf.get(k)
+    if (known && Date.now() - known.at < WRITERS_MS) return known.who
+    const d = await space(key)
+    const e = await d.get(entry)
+    const who = new Set((await d.members(e.parent)).filter((/** @type {any} */ m) => !m.removed && !m.banned && m.write?.allowed !== false && m.role !== 'reader').map((/** @type {any} */ m) => m.identity))
+    writersOf.set(k, { at: Date.now(), who })
+    return who
+  }
+  /** Joins the room of a file's editors; what happens there comes as 'collab' events. @param {unknown} key @param {unknown} entry */
+  async function collabJoin (key, entry) {
+    const d = await space(key)
+    const at = id(entry)
+    const k = /** @type {string} */ (key) + '/' + at
+    if (!roomsOf.has(k)) {
+      const name = /** @type {string} */ (key)
+      roomsOf.set(k, live.join(d.space, roomName(name, at), async (/** @type {any} */ e) => {
+        const identity = e.identity ?? hg.space(name).peers().find((/** @type {{ device: string }} */ p) => p.device === e.device)?.identity ?? null
+        if (!identity || !(await writers(name, at).catch(() => new Set())).has(identity)) return
+        for (const f of collabs) f({ space: name, entry: at, ...e, identity })
+      }))
+    }
+    return { device: hg.device.publicKey }
+  }
+  /** @param {unknown} key @param {unknown} entry */
+  async function collabLeave (key, entry) {
+    await space(key)
+    const k = /** @type {string} */ (key) + '/' + id(entry)
+    roomsOf.get(k)?.()
+    roomsOf.delete(k)
+    return true
+  }
+  /** @param {unknown} key @param {unknown} entry @param {unknown} bytes @param {unknown} to a device: one of the editors; none: all */
+  async function collabSend (key, entry, bytes, to) {
+    const d = await space(key)
+    return live.send(d.space, roomName(/** @type {string} */ (key), id(entry)), bytes, str(to) ? { to } : null)
+  }
+
+  /** Verified bytes of a range of a transfer `view` started: for the shell, which answers the player's byte ranges with them. @param {unknown} token @param {unknown} offset @param {unknown} length */
+  async function readStream (token, offset, length) {
+    const s = str(token) ? streams.get(token) : undefined
+    if (!s) throw error('NOT_FOUND', 'no such stream')
+    for (const [entryId, t] of streamOf) if (t === token) keep(/** @type {string} */ (token), entryId)
+    if (!Number.isInteger(offset) || !Number.isInteger(length) || /** @type {number} */ (offset) < 0 || /** @type {number} */ (length) < 0) throw error('INVALID_PARAMS', 'offset and length')
+    return s.read(/** @type {number} */ (offset), Math.min(/** @type {number} */ (length), STREAM_READ_MAX))
+  }
+
+  /**
+   * Copies entries (a folder with all under it) into a folder of a space, this one or another, a taken name getting a number;
+   * `remove`: a move between spaces, the originals going to the bin (or removed) only when every copy was made. A copy
+   * costs no bytes where this device holds the file: the new entry is added in place on the same file. What is not held
+   * here is fetched first into the engine's own folder of the destination space, where it stays (the new entry's file).
+   * One stop for the whole job: `cancel` of any of the ids ends it.
+   * @param {unknown} key @param {unknown} ids @param {unknown} toKey @param {unknown} folder @param {boolean} remove
+   */
+  async function copyTo (key, ids, toKey, folder, remove) {
+    const from = await space(key)
+    const to = await space(toKey)
+    if (!Array.isArray(ids) || !ids.length || ids.length > DROP_MAX || !ids.every(str)) throw error('INVALID_PARAMS', `${remove ? 'move' : 'copy'} takes 1 to ${DROP_MAX} ids`)
+    const parent = folderOf(toKey, folder)
+    const stop = stopper()
+    /** @type {Job} */
+    const job = { space: /** @type {string} */ (key), id: (remove ? 'move-' : 'copy-') + Date.now().toString(36) + '-' + copies++, kind: remove ? 'move' : 'copy', to: to.name ?? '', at: 0, done: 0, size: 0, files: 0, count: ids.length, stop }
+    fetching.set(job.id, { stop, done: Promise.resolve({ path: '' }) })
+    /** @type {Map<string, Set<string>>} */
+    const used = new Map()
+    /** @param {string} into @param {string} wanted */
+    const freeName = async (into, wanted) => {
+      let names = used.get(into)
+      if (!names) {
+        names = new Set()
+        for (let after = /** @type {string | undefined} */ (undefined); ;) {
+          const r = await to.list(into, { after, limit: PAGE_MAX })
+          for (const e of r.items) names.add(e.name)
+          if (r.items.length < PAGE_MAX) break
+          after = r.items[r.items.length - 1].id
+        }
+        used.set(into, names)
+      }
+      let name = wanted
+      for (let n = 2; names.has(name); n++) name = wanted.replace(/(\.[^.]*)?$/, ` ${n}$1`)
+      names.add(name)
+      return name
+    }
+    /** @param {any} e @param {string} into @returns {Promise<any>} */
+    const place = async (e, into) => {
+      if (stop.signal.aborted) throw error('CANCELLED', 'cancelled')
+      const name = await freeName(into, e.name)
+      if (e.kind === 'folder') {
+        const made = await to.mkdir(name, { parent: into })
+        for (let after = /** @type {string | undefined} */ (undefined); ;) {
+          const r = await from.list(e.id, { after, limit: PAGE_MAX })
+          for (const child of r.items) await place(child, made.id)
+          if (r.items.length < PAGE_MAX) break
+          after = r.items[r.items.length - 1].id
+        }
+        return made
+      }
+      let at = e.holders.find((/** @type {{ path?: string }} */ h) => h.path)?.path
+      const home = path.join(dir, 'files', /** @type {string} */ (toKey), Date.now().toString(36) + '-' + copies++)
+      if (!at) {
+        await fs.promises.mkdir(home, { recursive: true })
+        at = (await from.fetch(e.id, path.join(home, 'content'), { signal: /** @type {AbortSignal} */ (/** @type {unknown} */ (stop.signal)) })).path
+      }
+      try {
+        return await to.add(at, { parent: into, name })
+      } catch (err) {
+        if (/** @type {{ code?: string }} */ (err).code !== 'EXISTS') throw err // a file inside a linked folder is an entry already: a copy of it is a new file
+        await fs.promises.mkdir(home, { recursive: true })
+        await fs.promises.copyFile(at, path.join(home, 'content'), fs.constants.COPYFILE_EXCL)
+        return to.add(path.join(home, 'content'), { parent: into, name })
+      }
+    }
+    const done = (async () => {
+      const made = []
+      for (const i of ids) {
+        const e = await from.get(i)
+        tell(job, 'place', e.name, 0, 0, true)
+        made.push(await place(e, parent))
+        job.files++
+      }
+      if (remove) for (const i of ids) await from.remove(i)
+      return made
+    })().finally(() => {
+      for (const i of ids) if (fetching.get(i)?.stop === stop) fetching.delete(i)
+      fetching.delete(job.id)
+      tell(job, 'done', '', 0, 0, true)
+    })
     done.catch(() => {})
     for (const i of ids) if (!fetching.has(i)) fetching.set(i, { stop, done: /** @type {Promise<any>} */ (done) })
     return done
@@ -294,8 +622,8 @@ export function files ({ sfs, dir, seed }) {
   }
 
   /**
-   * Each path is copied into the engine's folder of this space, then added from there: the original stays as it is.
-   * A folder becomes entries (not a linked folder).
+   * Each file is added where it lies (no copy; only a file inside a linked folder is copied into the engine's folder of
+   * this space first). A folder becomes entries (not a linked folder).
    * @param {unknown} key @param {unknown} folder @param {unknown} paths
    */
   async function drop (key, folder, paths) {
@@ -306,7 +634,8 @@ export function files ({ sfs, dir, seed }) {
     /** @type {Map<string, Set<string>>} */
     const used = new Map()
     // The job's id is what `cancel` takes: the copy stops between chunks, what was added stays.
-    const job = { space: /** @type {string} */ (key), id: 'import-' + Date.now().toString(36) + '-' + copies++, at: 0, done: 0, size: 0, files: 0, count: 0, stop: stopper() }
+    /** @type {Job} */
+    const job = { space: /** @type {string} */ (key), id: 'import-' + Date.now().toString(36) + '-' + copies++, kind: 'import', to: d.name ?? '', at: 0, done: 0, size: 0, files: 0, count: 0, stop: stopper() }
     fetching.set(job.id, { stop: job.stop, done: Promise.resolve({ path: '' }) })
     try {
       for (const p of paths) await measure(path.resolve(p), job)
@@ -328,14 +657,15 @@ export function files ({ sfs, dir, seed }) {
     }
   }
 
-  /** @typedef {{ space: string, id: string, at: number, done: number, size: number, files: number, count: number, stop: Stop }} Job */
-  // `all` is the whole job's bytes and files; `done` and `size` are the current file's, for the phase named.
-  /** @param {Job} job @param {'copy' | 'hash' | 'announce' | 'revert' | 'done'} phase @param {string} name @param {number} done @param {number} size @param {boolean} [force] */
+  /** @typedef {{ space: string, id: string, kind: 'import' | 'download' | 'copy' | 'move' | 'revert', to: string, at: number, done: number, size: number, files: number, count: number, stop: Stop }} Job */
+  // `all` is the whole job's bytes and files; `done` and `size` are the current file's, for the phase named. `kind` and `to`
+  // (the destination space's name, for what is added, copied or moved into one) are what the page says the job is.
+  /** @param {Job} job @param {'copy' | 'hash' | 'announce' | 'revert' | 'download' | 'place' | 'done'} phase @param {string} name @param {number} done @param {number} size @param {boolean} [force] */
   function tell (job, phase, name, done, size, force) {
     const now = Date.now()
     if (!force && now - job.at < TELL_MS) return
     job.at = now
-    const e = { space: job.space, id: job.id, phase, path: name, done, size, all: { done: job.done, size: job.size, files: job.files, count: job.count } }
+    const e = { space: job.space, id: job.id, kind: job.kind, to: job.to, phase, path: name, done, size, all: { done: job.done, size: job.size, files: job.files, count: job.count } }
     for (const fn of importing) fn(e)
   }
 
@@ -392,12 +722,23 @@ export function files ({ sfs, dir, seed }) {
       }
       return made
     }
+    if (job.stop.signal.aborted) throw error('CANCELLED', 'cancelled')
+    // Held where it lies: no second copy of the bytes. The person's own file is only read; if it is edited later,
+    // SwarmFS serves it again once rescanned.
+    try {
+      tell(job, 'hash', name, 0, st.size, true)
+      const added = await d.add(src, { parent, signal: job.stop.signal, ...(name === base ? {} : { name }) }) // Cancel is heard in the middle of a big file
+      job.done += st.size
+      job.files++
+      return added
+    } catch (err) {
+      if (/** @type {{ code?: string }} */ (err).code !== 'EXISTS') throw err // a file inside a linked folder is an entry already: copied out, it is a new one
+    }
     const home = path.join(dir, 'files', key, Date.now().toString(36) + '-' + copies++)
     await fs.promises.mkdir(home, { recursive: true })
     const at = path.join(home, name)
     try {
       await copy(src, at, job, name, st.size)
-      // shortcut: SwarmFS's add hashes with no progress (request F23), so this phase has no bytes
       tell(job, 'hash', name, 0, st.size, true)
       return await d.add(at, { parent })
     } catch (err) {
@@ -442,6 +783,12 @@ export function files ({ sfs, dir, seed }) {
     const out = []
     for (const f of found.slice(0, n)) out.push({ space: f.space, spaceName: f.spaceName, entry: await sfs.space(f.space).get(f.id) })
     return out
+  }
+
+  // The person's own marks (SwarmFS's personal space: every device of theirs), newest first, of the files spaces shown here.
+  async function starred() {
+    const names = new Map((await spaces()).map((s) => [s.key, s.name]))
+    return (await sfs.starred()).filter((s) => names.has(s.space)).map((s) => ({ space: s.space, spaceName: /** @type {string} */ (names.get(s.space)), entry: s.entry }))
   }
 
   async function storage () {
@@ -521,7 +868,8 @@ export function files ({ sfs, dir, seed }) {
     const d = await space(key)
     const at = folderOf(key, folder)
     if (typeof asOf !== 'number' || !Number.isFinite(asOf) || asOf <= 0) fail('a time in ms')
-    const job = { space: /** @type {string} */ (key), id: 'revert-' + Date.now().toString(36) + '-' + copies++, at: 0, done: 0, size: 0, files: 0, count: 0, stop: stopper() }
+    /** @type {Job} */
+    const job = { space: /** @type {string} */ (key), id: 'revert-' + Date.now().toString(36) + '-' + copies++, kind: 'revert', to: '', at: 0, done: 0, size: 0, files: 0, count: 0, stop: stopper() }
     fetching.set(job.id, { stop: job.stop, done: Promise.resolve({ path: '' }) })
     try {
       tell(job, 'revert', at === d.top ? d.name : (await d.get(at)).name, 0, 0, true)
@@ -663,6 +1011,7 @@ export function files ({ sfs, dir, seed }) {
       const f = (e) => { if (mineKey(e.space)) fn(e) }
       sfs.on('members', f); stops.push(() => sfs.off('members', f))
     }
+    if (event === 'collab') { collabs.add(fn); stops.push(() => { collabs.delete(fn); if (!collabs.size) { for (const leave of roomsOf.values()) leave(); roomsOf.clear() } }) } // the page is gone: so are its editors
     if (event === 'spaces') { const f = () => fn({}); sfs.on('spaces', f); stops.push(() => sfs.off('spaces', f)) }
     if (event === 'seed') {
       /** @param {any} e */

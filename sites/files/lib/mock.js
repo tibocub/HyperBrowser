@@ -2,7 +2,7 @@
 // fetch progress and cancel, holders that are offline, a space nobody is online for, `complete: false`, conflict
 // copies, paused links, errors, and one folder of 10 000 entries. Its data is made up.
 
-import { ApiError, PAGE, nameError, compareNames } from './logic.js'
+import { ApiError, PAGE, nameError, compareNames, fileKind, viewKind } from './logic.js'
 
 /**
  * @typedef {import('./api.js').Api} Api
@@ -33,6 +33,20 @@ function rng (seed) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+}
+
+/** A one-page PDF with the name on it, for the demo. @param {string} name */
+function madePdf (name) {
+  const nl = String.fromCharCode(10) // no escapes: the file is easier to patch
+  const text = [...name].map((c) => (c >= ' ' && c <= '~' && !'()' .includes(c) && c !== String.fromCharCode(92) ? c : '?')).join('')
+  const stream = `BT /F1 24 Tf 40 150 Td (${text}) Tj ET`
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    ['<< /Length ' + stream.length + ' >>', 'stream', stream, 'endstream'].join(nl), '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+  let pdf = '%PDF-1.4' + nl
+  const at = objs.map((o, i) => { const n = pdf.length; pdf += [(i + 1) + ' 0 obj', o, 'endobj', ''].join(nl); return n })
+  const xref = pdf.length
+  const table = ['xref', '0 ' + (objs.length + 1), '0000000000 65535 f ', ...at.map((n) => String(n).padStart(10, '0') + ' 00000 n ')]
+  return pdf + [...table, 'trailer', '<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>', 'startxref', xref, '%%EOF'].join(nl)
 }
 
 /** @param {MockOptions} [opts] @returns {Api} */
@@ -66,6 +80,10 @@ export function createMock (opts = {}) {
   const caps = new Map()
   /** @type {Set<string>} */
   const pins = new Set()
+  /** @type {string[]} */
+  const stars = [] // space + id, oldest first
+  /** @type {Map<string, Uint8Array>} what the editor saved, by entry id */
+  const texts = new Map()
   let minFree = 5e9
   let showHoldings = true
   /** @type {Array<{ id: string, name: string, current: boolean, online: boolean }>} */
@@ -283,6 +301,28 @@ export function createMock (opts = {}) {
   /** @param {Sp} [s] */
   const asSpace = (s = sps[0]) => ({ key: s.key, name: s.name, role: s.role, members: s.members.length, online: s.members.filter((m) => m.online).length, state: s.state })
 
+  /** Copies entries (folders deep) into a folder of a space: a taken name gets a number; a move removes the originals after. @param {string} space @param {string[]} ids @param {string} toSpace @param {string} folder @param {boolean} remove @returns {Promise<Entry[]>} */
+  async function copyTo (space, ids, toSpace, folder, remove) {
+    await tick()
+    const from = sp(space)
+    const to = sp(toSpace)
+    canWrite(to, folder)
+    if (!Array.isArray(ids) || !ids.length) throw new ApiError('INVALID_PARAMS')
+    /** @param {Entry} e @param {string} into @returns {Entry} */
+    const place = (e, into) => {
+      let name = e.name
+      for (let n = 2; kidsOf(to, into).some((x) => x.name === name); n++) name = e.name.replace(/(\.[^.]*)?$/, ` ${n}$1`)
+      const made = add(to, into, e.kind, name, e.kind === 'file' ? { holders: e.holders.map((h) => ({ ...h })) } : {})
+      if (e.kind === 'file') Object.assign(made, { size: e.size, mtime: e.mtime, hash: e.hash })
+      born(to, made)
+      for (const child of e.kind === 'folder' ? kidsOf(from, e.id) : []) place(child, made.id)
+      return made
+    }
+    const made = ids.map((i) => copy(place(entry(from, i), folder)))
+    emit('change', { space: toSpace })
+    if (remove) for (const i of ids) await api.remove(space, i)
+    return made
+  }
   /** A made entry has its first version now, not when the made-up data says. @param {Sp} s @param {Entry} e */
   const born = (s, e) => { s.versions.set(e.id, [{ ...versionsOf(s, e)[0], time: Date.now(), by: ME }]) }
 
@@ -424,6 +464,59 @@ export function createMock (opts = {}) {
       emit('change', { space })
       return copy(e)
     },
+    /** A text file for the editor: made-up text, kept in memory once saved. `hash` is the last version's, so a save from an older one is a conflict. */
+    async read (space, id) {
+      await tick()
+      const s = sp(space)
+      const e = entry(s, id)
+      if (e.kind !== 'file') throw new ApiError('INVALID_PARAMS')
+      if ((e.size ?? 0) > 5 * 1024 * 1024) throw new ApiError('TOO_LARGE', 'Larger than 5 MiB: open it with another app.')
+      // no TextEncoder: this file also runs in the Bare tests
+      const bytes = texts.get(e.id) ?? Uint8Array.from(unescape(encodeURIComponent(`# ${e.name}
+
+Made-up text for the demo.
+`)), (c) => c.charCodeAt(0))
+      const v = versionsOf(s, e)
+      return { bytes, hash: v[v.length - 1].hash ?? '', name: e.name, size: bytes.length }
+    },
+    async write (space, id, bytes, base) {
+      await tick()
+      const s = sp(space)
+      const e = entry(s, id)
+      canWrite(s, e.parent)
+      const v = versionsOf(s, e)
+      if (base && base !== v[v.length - 1].hash) throw new ApiError('CONFLICT', 'Someone else edited this meanwhile.')
+      texts.set(e.id, Uint8Array.from(bytes))
+      e.size = bytes.length
+      e.mtime = Date.now()
+      e.by = ME
+      const hash = 'w' + ++counter
+      record(s, e, ['edited'], { size: e.size, hash })
+      emit('change', { space })
+      return { hash }
+    },
+    /** The demo shows made-up bytes: a picture drawn from the name, a second of silence for audio, no video. */
+    async view (space, id) {
+      await tick()
+      const e = entry(sp(space), id)
+      if (e.kind !== 'file') throw new ApiError('INVALID_PARAMS')
+      const kind = fileKind(e.name)
+      if (kind === 'image') {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#ddd"/><text x="320" y="210" font-size="28" text-anchor="middle" font-family="monospace">${e.name.replace(/[<&>]/g, '')}</text></svg>`
+        return { url: 'data:image/svg+xml,' + encodeURIComponent(svg), type: 'image/svg+xml', name: e.name, size: e.size ?? 0 }
+      }
+      if (viewKind(e.name) === 'pdf') return { url: 'data:application/pdf;base64,' + btoa(madePdf(e.name)), type: 'application/pdf', name: e.name, size: e.size ?? 0 }
+      if (kind === 'audio') {
+        const rate = 8000
+        const pcm = rate // one second of 8-bit silence
+        const head = (/** @type {number} */ n) => String.fromCharCode(n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >> 24) & 255)
+        const wav = 'RIFF' + head(36 + pcm) + 'WAVEfmt ' + head(16) + '  ' + head(rate) + head(rate) + '  ' + 'data' + head(pcm) + ''.repeat(pcm)
+        return { url: 'data:audio/wav;base64,' + btoa(wav), type: 'audio/wav', name: e.name, size: wav.length }
+      }
+      throw new ApiError('NOT_SUPPORTED', 'The demo shows pictures and plays silence; the real app plays the file.')
+    },
+    async copy (space, ids, toSpace, folder) { return copyTo(space, ids, toSpace, folder, false) },
+    async moveTo (space, ids, toSpace, folder) { return copyTo(space, ids, toSpace, folder, true) },
     async remove (space, id) {
       await tick()
       const s = sp(space)
@@ -479,6 +572,7 @@ export function createMock (opts = {}) {
       return { path: '~/Downloads', count: all.length }
     },
     async cancel (id) { fetching.get(id)?.stop() },
+    async cancelAll () { const all = [...fetching.values()]; for (const f of all) f.stop(); return all.length },
     async addFiles (space, folder) { return api.drop(space, folder, [{ name: 'Photo 01.jpg', size: 3.1e6 }, { name: 'Notes.txt', size: 4200 }].map((f) => /** @type {File} */ (/** @type {unknown} */ (f)))) },
     async addFolder (space, folder) {
       await tick()
@@ -499,7 +593,7 @@ export function createMock (opts = {}) {
       let stopped = false
       if (importMs) fetching.set(id, { stop: () => { stopped = true } })
       let done = 0
-      const tell = (/** @type {string} */ phase, /** @type {File | null} */ f, /** @type {number} */ at, /** @type {number} */ n) => emit('progress', { space, id, phase, path: f?.name ?? '', done: at, size: f?.size ?? 0, all: { done, size, files: n, count: files.length } })
+      const tell = (/** @type {string} */ phase, /** @type {File | null} */ f, /** @type {number} */ at, /** @type {number} */ n) => emit('progress', { space, id, kind: 'import', to: s.name, phase, path: f?.name ?? '', done: at, size: f?.size ?? 0, all: { done, size, files: n, count: files.length } })
       /** @type {Entry[]} */
       const out = []
       try {
@@ -532,6 +626,24 @@ export function createMock (opts = {}) {
       await tick()
       const all = sps.filter((s) => s.state === 'ok').flatMap((s) => [...s.entries.values()].filter((e) => e.kind === 'file' && e.mtime).map((e) => ({ space: s.key, spaceName: s.name, entry: copy(e) })))
       return all.sort((a, b) => /** @type {number} */ (b.entry.mtime) - /** @type {number} */ (a.entry.mtime)).slice(0, limit)
+    },
+
+    async star (space, id, on = true) {
+      await tick()
+      entry(sp(space), id)
+      const k = space + ' ' + id
+      const at = stars.indexOf(k)
+      if (on && at === -1) stars.push(k)
+      if (!on && at !== -1) stars.splice(at, 1)
+      return true
+    },
+    async starred () {
+      await tick()
+      return stars.slice().reverse().map((k) => k.split(' ')).flatMap(([space, id]) => {
+        const s = sps.find((x) => x.key === space)
+        const e = s && s.state === 'ok' ? s.entries.get(id) : null
+        return s && e ? [{ space, spaceName: s.name, entry: copy(e) }] : []
+      })
     },
 
     async members (space, folder) {
@@ -662,6 +774,10 @@ export function createMock (opts = {}) {
       const heldBytes = sps.reduce((n, s) => n + [...s.entries.values()].filter(onDevice).reduce((m, e) => m + (e.size ?? 0), 0), 0)
       return { free: 284e9, total: 500e9, held: heldBytes }
     },
+    // nobody else edits in the preview: a room of one
+    async collabJoin () { await tick(); return { device: 'mock-device' } },
+    async collabLeave () { return true },
+    async collabSend () { return 0 },
     async bandwidth () { return { ...meter } },
     on (event, fn) {
       const list = listeners.get(event) ?? []

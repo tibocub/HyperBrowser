@@ -21,7 +21,7 @@ const preset = path.resolve(arg('--preset', path.join(ROOT, 'shell', 'preset.jso
 const app = path.join(out, 'app')
 const vendor = path.join(out, 'vendor')
 const cache = path.join(out, 'cache')
-const SKIP = new Set(['.git', '.claude', '.specify', '.github', 'node_modules', 'test', 'tests', 'docs', 'specs', 'perf', 'bench', 'examples', 'out', 'tmp', '.data'])
+const SKIP = new Set(['.git', '.claude', '.specify', '.github', 'node_modules', 'test', 'tests', 'docs', 'specs', 'perf', 'bench', 'examples', 'out', 'tmp', '.data', 'target'])
 /** @type {string[] | undefined} */
 const TARGET = /** @type {Record<string, string[]>} */ ({ win32: ['--win', 'dir'], linux: ['--linux', 'AppImage'], darwin: ['--mac', 'zip'] })[process.platform]
 const ELECTRON = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules', 'electron', 'package.json'), 'utf-8')).version
@@ -74,6 +74,8 @@ if (appsFrom) {
   for (const a of await bundleApps(path.resolve(appsFrom), path.join(app, 'apps'), presets)) console.log('bundled ' + a.id + ': ' + a.key)
 }
 vendorOf(ROOT)
+// swarmwire's native hasher (CI's native workflow, or `npm run build:native` there): without it hashing runs in JavaScript, ~30x slower
+if (!fs.existsSync(path.join(vendor, 'swarmwire', 'native', 'prebuilds', process.platform + '-' + process.arch, 'swarmwire-native.node'))) throw new Error('no swarmwire native/prebuilds/' + process.platform + '-' + process.arch + ': run npm run fetch:native in swarmwire')
 /** @type {Record<string, string>} */
 const dependencies = {}
 for (const [name, spec] of Object.entries(pkg.dependencies)) {
