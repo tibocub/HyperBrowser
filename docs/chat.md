@@ -1,6 +1,6 @@
 # Contacts and Chat
 
-`sites/contacts` and `sites/chat` are HyperBrowser's apps for friends and private conversations. What people
+`sites/contacts` and `sites/chat` are Hyperscape's apps for friends and private conversations. What people
 see and do: `sites/home/friends.hmd`. Design: `specs/013-contacts-chat/`.
 
 ## Publishing them
@@ -22,13 +22,13 @@ owner opens it. A new `site.json` (new watches, for example) reaches people only
 ## How it works
 
 - **Contacts live in the engine** (`engine/contacts.js`), in the person's settings, so every device of theirs
-  has them: `hyperbrowser/contacts` (`{ [identity]: { name, state, chat, link?, delivered?, named?, at } }`),
-  `hyperbrowser/contact-links`, `hyperbrowser/findable`, and SwarmFS's `name` (the person's name, one for all
+  has them: `hyperscape/contacts` (`{ [identity]: { name, state, chat, link?, delivered?, named?, at } }`),
+  `hyperscape/contact-links`, `hyperscape/findable`, and SwarmFS's `name` (the person's name, one for all
   apps).
 - **A request is a conversation.** The sender's engine makes a private instance of Chat
   (`createSite({ private: true })`), writes its `profile` (name) there, keeps a one-use member invite, and sends
   it either over the DHT or as a contact link. Over the DHT, the topic is
-  `hash('hyperbrowser/contacts/1/' + identity)` on the engine's own Hyperswarm: the recipient's devices announce
+  `hash('hyperscape/contacts/1/' + identity)` on the engine's own Hyperswarm: the recipient's devices announce
   it while "findable", and the sender looks it up every 15 s until delivered. The receiver reads who sent it from
   the invite's signature (`hypergraph/lib/invites.js`), never from the message.
 - **Accepting** joins the conversation (`joinInstance`, refused unless it is a Chat instance). The sender's watch
@@ -52,7 +52,7 @@ owner opens it. A new `site.json` (new watches, for example) reaches people only
   opened with Enter or Space. Its content floats under it and moves nothing; a click outside or Escape closes it.
 - **Long words** (an `hg:` link) wrap anywhere, in messages, names and the conversation list, rather than widen
   the page.
-- No stylesheet in either app: they use HyperBrowser's default theme.
+- No stylesheet in either app: they use Hyperscape's default theme.
 
 ## Notifications
 
@@ -71,7 +71,7 @@ direct conversation with two extra fields on Chat's `message` type:
 
 Its `text` is `Join my circle "<name>": <link>`, so an older Chat shows the plain link. The current Chat shows an
 **Accept <sender>'s invitation to "<name>"** button instead, which calls `hyper.circles.join(link, name)`:
-HyperBrowser's own question, never a join by the page. A conversation whose owner hasn't opened the current Chat
+Hyperscape's own question, never a join by the page. A conversation whose owner hasn't opened the current Chat
 yet still has the old `message` type and refuses the new fields; the engine then writes the text only.
 
 Chat's `invite` type (group invites) isn't reused for this: an older Chat would join a circle's link as a group

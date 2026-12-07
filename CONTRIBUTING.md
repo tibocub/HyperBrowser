@@ -2,7 +2,7 @@
 
 ## Set up
 
-You need Node 22 or newer and git. HyperBrowser uses sibling checkouts as `file:` dependencies, so clone them
+You need Node 22 or newer and git. Hyperscape uses sibling checkouts as `file:` dependencies, so clone them
 side by side in one folder:
 
 ```
@@ -10,7 +10,7 @@ P2P/
   swarmwire/   hypergraph/   SwarmFS/   hyperDNS/   HyperMD/   HyperBrowser/
 ```
 
-Run `npm install` in each, in that order, then `npm start` in `HyperBrowser`. The [README](README.md) has the
+Run `npm install` in each, in that order, then `npm start` in `Hyperscape`. The [README](README.md) has the
 big picture; [docs/](docs/README.md) explains each part.
 
 `npm run typecheck` reads the siblings' own types: run `npm run types` in each of them too (they build
@@ -72,7 +72,7 @@ sudo chown root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 nod
 2. Keep the change to one thing. A new feature usually starts as a spec in `specs/` (see the existing ones).
 3. Add or update a test next to the ones for that part (`test/`, or the self-test in `shell/main.js` for
    anything only a real window shows).
-4. Update the doc in `docs/` that describes the part, and `sites/home` if people using HyperBrowser see it.
+4. Update the doc in `docs/` that describes the part, and `sites/home` if people using Hyperscape see it.
 5. Run the test commands above; all must pass, `npm run typecheck` included.
 6. Open a pull request saying what changed and why.
 

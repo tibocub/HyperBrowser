@@ -1,12 +1,12 @@
-# The HyperBrowser helper (docs/helper.md), installed by scripts/helper-install.sh.
+# The Hyperscape helper (docs/helper.md), installed by scripts/helper-install.sh.
 [Unit]
-Description=HyperBrowser helper: keeps circles and the official apps online
+Description=Hyperscape helper: keeps circles and the official apps online
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=hyperbrowser
-WorkingDirectory=/opt/hyperbrowser/HyperBrowser
+User=hyperscape
+WorkingDirectory=/opt/hyperscape/Hyperscape
 ExecStart=/usr/bin/env node engine/cli.js helper
 Restart=on-failure
 RestartSec=10
@@ -14,7 +14,7 @@ RestartSec=10
 TimeoutStopSec=60
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/var/lib/hyperbrowser
+ReadWritePaths=/var/lib/hyperscape
 PrivateTmp=true
 
 [Install]

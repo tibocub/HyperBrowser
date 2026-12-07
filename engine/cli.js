@@ -15,21 +15,21 @@ const USAGE = `usage:
   publish <folder>   publish a site folder (made the first time; same key after), then stay online
   open <key>         open a site by its key (or an hg: link), then stay online
   helper             the always-on helper (docs/helper.md): its config file, circles, apps; until stopped
-  purge              list HyperBrowser's data on this computer (all of it: identities, sessions, caches), then
+  purge              list Hyperscape's data on this computer (all of it: identities, sessions, caches), then
                      --yes deletes it; --helper: the helper's instead, but its I2P key and config (--all: those too)
-options: --dir <engine folder> (default ~/.hyperbrowser)  --bootstrap host:port,...  --once
+options: --dir <engine folder> (default ~/.hyperscape)  --bootstrap host:port,...  --once
   --invite member|admin   (publish) then print a one-use invite link to the site (an invite-only site's way in)
   --instance <name>       (publish) an app's instance owned by this engine: made once, the same one after;
                           the app's \`official\` record names it if the app has that type; --invite is then to it
   --new                   (publish) a fresh site for this folder, with a new key; the folder's old site is left
-  --config <file>         (helper, purge --helper) default ~/.config/hyperbrowser-helper.conf; --join hg:... (repeatable) a circle invite`
+  --config <file>         (helper, purge --helper) default ~/.config/hyperscape-helper.conf; --join hg:... (repeatable) a circle invite`
 
 /**
  * @type {{ dir: string, dirGiven: boolean, bootstrap: Array<{ host: string, port: number }> | undefined, once: boolean,
  *   invite: string | null, instance: string | null, fresh: boolean, config: string | null, join: string[],
  *   helper: boolean, all: boolean, yes: boolean }}
  */
-const opts = { dir: path.join(os.homedir(), '.hyperbrowser'), dirGiven: false, bootstrap: undefined, once: false, invite: null, instance: null, fresh: false, config: null, join: [], helper: false, all: false, yes: false }
+const opts = { dir: path.join(os.homedir(), '.hyperscape'), dirGiven: false, bootstrap: undefined, once: false, invite: null, instance: null, fresh: false, config: null, join: [], helper: false, all: false, yes: false }
 const args = []
 const argv = process.argv.slice(2)
 for (let i = 0; i < argv.length; i++) {
@@ -133,7 +133,7 @@ async function runHelper () {
   const addon = new URL(`../router/prebuilds/${process.platform}-${process.arch}/i2pd.node`, import.meta.url) // not in git
   const hasAddon = fs.existsSync(addon)
   if (config.i2p === 'on' && !hasAddon) console.log(`i2p: off, no router addon at ${fileURLToPath(addon)} (docs/helper.md)`)
-  const router = config.i2p === 'on' && hasAddon && !process.env.HYPERBROWSER_NO_I2P ? await startRouter(config.dir, config.port) : null // tests: no router
+  const router = config.i2p === 'on' && hasAddon && !process.env.HYPERSCAPE_NO_I2P ? await startRouter(config.dir, config.port) : null // tests: no router
   const i2p = router ? { transport: 'dual', sam: { port: router.port, node: true, bootstrap: shippedNodes() } } : {}
   await rpc.request('init', { dir: config.dir, bootstrap: opts.bootstrap, ...i2p })
   console.log(`helper ${(await rpc.request('contacts.me')).identity} in ${config.dir}`)

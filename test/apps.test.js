@@ -10,7 +10,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 test('apps:publish writes the apps\' keys into preset.json, a rerun changes nothing', async (t) => {
   const e = await engine(t)
   const preset = path.join(tmpDir(t, 'preset'), 'preset.json')
-  const before = [{ id: 'preset:hb', key: 'k'.repeat(52), title: 'HyperBrowser', glyph: 'hb', kind: 'installed' }, { id: 'preset:forum', title: 'Forum', kind: 'installed' }, { id: 'preset:chat', title: 'Chat', glyph: 'site', kind: 'installed' }]
+  const before = [{ id: 'preset:hb', key: 'k'.repeat(52), title: 'Hyperscape', glyph: 'hb', kind: 'installed' }, { id: 'preset:forum', title: 'Forum', kind: 'installed' }, { id: 'preset:chat', title: 'Chat', glyph: 'site', kind: 'installed' }]
   fs.writeFileSync(preset, JSON.stringify(before))
   const apps = APPS.filter((a) => a.id === 'preset:forum' || a.id === 'preset:chat') // out/home is built by home:build
   const changed = await publishApps(e.rpc, { root: ROOT, preset, apps })

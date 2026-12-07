@@ -1,5 +1,5 @@
 // Windows: the install is a folder that can't be renamed while it runs, so the new one downloads beside it
-// (<folder>.update\) and main.js swaps them once HyperBrowser quits. Linux, macOS: swapped right away.
+// (<folder>.update\) and main.js swaps them once Hyperscape quits. Linux, macOS: swapped right away.
 /* global Bare */
 import PearRuntime from 'pear-runtime'
 import Corestore from 'corestore'

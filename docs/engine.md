@@ -25,7 +25,7 @@ engine directly: the shell checks every call first ([shell.md](shell.md)). What 
 ## Live rooms
 
 `engine/live.js`: `site.on { event: 'room:<name>' }` joins (events come as `event`), `site.off` leaves, `site.call
-{ method: 'room.send' }` sends. One Protomux protocol per space (`space.addProtocol('hyperbrowser/live')`).
+{ method: 'room.send' }` sends. One Protomux protocol per space (`space.addProtocol('hyperscape/live')`).
 
 ## Command line
 
@@ -36,21 +36,21 @@ node engine/cli.js helper [--config <file>] [--dir <folder>] [--join hg:…]
 ```
 
 The same commands run on Bare: `bare engine/cli.js …` (`npx bare` from this repo). The engine folder defaults
-to `~/.hyperbrowser`.
+to `~/.hyperscape`.
 
 ### publish
 
 A site is a folder with a `site.json` and its pages ([site-api.md](site-api.md) has every field):
 
 ```json
-{ "title": "HyperBrowser", "entry": "index.html", "icon": "icon.png", "permissions": [] }
+{ "title": "Hyperscape", "entry": "index.html", "icon": "icon.png", "permissions": [] }
 ```
 
 `publish` prints `key: …` and stays online: visitors read the site from you while it runs, and edits you make in
 the folder reach them. The same folder in the same engine folder always gets the same key, so keep both.
 
 - `--invite member|admin`: prints a one-use invite link (`hg:…`) after the key, for a dynamic site. Pasted into
-  HyperBrowser's address bar, it lets that HyperBrowser in with that role.
+  Hyperscape's address bar, it lets that Hyperscape in with that role.
 - `--instance "<name>"`: also makes an instance of the app owned by the publisher (the first time; the same one
   after), and prints its key. If the app declares an `official` type, the instance is recorded there.
 - `--new`: gives the folder a fresh site with a new key and leaves the old one.
@@ -72,7 +72,7 @@ npm run apps:seed                   # the same from ../hyperbrowser-owner, stayi
 ```
 
 `apps:publish` builds the home site, then publishes every app listed in `scripts/apps.js` (home, the forum with
-its "HyperBrowser" instance, Apps, Chat, Contacts, the IDE, Files) from that engine folder. It then:
+its "Hyperscape" instance, Apps, Chat, Contacts, the IDE, Files) from that engine folder. It then:
 
 - writes their keys into `shell/preset.json` (only the `key` fields; for the forum, its instance's key);
 - lists each app in the Apps store as an `app` record, from its `site.json` `title`, `description` and icon;
@@ -130,7 +130,7 @@ hypergraph pairs devices; the engine passes it through.
   phrase over the pairing connection.
 - What follows the person on every device: the spaces any device created or joined, roles in them, and the
   settings: answers to "use your identity?", sites' own data (`hyper.mine`), apps' instance lists, and the
-  installed sites (`hyperbrowser/installed/<key>`). SwarmFS's "kept" flag stays per device, so each device keeps
+  installed sites (`hyperscape/installed/<key>`). SwarmFS's "kept" flag stays per device, so each device keeps
   the files itself.
 - `devices.remove`: what that device does from then on counts for nobody (`DEVICE_REMOVED` on it). It needs the
   recovery phrase: plain on this device until protected with `devices.protect`, then behind the password.
@@ -173,9 +173,9 @@ never timestamps.
 - **This device**: `<engine dir>/notifications.json` holds `cursors` (one per place), `items` (the latest 200)
   and `dots`. It is saved only when something changed, atomically (temp file, rename), after the items were
   told: a crash may repeat one, never lose one.
-- **The person's settings** (all devices): `hyperbrowser/permissions` (the answer),
-  `hyperbrowser/notify/app/<app>` (`{ title, watches, hide }`), `notify/mute/<place>`, `notify/read/<place>`
-  (`{ [log, 16 hex]: next unread seq }`, 64 logs at most), and `hyperbrowser/notify/follow/<app>` (at most 100
+- **The person's settings** (all devices): `hyperscape/permissions` (the answer),
+  `hyperscape/notify/app/<app>` (`{ title, watches, hide }`), `notify/mute/<place>`, `notify/read/<place>`
+  (`{ [log, 16 hex]: next unread seq }`, 64 logs at most), and `hyperscape/notify/follow/<app>` (at most 100
   per app).
 - **Dots**: a watch with `"show": "dot"` only sets the place's dot, cleared by `notify.read`.
 - **Follows**: watches added at runtime with a `place`, `where` and `by`, checked by `manifest.js`
@@ -222,7 +222,7 @@ The `circles` event fires 300 ms after a change: read the list again.
 - `share` and `used` are a member's bytes across all their circles (null when not holding or not reported).
   `total` is the circle's shares ÷ 5, null while none is known. The window's wording is in `shell/model.js`
   (`storageText`, `totalText`).
-- **The list** is the setting `hyperbrowser/circles` (`{ [key]: true }`), written on create, join and leave,
+- **The list** is the setting `hyperscape/circles` (`{ [key]: true }`), written on create, join and leave,
   because `hg.spaces()` can't tell which spaces are circles until they are open.
 - **Holding** runs while the engine runs. The first circle made or joined turns it on at 1 GB, unless the person
   set it before on this device (`<engine dir>/circles.json` `set`) or the disk lacks room.
@@ -232,7 +232,7 @@ The `circles` event fires 300 ms after a change: read the list again.
 - **Rename**: hypergraph has no rename, so a `circle-name` record (`{ name }`) declared on the circle at
   create. The latest by a current owner or admin wins, else the name it was made with.
 - **Share full**: checked every 30 s and after `holding.set`. The person is told once when what is held reaches
-  the share (an item from app and place `hyperbrowser`), and again only after it went under 90%
+  the share (an item from app and place `hyperscape`), and again only after it went under 90%
   (`circles.json` `full`).
 
 ## Seeding
@@ -319,12 +319,12 @@ for the events). Design: `specs/038-files-api/spec.md`.
 `projects` permission. Design: `specs/024-site-files/plan.md`.
 
 - **A project** is a private SwarmFS files space linked both ways to a folder under `init { projects }` (the
-  shell passes `Documents/HyperBrowser`; default `<engine dir>/projects`). The person's list is the setting
-  `hyperbrowser/projects` (`{ [space key]: { name } }`); each device links the projects it holds to a folder of
+  shell passes `Documents/Hyperscape`; default `<engine dir>/projects`). The person's list is the setting
+  `hyperscape/projects` (`{ [space key]: { name } }`); each device links the projects it holds to a folder of
   its own, on start and on `spaces` and `settings` events. `leave` writes `{ left: true }` there, so the
   person's other devices leave too. `.swarmfsignore` gets `.git/` and `node_modules/` before every link.
 - **Paths**: a page reaches only what the project syncs (`inside()`): never `.git`, `node_modules` or ignored
-  paths, in any case; `.hyperbrowser.json` is read-only. Windows short names (`GIT~1`) are refused, and the
+  paths, in any case; `.hyperscape.json` is read-only. Windows short names (`GIT~1`) are refused, and the
   checks run again on the path as the disk resolves it (native realpath), so a link inside the project to `.git`
   is refused too. `remove` walks a folder itself: ignored paths stay, links are unlinked, never followed.
 - **Built pages**: `projects.build` writes them to `<engine dir>/builds/<project key>/`, never into the project.

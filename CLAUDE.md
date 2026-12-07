@@ -1,4 +1,4 @@
-# HyperBrowser: guide for contributors and agents
+# Hyperscape: guide for contributors and agents
 
 A P2P browser: an Electron shell (`shell/`), an engine on Bare and Node (`engine/`), and the official apps as
 sites (`sites/`). Start with [README.md](README.md); setup and workflow: [CONTRIBUTING.md](CONTRIBUTING.md).

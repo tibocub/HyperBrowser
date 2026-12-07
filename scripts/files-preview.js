@@ -1,6 +1,6 @@
 // Serves the repository folder over http so the Files app (sites/files) opens in any browser, on its mock data:
 //   node scripts/files-preview.js [port]   then open http://localhost:<port>/scripts/files-preview.html#files
-// Read only, local host only; the page links shell/ui/theme.css because only HyperBrowser injects it.
+// Read only, local host only; the page links shell/ui/theme.css because only Hyperscape injects it.
 import http from 'http'
 import fs from 'fs'
 import path from 'path'

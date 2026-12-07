@@ -6,7 +6,7 @@ import crypto from 'hypercore-crypto'
 import FramedStream from 'framed-stream'
 import b4a from 'b4a'
 
-const TOPIC = crypto.hash(b4a.from('hyperbrowser/i2p-reseed'))
+const TOPIC = crypto.hash(b4a.from('hyperscape/i2p-reseed'))
 const MAX_RECORDS = 100
 const MAX_RECORD = 4096 // a router record is ~1 KB
 const MAX_NODES = 64

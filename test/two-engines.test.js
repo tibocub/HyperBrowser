@@ -77,14 +77,14 @@ test('publish --instance: the app\'s instance, made once; its invite opens the a
   const folder = siteFolder(t, { manifest: { title: 'App', permissions: ['space'], types: { official: { fields: { instance: 'string' }, put: { permission: 'decide' } } } } })
   const net = boot(await bootstrap(t))
   const dir = tmpDir(t, 'owner')
-  const first = cli(t, ['publish', folder, '--dir', dir, '--bootstrap', net, '--instance', 'HyperBrowser', '--invite', 'admin', '--once'])
+  const first = cli(t, ['publish', folder, '--dir', dir, '--bootstrap', net, '--instance', 'Hyperscape', '--invite', 'admin', '--once'])
   t.is(await within(first.exited, 60000, 'timeout'), 0, first.out.text.trim())
   const key = /key: ([a-z0-9]{52})/.exec(first.out.text)?.[1]
   const instance = /instance: ([a-z0-9]{52}) \(created\)/.exec(first.out.text)?.[1]
   const link = /invite \(admin, one use, to the instance\): (hg:\S+)/.exec(first.out.text)?.[1]
   t.ok(key && instance && link, first.out.text.trim())
 
-  const again = cli(t, ['publish', folder, '--dir', dir, '--bootstrap', net, '--instance', 'HyperBrowser', '--invite', 'admin'])
+  const again = cli(t, ['publish', folder, '--dir', dir, '--bootstrap', net, '--instance', 'Hyperscape', '--invite', 'admin'])
   t.ok(await eventually(() => new RegExp(`instance: ${instance}\\r?\\n`).test(again.out.text), 60000, 100), 'the same instance the second time: ' + again.out.text.trim()) // Bare prints \r\n on Windows
   await eventually(() => again.out.text.includes('online'), 60000, 100)
 

@@ -24,10 +24,10 @@ npm start [-- --open <key>] [-- --dir <engine folder>]
 
 ## The window
 
-The window has no OS frame and no menu bar: two bars drawn by HyperBrowser itself (a site only ever draws
+The window has no OS frame and no menu bar: two bars drawn by Hyperscape itself (a site only ever draws
 below them):
 
-- **The top bar** is the window's title bar: "HyperBrowser ▾" ("HyperBrowser · <name> ▾" with two identities or more: the
+- **The top bar** is the window's title bar: "Hyperscape ▾" ("Hyperscape · <name> ▾" with two identities or more: the
   open identity, switching and managing them ([Identities](#identities-several-people-on-one-computer)), installed sites, open a site by
   key, your devices, the look: system, light or dark, and the accent, and what closing the window does), then **the tabs** as a taskbar, `+` right after the
   last tab (goes to the desktop with the address ready), empty space, and the window's buttons (minimize,
@@ -61,9 +61,9 @@ it gets goes through the engine. `views.js` sets up each site's session:
 | any request: `fetch`, XHR, `<img>`, CSS `url()` and `@import`, fonts, media, `<object>`, iframes, forms, `<meta refresh>`, `sendBeacon`, `<a ping>`, `EventSource`, WebSocket, WebTransport, workers, `rel=prefetch`/`preload` | `webRequest` cancels every URL outside the site's origin; the CSP (`default-src 'self'`) blocks most before |
 | WebRTC: STUN over UDP | `setWebRTCIPHandlingPolicy('disable_non_proxied_udp')`: no UDP |
 | WebRTC: TURN over TCP | the session's proxy is `127.0.0.1:1` (nobody listens), loopback included |
-| a name lookup: `<link rel=dns-prefetch>`, STUN or TURN by name, proxy auto-detection (WPAD) | `resolveNoNames()`: Chromium resolves no name at all (`--host-resolver-rules=MAP * ~NOTFOUND`); HyperBrowser needs none, the engine has its own network |
+| a name lookup: `<link rel=dns-prefetch>`, STUN or TURN by name, proxy auto-detection (WPAD) | `resolveNoNames()`: Chromium resolves no name at all (`--host-resolver-rules=MAP * ~NOTFOUND`); Hyperscape needs none, the engine has its own network |
 | spellcheck dictionaries (Linux downloads them from Google) | the spellchecker is off in site sessions |
-| pop-ups, leaving the site, permissions (geolocation, camera…) | denied, except pointer lock (games: Chromium asks for a click, Escape gives the mouse back) and full screen (the person is asked, once per site until HyperBrowser quits; Escape leaves; a page may then keep Escape for itself with `navigator.keyboard.lock`, and holding it 1.5 s still leaves; a refused request never settles in Electron). A folder picked with `showDirectoryPicker` asks the person too: remembered per identity (`shell-…-folders.json`) because Chromium can't ask again by itself, listed in Configuration with Remove; never a folder holding HyperBrowser's data or inside it (`shell/folders.js`) |
+| pop-ups, leaving the site, permissions (geolocation, camera…) | denied, except pointer lock (games: Chromium asks for a click, Escape gives the mouse back) and full screen (the person is asked, once per site until Hyperscape quits; Escape leaves; a page may then keep Escape for itself with `navigator.keyboard.lock`, and holding it 1.5 s still leaves; a refused request never settles in Electron). A folder picked with `showDirectoryPicker` asks the person too: remembered per identity (`shell-…-folders.json`) because Chromium can't ask again by itself, listed in Configuration with Remove; never a folder holding Hyperscape's data or inside it (`shell/folders.js`) |
 
 Pages are served cross-origin isolated (COOP `same-origin`, COEP `require-corp`), so WebAssembly threads work.
 
@@ -79,13 +79,13 @@ listeners (TCP, UDP, a local DNS) and Chromium's net log. With the guards, nothi
 Each site's icon (from its `site.json`), its title under it.
 
 - **Installed** (solid frame, shadow): every page and upload kept on this device, never evicted, and served
-  to others whenever HyperBrowser runs, with or without a tab open. Remembered across restarts. An install
+  to others whenever Hyperscape runs, with or without a tab open. Remembered across restarts. An install
   that couldn't be done (the site unreachable) is tried again at the next launch.
 - **Bookmark** (dotted frame): cached and evicted as usual. The toolbar's bookmark button adds or removes one.
   Making an installed site a bookmark, or removing its icon, hands its files back to the cache.
 - **Who serves what**: your installed sites and your own published sites, always. Any other site (a
   bookmark, or one you only visited) only while a tab shows it, and for 5 minutes after you close its last
-  tab; then HyperBrowser stops serving it (and at the next launch, it isn't served at all). Its files stay
+  tab; then Hyperscape stops serving it (and at the next launch, it isn't served at all). Its files stay
   in the cache: opening it again reuses them, but needs someone serving it online to find it.
 - Double-click (or Enter) opens; right-click: open, install or bookmark, remove; drag to another cell.
 - Preset: the official site, the forum, Apps, Chat and Contacts; until their keys are published they say "not
@@ -95,16 +95,16 @@ Each site's icon (from its `site.json`), its title under it.
 
 Apps (`sites/apps`) is an ordinary site: a list of apps, each with Install (or Open once installed). Its entries
 are `app` records only its owner and admins write (`npm run apps:publish` writes them from each app's
-`site.json`: see [engine.md](engine.md)). Installing goes through HyperBrowser (`hyper.apps`, [site-api.md](site-api.md)):
-a click on the page, then HyperBrowser's own question, "Install "<the app's title>"?", with its key. Yes is the
+`site.json`: see [engine.md](engine.md)). Installing goes through Hyperscape (`hyper.apps`, [site-api.md](site-api.md)):
+a click on the page, then Hyperscape's own question, "Install "<the app's title>"?", with its key. Yes is the
 same install as the desktop's right-click. Any site may ask the same way; none can install without both.
 
 The desktop, bookmarks and the look are kept in `shell.json` in the app's data folder
-(`%APPDATA%\HyperBrowser` on Windows), one per identity (`shell-<id>.json` for the ones made after Main).
+(`%APPDATA%\Hyperscape` on Windows), one per identity (`shell-<id>.json` for the ones made after Main).
 
 ## Notifications
 
-Apps you allow can tell you about new messages and mentions, even while they are closed, as long as HyperBrowser
+Apps you allow can tell you about new messages and mentions, even while they are closed, as long as Hyperscape
 runs (the tray counts). Quit fully and nothing arrives; at the next launch, one popup sums up what came meanwhile.
 
 - **The counter** (between the address bar and the peers): how many are unread. Click it: one row per conversation,
@@ -118,7 +118,7 @@ runs (the tray counts). Quit fully and nothing arrives; at the next launch, one 
 
 ## Configuration
 
-"HyperBrowser ▾" → **Configuration…**:
+"Hyperscape ▾" → **Configuration…**:
 
 - **Notifications**: per app **Allowed** / **Blocked** and **Hide text** (popups and the list say "New message");
   per conversation **Mute**.
@@ -133,16 +133,16 @@ each, in all your circles together), so a friend reads your message while your c
 read private ones; they see how many spaces each member has, their sizes, when they change, and the IP address.
 A circle is not a group chat: only a holding group.
 
-"HyperBrowser ▾" → **Configuration…** → **Circles**:
+"Hyperscape ▾" → **Configuration…** → **Circles**:
 
 - **Keeping copies** / **Off**: whether this computer keeps copies for your circles. It runs whenever
-  HyperBrowser runs (**Stay in the tray** keeps it going with the window closed; **Quit** stops everything): there is
+  Hyperscape runs (**Stay in the tray** keeps it going with the window closed; **Quit** stops everything): there is
   no pause, because **Off** deletes what this computer keeps (it asks first: "This deletes the X GB you keep for
   your circles"). The first circle you make or join turns it on at 1 GB, unless you chose before.
 - **Share (GB)**: how much it may keep, decimals allowed, at least 0.1; at most the disk's free space plus what it
   keeps now, minus 2 GB ("Only X GB free on this disk"). Lowering it below what is kept asks first ("Y GB will be
   dropped now, oldest first"). "You hold X of Y GB" says where it stands. When the share is full, the oldest copies
-  go first and HyperBrowser notifies you once (again only after it went under 90%).
+  go first and Hyperscape notifies you once (again only after it went under 90%).
 - **Your circles…** opens the circles window: each circle with its members and how many hold. **Create a circle**
   (a name). The first circle made or joined shows a notice once (what it costs, what holders see, and that members see each computer's share and how much it holds): **OK** goes
   on, **Not now** makes or joins nothing. **Join with a link…** (next to Create a circle): paste the link
@@ -163,7 +163,7 @@ A circle is not a group chat: only a holding group.
   when no admin is left to invite people).
 - **Inviting a friend**: Contacts → the friend's **…** (a button; its menu floats under it) → **Invite to
   "<circle>"**, or the circles window's **Invite contacts…**, posts an **Accept <you>'s invitation to "<circle>"**
-  button in your Chat conversation with them. Their click opens HyperBrowser's own question (or the notice, the
+  button in your Chat conversation with them. Their click opens Hyperscape's own question (or the notice, the
   first time); a page can never join a circle by itself. A used or expired link says "This invite was already
   used or has expired"; a full circle, "This circle is full (50)".
 - In Chat and Forum: "Kept by N of 5 copies, M online" in a conversation's or private board's **…**, a warning
@@ -171,7 +171,7 @@ A circle is not a group chat: only a holding group.
 
 ## Devices: one identity on two computers
 
-"HyperBrowser ▾" → **Configuration…** → **Your devices…**: this computer and your other devices, one identity.
+"Hyperscape ▾" → **Configuration…** → **Your devices…**: this computer and your other devices, one identity.
 
 - **Add a device** (on the computer already set up): a code (about 100 letters), valid once, for 10 minutes.
   **Copy** it and send it to yourself (mail, a chat), or type it.
@@ -182,10 +182,10 @@ A circle is not a group chat: only a holding group.
 - **What doesn't follow**: bookmarks, the look and the tray choice stay per computer.
 - **This computer's own identity is replaced** (the open one, with [identities](#identities-several-people-on-one-computer)):
   its engine folder (`engine`, or `identity-<id>`) is renamed `<that folder>-before-join-<date>` in the
-  data folder (`%APPDATA%\HyperBrowser` on Windows, `~/.config/HyperBrowser` on Linux); nothing is deleted.
+  data folder (`%APPDATA%\Hyperscape` on Windows, `~/.config/Hyperscape` on Linux); nothing is deleted.
   The window warns first, and lists the sites that identity owns: nobody updates them from here any more.
-  **To switch back**: quit HyperBrowser (tray → Quit), rename `engine` to anything, rename the
-  `engine-before-join-…` folder to `engine`, start HyperBrowser.
+  **To switch back**: quit Hyperscape (tray → Quit), rename `engine` to anything, rename the
+  `engine-before-join-…` folder to `engine`, start Hyperscape.
 - A failed join (bad or expired code, the other computer offline): the old folder is put back, nothing changes.
 - **Remove** (next to another device): for a lost or given-away computer. What it does from then on counts for
   nobody; that computer's Devices window says it was removed.
@@ -198,12 +198,12 @@ A circle is not a group chat: only a holding group.
 
 ## Identities: several people on one computer
 
-Each identity is a whole HyperBrowser of its own: identity key, device key (also the swarm key pair), personal
+Each identity is a whole Hyperscape of its own: identity key, device key (also the swarm key pair), personal
 space, contacts, circles, held data, its own copies of the official apps, its desktop and bookmarks (`shell.json`),
 its sites' storage. Nothing is shared, so what someone does under one can't be linked to another by its keys or
 data. One is open at a time.
 
-"HyperBrowser ▾": the first row is the open identity's name; under it **Switch to <name>** for each other one, then
+"Hyperscape ▾": the first row is the open identity's name; under it **Switch to <name>** for each other one, then
 **New identity…** and **Manage identities…** (the Identities window):
 
 - the warning: "Identities share your IP address unless you use Tor (coming soon); people you meet under two
@@ -244,7 +244,7 @@ that identity is still running, this one is simply a second device of the same p
 device from the identity key): both keep working, and either can remove the other with the phrase. Restoring a
 phrase that is already an identity on this computer makes a second entry of the same person; it isn't refused.
 
-**On disk** (`identities.js`), in the data folder (`%APPDATA%\HyperBrowser` on Windows):
+**On disk** (`identities.js`), in the data folder (`%APPDATA%\Hyperscape` on Windows):
 
 | | Main (from before identities) | another identity |
 |---|---|---|
@@ -263,14 +263,14 @@ the site session folders; a session opened since launch keeps its folder locked,
 neither listed nor with a folder). `--dir <folder>` keeps its identities beside it, in `<folder>-identities`; the
 self-test and frame check in their own folder each run.
 
-`npm run purge -- --yes` deletes the whole data folder, every identity, while HyperBrowser is closed: the way to start
+`npm run purge -- --yes` deletes the whole data folder, every identity, while Hyperscape is closed: the way to start
 over until data formats are migrated ([helper.md](helper.md#purge)).
 
 **What still links identities**: the IP address (until Tor mode, one circuit per identity); being online at the same
 moments (one at a time helps, switching back and forth doesn't hide it); a circle or holder they both use; people
 who meet both; writing style. **Not hidden on this computer**: anyone with it sees the list, the folders and the
 recovery phrases (a file in each folder, unless protected). The vault comes later. The IDE's project folders share
-`Documents/HyperBrowser`. `hyperbrowser.log` names no identity.
+`Documents/Hyperscape`. `hyperscape.log` names no identity.
 
 Disk: a new identity's engine folder is about 2 MB, plus the official apps it imports from a packaged build's
 bundle (1.7 MB of sources), plus about 2 to 3 MB of Chromium files per site it opens.
@@ -281,22 +281,22 @@ restoring: the same identity key, a bad phrase leaving no entry or folder, the w
 
 ## The tray
 
-Closing the window doesn't quit: HyperBrowser stays in the tray (Windows: the notification area, by the
+Closing the window doesn't quit: Hyperscape stays in the tray (Windows: the notification area, by the
 clock) and keeps serving your installed sites, your own sites and the forums you joined. The first time, a
 notice says so. The tray icon (right-click) has:
 
-- **Open HyperBrowser** (a click on the icon does it too): the window comes back as you left it, tabs open.
+- **Open Hyperscape** (a click on the icon does it too): the window comes back as you left it, tabs open.
 - **hosting 3 sites**: how many sites this computer serves right now.
 - **Quit**: stops everything.
 
 Tabs left open while the window is hidden keep running, and their sites keep being served; close a tab to let
 its site go after the usual 5 minutes.
 
-To turn the tray off: "HyperBrowser ▾" → **Configuration…** → **When the window closes** → **Quit**. Closing the window then quits
-HyperBrowser, as before. **Stay in the tray** turns it back on.
+To turn the tray off: "Hyperscape ▾" → **Configuration…** → **When the window closes** → **Quit**. Closing the window then quits
+Hyperscape, as before. **Stay in the tray** turns it back on.
 
-Launching HyperBrowser while it already runs shows the running one's window: one HyperBrowser per data
-folder (one started with `--dir <another folder>` is another HyperBrowser, for testing with two peers).
+Launching Hyperscape while it already runs shows the running one's window: one Hyperscape per data
+folder (one started with `--dir <another folder>` is another Hyperscape, for testing with two peers).
 
 ## Keys
 
@@ -314,10 +314,10 @@ folder (one started with `--dir <another folder>` is another HyperBrowser, for t
 
 ## The look
 
-"HyperBrowser ▾" → Look: **System** follows Windows' light or dark setting, **Light** and **Dark** force one.
+"Hyperscape ▾" → Look: **System** follows Windows' light or dark setting, **Light** and **Dark** force one.
 It applies to the window and to every site (a site's `prefers-color-scheme`), at once, without a reload.
 
-A site page with no stylesheet of its own gets HyperBrowser's default theme (`shell/ui/theme.css`): the
+A site page with no stylesheet of its own gets Hyperscape's default theme (`shell/ui/theme.css`): the
 official site's fonts, colours and dithered background. Sites with their own CSS keep their look.
 
 ## Icons: where they are, how to redraw one
@@ -341,15 +341,15 @@ Not tested yet. The window has no OS frame: it moves by the top bar; resizing at
 window manager (some Wayland desktops give none).
 
 The tray depends on the desktop: KDE, Cinnamon, XFCE and most others show it; GNOME shows it only with the
-AppIndicator extension. HyperBrowser asks the desktop at start (`gdbus`); with no tray, closing the window
-quits, rather than leaving a HyperBrowser running that you can't see or stop.
+AppIndicator extension. Hyperscape asks the desktop at start (`gdbus`); with no tray, closing the window
+quits, rather than leaving a Hyperscape running that you can't see or stop.
 
 ## On a phone
 
 The shell's own page (`shell/ui`) has a phone layout under 700 CSS px, or on a touch screen (`(pointer: coarse)`) shorter
 than 500 px (a phone turned sideways); wide windows are unchanged. The same query is `PHONE` in `ui.js` and in `ui.css`.
 
-- **The bar** is three buttons: "HyperBrowser ▾", "+" and "N tabs". The window buttons and the drag area are hidden.
+- **The bar** is three buttons: "Hyperscape ▾", "+" and "N tabs". The window buttons and the drag area are hidden.
   "N tabs" opens the tab list as a sheet under the bar: rows of 48 px, a tap switches, a 44 px × closes. The toolbar's
   targets are 44 px; the site's state shows only when it says something bad (an error, a notice).
 - **The desktop** is `repeat(auto-fill, 96px)` in the order of the icons: the stored `col`/`row` are ignored there, not
@@ -374,15 +374,15 @@ Mentions, folders on the desktop, starting with the system, `hyper://` links fro
 
 ## Updates
 
-An installed HyperBrowser (the Windows folder, `HyperBrowser.AppImage`: `npm run build`) follows its
+An installed Hyperscape (the Windows folder, `Hyperscape.AppImage`: `npm run build`) follows its
 release channel, `package.json` `"upgrade"`:
 
 - `shell/updater.js`, a Bare worker with pear-runtime's updater, downloads a higher version while
-  HyperBrowser runs. It replaces the installed file at once on Linux, and when HyperBrowser quits on Windows.
+  Hyperscape runs. It replaces the installed file at once on Linux, and when Hyperscape quits on Windows.
   The next launch runs it.
-- Until then, **HyperBrowser ▾** shows "Update ready (x.y.z): restart", in the accent. About shows the
+- Until then, **Hyperscape ▾** shows "Update ready (x.y.z): restart", in the accent. About shows the
   running version.
-- What it did goes to `hyperbrowser.log` in the data folder.
+- What it did goes to `hyperscape.log` in the data folder.
 - From source (`npm start`) there are never updates.
 
 Building, releasing, installing: [packaging.md](packaging.md).

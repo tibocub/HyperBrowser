@@ -20,7 +20,7 @@ Pages are HTML, CSS, JavaScript, images: what a web page uses. Your scripts run,
 
 ## Publish it
 
-For now, publishing is a command, from the `HyperBrowser` folder:
+For now, publishing is a command, from the `Hyperscape` folder:
 
 ```
 node engine/cli.js publish path/to/my-site
@@ -28,18 +28,18 @@ node engine/cli.js publish path/to/my-site
 
 It prints the site's **key**. Give that key to the people you want to visit your site. Keep the command running: while it runs, your computer serves the site, and the changes you make in the folder reach your visitors by themselves.
 
-The same folder always gets the same key. Your keys live in HyperBrowser's own folder (`.hyperbrowser` in your home folder): keep it.
+The same folder always gets the same key. Your keys live in Hyperscape's own folder (`.hyperscape` in your home folder): keep it.
 
 ## Check it
 
-On another computer (or in HyperBrowser on yours), paste the key in the address.
+On another computer (or in Hyperscape on yours), paste the key in the address.
 
 ## Write it in HyperMD
 
-This site is written in [HyperMD](https://github.com/tibocub/HyperMD): Markdown, plus a few extras. `hypermd build` turns such a folder into plain HTML: the same files can be published in HyperBrowser and put on the normal web.
+This site is written in [HyperMD](https://github.com/tibocub/HyperMD): Markdown, plus a few extras. `hypermd build` turns such a folder into plain HTML: the same files can be published in Hyperscape and put on the normal web.
 
 ## Coming
 
-- Publishing from the HyperBrowser window, without a command.
+- Publishing from the Hyperscape window, without a command.
 - Sites with their own data (a forum, for example), shared between their visitors.
 - Names instead of keys.

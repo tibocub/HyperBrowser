@@ -29,7 +29,7 @@ import { keepScroll, newLine } from './lib/scroll.js'
  * @property {boolean} [toEnd]
  */
 
-const hyper = /** @type {Hyper.Site} */ (window.hyper) // undefined outside HyperBrowser: start() checks
+const hyper = /** @type {Hyper.Site} */ (window.hyper) // undefined outside Hyperscape: start() checks
 const root = /** @type {HTMLElement} */ (document.getElementById('app'))
 const c = /** @type {ReturnType<typeof chat>} */ (hyper && chat(hyper))
 // set by start() before any draw
@@ -60,7 +60,7 @@ start().catch((err) => {
 })
 
 async function start () {
-  if (!hyper) return root.replaceChildren(h('p', {}, 'Open Chat in HyperBrowser.'))
+  if (!hyper) return root.replaceChildren(h('p', {}, 'Open Chat in Hyperscape.'))
   me = await hyper.contacts.me()
   joined = await hyper.mine.all()
   counts = (await hyper.notifications?.unread?.().catch(() => null)) || {}
@@ -237,7 +237,7 @@ function spaceCard (m, sp) {
         h('button', { onclick: () => act(() => save({ state: 'declined' })) }, 'Decline')])
 }
 
-// An Accept button only asks HyperBrowser: the page never joins a circle itself.
+// An Accept button only asks Hyperscape: the page never joins a circle itself.
 /** @param {Hyper.Record} m */
 function body (m) {
   const sp = spaceOf(m)

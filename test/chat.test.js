@@ -114,7 +114,7 @@ test('copies: "Kept by N of 5 copies, M online", a warning under 2 online, nothi
   t.is(acceptLabel('Ann', 'Family'), 'Accept Ann\'s invitation to "Family"', 'spec 019: the button names who invites and to what')
 })
 
-test("a circle's invite from Contacts: a message in the friends' conversation, with its link in the text too; joined by HyperBrowser", async (t) => {
+test("a circle's invite from Contacts: a message in the friends' conversation, with its link in the text too; joined by Hyperscape", async (t) => {
   t.timeout(240000)
   const owner = await engine(t)
   const { key } = await owner.rpc.request('site.publish', { folder: FOLDER })
@@ -134,7 +134,7 @@ test("a circle's invite from Contacts: a message in the friends' conversation, w
   t.ok(m.text.startsWith('Join my circle "Family": hg:') && m.text.endsWith(m.circle), 'an older Chat shows the plain link')
   t.alike(circleOf(m), { link: m.circle, name: 'Family' })
   t.alike(await b.hyper.contacts.circles(), [], "Bob's circles: none he may invite to")
-  await b.e.rpc.request('circles.join', { link: m.circle }) // what HyperBrowser's flow does after Bob's yes
+  await b.e.rpc.request('circles.join', { link: m.circle }) // what Hyperscape's flow does after Bob's yes
   t.ok(await eventually(async () => (await a.e.rpc.request('circles.members', { key: ring.key })).length === 2, 30000), 'Bob is in')
 })
 

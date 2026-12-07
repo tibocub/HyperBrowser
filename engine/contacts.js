@@ -6,9 +6,9 @@ import z32 from 'z32'
 import invites from 'hypergraph/lib/invites.js'
 import { parseManifest } from './manifest.js'
 
-const CONTACTS = 'hyperbrowser/contacts'
-const LINKS = 'hyperbrowser/contact-links'
-const FINDABLE = 'hyperbrowser/findable'
+const CONTACTS = 'hyperscape/contacts'
+const LINKS = 'hyperscape/contact-links'
+const FINDABLE = 'hyperscape/findable'
 const NAME = 'name'
 const KEY = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/
 const CONTACTS_MAX = 1000
@@ -41,7 +41,7 @@ const error = (code, message) => Object.assign(new Error(message), { code })
 /** @param {unknown} n @returns {n is string} */
 const validName = (n) => typeof n === 'string' && n.length > 0 && n.length <= 64 && !/[\x00-\x1f\x7f]/.test(n) // eslint-disable-line no-control-regex
 /** @param {string} identity */
-const topicOf = (identity) => crypto.hash(b4a.from('hyperbrowser/contacts/1/' + identity))
+const topicOf = (identity) => crypto.hash(b4a.from('hyperscape/contacts/1/' + identity))
 const noop = () => {}
 
 /**

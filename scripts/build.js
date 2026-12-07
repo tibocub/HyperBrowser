@@ -83,10 +83,10 @@ for (const [name, spec] of Object.entries(pkg.dependencies)) {
 }
 fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({
   name: pkg.name, productName: pkg.productName, version, description: pkg.description, license: pkg.license,
-  author: 'HyperBrowser', type: pkg.type, main: pkg.main, imports: pkg.imports, upgrade, dependencies,
+  author: 'Hyperscape', type: pkg.type, main: pkg.main, imports: pkg.imports, upgrade, dependencies,
   devDependencies: { 'electron-builder': BUILDER },
   build: {
-    appId: 'org.hyperbrowser.app',
+    appId: 'org.hyperscape.app',
     electronVersion: ELECTRON,
     electronDist: path.join(ROOT, 'node_modules', 'electron', 'dist'), // the one npm start runs: no download
     productName: pkg.productName,
@@ -115,7 +115,7 @@ const prune = (dir) => {
 }
 prune(path.join(app, 'node_modules'))
 run('npx', ['electron-builder', ...TARGET, '--publish', 'never'], app)
-if (process.platform === 'win32') { // the zip people download: one HyperBrowser folder in it (Windows' own tar)
+if (process.platform === 'win32') { // the zip people download: one Hyperscape folder in it (Windows' own tar)
   const dist = path.join(out, 'dist')
   fs.renameSync(path.join(dist, 'win-unpacked'), path.join(dist, pkg.productName))
   try {
@@ -124,5 +124,5 @@ if (process.platform === 'win32') { // the zip people download: one HyperBrowser
     fs.renameSync(path.join(dist, pkg.productName), path.join(dist, 'win-unpacked'))
   }
 }
-const made = fs.readdirSync(path.join(out, 'dist')).filter((f) => /^(HyperBrowser(-mac)?\.(AppImage|zip)|win-unpacked)$/.test(f))
+const made = fs.readdirSync(path.join(out, 'dist')).filter((f) => /^(Hyperscape(-mac)?\.(AppImage|zip)|win-unpacked)$/.test(f))
 console.log('\nbuilt ' + version + (upgrade ? ' (channel ' + upgrade + ')' : ' (no channel)') + ':\n' + made.map((f) => '  ' + path.join(out, 'dist', f)).join('\n'))

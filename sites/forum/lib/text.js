@@ -11,7 +11,7 @@ export const escape = (s) => String(s).replace(/[&<>"']/g, (c) => /** @type {Rec
 export const shortKey = (k) => k.slice(0, 4) + '…' + k.slice(-4)
 
 /**
- * A link may go to another HyperBrowser site, a page of this one, or a place on this page; images are this site's.
+ * A link may go to another Hyperscape site, a page of this one, or a place on this page; images are this site's.
  * @param {string} h
  */
 const safeHref = (h) => /^hyper:\/\/[a-z0-9]+(\/[^\s"'<>]*)?$/i.test(h) || /^#[\w/.-]*$/.test(h) || isPath(h)

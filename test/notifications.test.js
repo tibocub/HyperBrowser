@@ -269,9 +269,9 @@ test('watching opens no closed place: only held or open ones are checked, a sett
   const APP = 'a'.repeat(52)
   const places = Array.from({ length: 10 }, (_, i) => 'p' + i)
   const set = {
-    'hyperbrowser/permissions': { [APP]: { notifications: true } },
-    ['hyperbrowser/notify/app/' + APP]: { title: 'Forum', watches: [{ type: 'mention', me: 'who', says: 'mentioned you' }], hide: false },
-    ['hyperbrowser/app/' + APP + '/instances']: Object.fromEntries(places.map((p) => [p, true]))
+    'hyperscape/permissions': { [APP]: { notifications: true } },
+    ['hyperscape/notify/app/' + APP]: { title: 'Forum', watches: [{ type: 'mention', me: 'who', says: 'mentioned you' }], hide: false },
+    ['hyperscape/app/' + APP + '/instances']: Object.fromEntries(places.map((p) => [p, true]))
   }
   const opened = new Set(['p9']) // a page shows it
   const read = []
@@ -299,7 +299,7 @@ test('watching opens no closed place: only held or open ones are checked, a sett
   await sleep(500)
   t.alike([...new Set(read)].sort(), ['p0', 'p1', 'p9'], 'at the start: the turn places and the open one')
   read.length = 0
-  await hg.setSetting('hyperbrowser/site/' + APP + '/seen', 1) // a page's own data: decides nothing
+  await hg.setSetting('hyperscape/site/' + APP + '/seen', 1) // a page's own data: decides nothing
   await notes.read({ place: 'p3' })
   await sleep(1000)
   t.alike(read.filter((k) => !['p0', 'p1', 'p9'].includes(k)), [], 'a setting change and a read open none')
@@ -431,7 +431,7 @@ test('follows: a board, a person; quiet unless asked, a dot not a number; unfoll
   t.alike(await bob.hyper.notifications.follows(), [], 'left: its follows go')
 })
 
-test("HyperBrowser's own notification: listed and unread at once, read like the others", async (t) => {
+test("Hyperscape's own notification: listed and unread at once, read like the others", async (t) => {
   const set = {}
   const told = []
   const hg = {
@@ -446,14 +446,14 @@ test("HyperBrowser's own notification: listed and unread at once, read like the 
   const notes = notifications({ sfs: { hg }, dir: tmpDir(t), emit: (event, data) => told.push([event, data]), turn: 100 })
   await notes.state()
   await sleep(500) // past the launch's catch-up (one summary for everything found in its first turn)
-  await notes.hyperbrowser({ id: 'share-full-1', text: 'Your share for your circles is full' })
+  await notes.hyperscape({ id: 'share-full-1', text: 'Your share for your circles is full' })
   const s = await notes.state()
-  t.alike(s.items.map((x) => [x.app, x.place, x.name, x.text, x.popup]), [['hyperbrowser', 'hyperbrowser', 'HyperBrowser', 'Your share for your circles is full', true]])
+  t.alike(s.items.map((x) => [x.app, x.place, x.name, x.text, x.popup]), [['hyperscape', 'hyperscape', 'Hyperscape', 'Your share for your circles is full', true]])
   t.is(s.unread.total, 1, 'unread')
   t.ok(told.some(([e, d]) => e === 'notify' && d.items.some((x) => x.id === 'share-full-1')), 'told: a popup')
-  await notes.read({ place: 'hyperbrowser' })
+  await notes.read({ place: 'hyperscape' })
   t.is((await notes.state()).unread.total, 0, 'read')
-  await notes.hyperbrowser({ id: 'share-full-2', text: 'full again' })
+  await notes.hyperscape({ id: 'share-full-2', text: 'full again' })
   t.is((await notes.state()).unread.total, 1, 'a second one is unread again')
   await notes.close()
 })

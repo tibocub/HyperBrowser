@@ -44,7 +44,7 @@ import { markdown } from '@codemirror/lang-markdown'
 
 const LANGS = { js: javascript, mjs: javascript, html: html, htm: html, css: css, json: json, md: markdown, hmd: markdown }
 
-// The page's default theme (HyperBrowser's) inside the editor: its colours, its font (inherited).
+// The page's default theme (Hyperscape's) inside the editor: its colours, its font (inherited).
 const look = EditorView.theme({
   '&': { height: '100%', color: 'var(--ink, CanvasText)', backgroundColor: 'var(--paper, Canvas)' },
   '.cm-content': { caretColor: 'var(--ink, CanvasText)' },
@@ -64,7 +64,7 @@ const look = EditorView.theme({
 
 // An editor in \`parent\` for a file named \`name\`: { get(), set(text), focus(), undo(), redo(), search(), destroy() }.
 // extensions: more CodeMirror extensions (the Files app co-editing); history: false when they bring their own undo.
-// In a shadow root: its styles stay there (a <style> in the page would turn HyperBrowser's default theme off).
+// In a shadow root: its styles stay there (a <style> in the page would turn Hyperscape's default theme off).
 // wrap: long lines wrapped; tabSize: a tab's width and an indent's; lineNumbers: shown.
 export function editor (parent, { name = '', doc = '', onChange = () => {}, label = 'Code', wrap = false, tabSize = 2, lineNumbers: numbers = true, extensions = [], history: undoable = true } = {}) {
   const lang = LANGS[name.split('.').pop().toLowerCase()]

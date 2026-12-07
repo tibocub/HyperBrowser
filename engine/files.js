@@ -9,7 +9,7 @@ import b4a from 'b4a'
 import { linkOrCopy } from './projects.js'
 import * as live from './live.js'
 
-const CIRCLES = 'hyperbrowser/circles'
+const CIRCLES = 'hyperscape/circles'
 const IGNORE = '.swarmfsignore'
 const KEY = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/
 const NAME_MAX = 64

@@ -1,12 +1,12 @@
 # The official site (`sites/home`)
 
-HyperBrowser's own site: user documentation and news. Written in [HyperMD](../../HyperMD), static (no
+Hyperscape's own site: user documentation and news. Written in [HyperMD](../../HyperMD), static (no
 hypergraph API, no script yet). One source, two outputs:
 
-- **in HyperBrowser**: the built folder published with the engine's `publish` command, opened by its key;
+- **in Hyperscape**: the built folder published with the engine's `publish` command, opened by its key;
 - **on the normal web**: the same built folder on GitHub Pages.
 
-HyperBrowser serves files as they are (it doesn't render HyperMD itself yet), so the pages are built to HTML
+Hyperscape serves files as they are (it doesn't render HyperMD itself yet), so the pages are built to HTML
 first, with `hypermd build`, for both.
 
 ## Files
@@ -30,14 +30,14 @@ npm run home:build                         # → out/home (gitignored)
 python -m http.server 8765 -d out/home     # or any static server; open http://localhost:8765
 ```
 
-## Publish in HyperBrowser
+## Publish in Hyperscape
 
 ```bash
 npm run home:publish                       # builds, then: node engine/cli.js publish out/home
 ```
 
 It prints the site's key and stays online. The key belongs to the folder (`out/home` in this checkout) and the
-engine folder (`~/.hyperbrowser`): publish from the same checkout every time to keep the key. Rebuilding while
+engine folder (`~/.hyperscape`): publish from the same checkout every time to keep the key. Rebuilding while
 it runs updates what visitors see. Once the official key is known, it goes in `shell/preset.json` (`preset:hb`).
 
 ## Publish on GitHub Pages
@@ -46,7 +46,7 @@ it runs updates what visitors see. Once the official key is known, it goes in `s
 it on every push to `main` that touches `sites/home`. Once, in the GitHub repo: Settings → Pages → Source:
 **GitHub Actions**. The builder makes links relative, so it works under `/<repo>/`; `--url` adds `sitemap.xml`.
 
-By hand instead: `node node_modules/hypermd/bin/hypermd.js build sites/home --out _site --url https://<you>.github.io/HyperBrowser/`,
+By hand instead: `node node_modules/hypermd/bin/hypermd.js build sites/home --out _site --url https://<you>.github.io/Hyperscape/`,
 then publish `_site`.
 
 ## Tests

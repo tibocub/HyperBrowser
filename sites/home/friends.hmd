@@ -8,16 +8,16 @@ Two apps on your desktop: **Contacts** (your friends) and **Chat** (your convers
 
 ## Your name and your key
 
-Open **Contacts**. Under **You**, type the name your friends will see and click **Save**. Your **key** is the long line of letters below it: it is your identity in HyperBrowser. Give it to a friend so they can add you.
+Open **Contacts**. Under **You**, type the name your friends will see and click **Save**. Your **key** is the long line of letters below it: it is your identity in Hyperscape. Give it to a friend so they can add you.
 
 ## Become friends
 
 Two ways:
 
-- **By key.** Your friend pastes your key in **Add a friend** and clicks **Add**. You get a **friend request** in Contacts: **Accept** or **Decline**. The request reaches you while you are both online; if you are offline, it waits on their computer and comes when you are back (while their HyperBrowser runs).
+- **By key.** Your friend pastes your key in **Add a friend** and clicks **Add**. You get a **friend request** in Contacts: **Accept** or **Decline**. The request reaches you while you are both online; if you are offline, it waits on their computer and comes when you are back (while their Hyperscape runs).
 - **By contact link.** Click **Make a contact link** and send the link any way you like (another chat, an email). The first person who pastes it in **Add a friend** becomes your friend. It works once.
 
-Other sites may offer **Add friend** too (a forum profile, for example). HyperBrowser always asks you first, and shows the person's key: the name comes from that site, so check the key if it matters. Those sites never see your contacts.
+Other sites may offer **Add friend** too (a forum profile, for example). Hyperscape always asks you first, and shows the person's key: the name comes from that site, so check the key if it matters. Those sites never see your contacts.
 
 **Private?** Untick **People can find me by my key**: your computer then never answers requests by key (nobody can even check you are online), and friends add you with contact links only.
 

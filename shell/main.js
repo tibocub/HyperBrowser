@@ -59,8 +59,8 @@ const PRESET = JSON.parse(fs.readFileSync(path.join(HERE, 'preset.json'), 'utf-8
 const APPS = { chat: PRESET.find((p) => p.id === 'preset:chat')?.key || null, contacts: PRESET.find((p) => p.id === 'preset:contacts')?.key || null }
 const KEY = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/
 
-// An installed HyperBrowser has no console: what it says also goes to <data folder>/hyperbrowser.log.
-const LOG = app.isPackaged ? path.join(app.getPath('userData'), 'hyperbrowser.log') : null
+// An installed Hyperscape has no console: what it says also goes to <data folder>/hyperscape.log.
+const LOG = app.isPackaged ? path.join(app.getPath('userData'), 'hyperscape.log') : null
 /** @param {string} line */
 function log (line) {
   console.log(line)
@@ -71,7 +71,7 @@ function log (line) {
   } catch {}
 }
 
-// One HyperBrowser per data folder: two engines on one folder would conflict.
+// One Hyperscape per data folder: two engines on one folder would conflict.
 const FIRST = SELFTEST || FRAMECHECK || !!arg('--dir') || app.requestSingleInstanceLock()
 if (!FIRST) app.quit()
 /** @type {Frame | null} */
@@ -81,7 +81,7 @@ app.on('second-instance', () => ui?.show())
 
 // Windows shows a popup only for an app id its Start menu shortcut names: the installer's (scripts/build.js).
 // From the repo, Electron's own id is left as is. shortcut: unchecked by hand yet; a balloon if it fails.
-if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('org.hyperbrowser.app')
+if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('org.hyperscape.app')
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'hyper', privileges: HYPER }])
 if (GUARDS) resolveNoNames()
@@ -126,7 +126,7 @@ const asked = []
 const permits = new Map()
 /** @type {Map<string, Promise<unknown>>} */
 const notifyAsks = new Map()
-/** @type {Map<string, Promise<boolean>>} the answer holds until HyperBrowser quits: a refused page can't nag */
+/** @type {Map<string, Promise<boolean>>} the answer holds until Hyperscape quits: a refused page can't nag */
 const fullscreenAsks = new Map()
 let framecheckFullscreen = false // the frame check's answer to "go full screen?"
 /** @type {WeakMap<WebContents, string | null>} */
@@ -165,7 +165,7 @@ function onEvent (event, data) {
   if (event === 'notify') return ui?.notify(data)
   if (event === 'engine.error') {
     log(`engine error${data.code ? ' ' + data.code : ''}${data.method ? ' in ' + data.method : ''}: ${data.message}`)
-    if (!engineErred) ui?.notice('Something went wrong in HyperBrowser\'s engine. It kept running.')
+    if (!engineErred) ui?.notice('Something went wrong in Hyperscape\'s engine. It kept running.')
     engineErred = true
     return
   }
@@ -200,9 +200,9 @@ function ask (key) {
 
 /** @type {Record<string, [string, string]>} */
 const QUESTIONS = {
-  contacts: ['see and manage your contacts', 'It will list your friends and requests, accept or remove them, and send requests. Only HyperBrowser\'s Contacts and Chat need this.'],
+  contacts: ['see and manage your contacts', 'It will list your friends and requests, accept or remove them, and send requests. Only Hyperscape\'s Contacts and Chat need this.'],
   files: ['see and change the files of your spaces', 'It will list your files spaces, open and add files (copies of what you pick), manage who is in them and which folders sync, and choose what this device keeps for others. Only an app like the Files app needs this.'],
-  projects: ['edit and publish your projects', 'It will read and change the files of your projects, publish their sites, preview them and invite co-authors. Nothing outside your projects. Only an editor like HyperBrowser\'s IDE needs this.']
+  projects: ['edit and publish your projects', 'It will read and change the files of your projects, publish their sites, preview them and invite co-authors. Nothing outside your projects. Only an editor like Hyperscape\'s IDE needs this.']
 }
 /** @param {string} key */
 function askPermit (key, permission = 'contacts') {
@@ -225,7 +225,7 @@ function askFullscreen (key) {
   let answer = fullscreenAsks.get(id)
   if (!answer) {
     const title = /** @type {Opened} */ (sites.get(key)).manifest.title
-    const options = { type: /** @type {const} */ ('question'), buttons: ['Allow', 'Refuse'], defaultId: 1, cancelId: 1, message: `Let "${title}" go full screen?`, detail: "It will cover HyperBrowser's bars. Escape brings them back; a game may use Escape itself, then hold it." }
+    const options = { type: /** @type {const} */ ('question'), buttons: ['Allow', 'Refuse'], defaultId: 1, cancelId: 1, message: `Let "${title}" go full screen?`, detail: "It will cover Hyperscape's bars. Escape brings them back; a game may use Escape itself, then hold it." }
     answer = SELFTEST || FRAMECHECK ? Promise.resolve(framecheckFullscreen) : (ui?.win ? dialog.showMessageBox(ui.win, options) : dialog.showMessageBox(options)).then((r) => r.response === 0)
     fullscreenAsks.set(id, answer)
   }
@@ -265,7 +265,7 @@ function askNotify (key) {
     const title = /** @type {Opened} */ (sites.get(key)).manifest.title
     const answer = SELFTEST
       ? Promise.resolve(true)
-      : dialog.showMessageBox({ type: 'question', buttons: ['Allow', 'Refuse'], defaultId: 0, cancelId: 1, message: `Let "${title}" notify you?`, detail: 'HyperBrowser watches what it says (new messages, mentions), even while it is closed, and tells you. You can change this in Configuration.' }).then((r) => r.response === 0)
+      : dialog.showMessageBox({ type: 'question', buttons: ['Allow', 'Refuse'], defaultId: 0, cancelId: 1, message: `Let "${title}" notify you?`, detail: 'Hyperscape watches what it says (new messages, mentions), even while it is closed, and tells you. You can change this in Configuration.' }).then((r) => r.response === 0)
     const engine = rpc
     notifyAsks.set(key, answer.then((allow) => engine.request('site.permit', { key, permission: 'notifications', allow })).catch(() => {}).finally(() => notifyAsks.delete(key)))
   }
@@ -457,7 +457,7 @@ ipcMain.handle('apps', async (evt, msg) => {
   }
 })
 
-// Only HyperBrowser joins a circle, after a click and the person's yes: a page has no circles.* call.
+// Only Hyperscape joins a circle, after a click and the person's yes: a page has no circles.* call.
 /** @param {WebContents} wc @param {any} msg the page's: checked here */
 async function circles (wc, { op, link, name, activated }) {
   if (op !== 'join') throw Object.assign(new Error('unknown call'), { code: 'UNKNOWN_METHOD' })
@@ -608,7 +608,7 @@ async function selftest (dir) {
   step('publish')
   await rpc.request('apps.set', { chat: a })
   const views = [await openSite(a, '?other=' + b), await openSite(b, '?other=' + a), await openSite(c, '?other=' + a + '&static=1')]
-  const win = new BaseWindow({ width: 1500, height: 800, title: 'HyperBrowser self-test' + (GUARDS ? '' : ' (no guards)') })
+  const win = new BaseWindow({ width: 1500, height: 800, title: 'Hyperscape self-test' + (GUARDS ? '' : ' (no guards)') })
   layout(win, views)
 
   const timeout = setTimeout(async () => { // where each page stopped: its last line is the check that hangs
@@ -928,7 +928,7 @@ async function checkChatLine ({ key, view }, out, tmp) {
     const button = "[...document.querySelectorAll('main button')].find((b) => b.textContent.startsWith('Accept Ann\\'s invitation to ') && b.textContent.includes('Ann only'))"
     const shown = await waitFor(() => run(`!!${button}`), 30000)
     const asked = shown && await view.webContents.executeJavaScript(`${button}.click(); 0`, true).then(() => waitFor(async () => !(await rpc.request('circles.list')).some((/** @type {{ key: string }} */ c) => c.key === ring.key), 3000))
-    pass("chat: a circle's invite shows Accept Ann's invitation; its click asks HyperBrowser, nothing joined on Not now", shown && asked)
+    pass("chat: a circle's invite shows Accept Ann's invitation; its click asks Hyperscape, nothing joined on Not now", shown && asked)
   } finally {
     await ann.request('close').catch(() => {})
   }
@@ -1562,7 +1562,7 @@ function scripted (site) {
       items: items.map((x) => ({ ...x, read: read.has(x.place) })),
       unread,
       apps: [{ key: SCRIPT.chat, title: 'Chat', allow: true, hide: false, places: [{ key: SCRIPT.a, name: 'Ann', muted: false }] },
-        { key: SCRIPT.forum, title: 'HyperBrowser Forum', allow: true, hide: false, places: [{ key: SCRIPT.b, name: 'Climbing', muted: false }] }]
+        { key: SCRIPT.forum, title: 'Hyperscape Forum', allow: true, hide: false, places: [{ key: SCRIPT.b, name: 'Climbing', muted: false }] }]
     }
   }
   const fake = {
@@ -1651,7 +1651,7 @@ async function traycheck ({ win, inspect, show }, mode) {
   if (mode === 'quit') {
     ok('on by default: an icon in the tray', !!inspect().tray && inspect().settings.tray === true)
     win.close()
-    ok('closing the window hides it; HyperBrowser keeps running', await until(() => !win.isVisible()) && !win.isDestroyed())
+    ok('closing the window hides it; Hyperscape keeps running', await until(() => !win.isVisible()) && !win.isDestroyed())
     await wait(HEARTBEAT * 2)
     ok('the engine still answers, past its heartbeat', await rpc.request('ping').catch(() => false))
     ok('the tray says how many sites it hosts', await until(() => /^hosting \d+ sites?$/.test(/** @type {NonNullable<ReturnType<Frame['inspect']>['tray']>} */ (inspect().tray).status())))
@@ -1659,7 +1659,7 @@ async function traycheck ({ win, inspect, show }, mode) {
     show()
     win.close()
     ok('only the first time', await until(() => !win.isVisible()) && inspect().notices === 1)
-    console.log('TRAYCHECK WAITING') // the test launches HyperBrowser again, on the same data folder
+    console.log('TRAYCHECK WAITING') // the test launches Hyperscape again, on the same data folder
     ok('a second launch shows this window', await until(() => win.isVisible(), 60000))
     console.log('TRAYCHECK QUIT')
     const quit = /** @type {import('electron').MenuItem} */ (/** @type {NonNullable<ReturnType<Frame['inspect']>['tray']>} */ (inspect().tray).item('Quit'))
@@ -1691,10 +1691,10 @@ function pauseUpdates () {
 
 function startUpdates () {
   const file = installed()
-  log('HyperBrowser ' + PKG.version + (file ? ', channel ' + PKG.upgrade : ', no updates'))
+  log('Hyperscape ' + PKG.version + (file ? ', channel ' + PKG.upgrade : ', no updates'))
   if (!file) return
   const name = PKG.productName + (process.platform === 'win32' ? '' : path.extname(file))
-  const args = [app.getPath('userData'), PKG.version, PKG.upgrade, name, file, process.env.HYPERBROWSER_UPDATE_BOOTSTRAP || '', process.env.HYPERBROWSER_UPDATE_DELAY || '']
+  const args = [app.getPath('userData'), PKG.version, PKG.upgrade, name, file, process.env.HYPERSCAPE_UPDATE_BOOTSTRAP || '', process.env.HYPERSCAPE_UPDATE_DELAY || '']
   updater = PearRuntime.run(fileURLToPath(new URL('./updater.js', import.meta.url)), args)
   let rest = ''
   updater.on('data', (d) => {
@@ -1713,8 +1713,8 @@ function startUpdates () {
   updater.on('error', () => {})
 }
 
-// Windows can't replace the folder while HyperBrowser or its Bare workers run: a PowerShell step swaps it after the quit,
-// started through WMI so nothing that ends with HyperBrowser takes it along. If it never runs, the next launch updates again.
+// Windows can't replace the folder while Hyperscape or its Bare workers run: a PowerShell step swaps it after the quit,
+// started through WMI so nothing that ends with Hyperscape takes it along. If it never runs, the next launch updates again.
 /** @type {string | null} */
 let incoming = null
 let relaunch = false
@@ -1736,7 +1736,7 @@ if ($moved) {
 ${start}`
   const line = 'powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand ' + Buffer.from(script, 'utf16le').toString('base64')
   const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `(Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${ps(line)} }).ReturnValue`], { windowsHide: true, timeout: 15000 })
-  log('update: ' + update + ' takes the place of ' + PKG.version + ' once HyperBrowser has quit (' + (String(r.stdout).trim() === '0' ? 'started' : 'could not start: ' + (r.error?.message || String(r.stderr).trim())) + ')')
+  log('update: ' + update + ' takes the place of ' + PKG.version + ' once Hyperscape has quit (' + (String(r.stdout).trim() === '0' ? 'started' : 'could not start: ' + (r.error?.message || String(r.stderr).trim())) + ')')
 })
 
 function restart () {
@@ -1759,8 +1759,8 @@ async function startEngine (dir, more = {}) {
   stderr.on('data', (d) => process.stderr.write('engine: ' + /** @type {Uint8Array} */ (d)))
   const conn = connect(worker, { onEvent, onclose: () => { if (!quitting && stopping !== conn) { console.error('engine stopped without a word'); app.exit(1) } } })
   rpc = conn
-  const projects = SELFTEST || FRAMECHECK ? path.join(dir, 'projects') : path.join(app.getPath('documents'), 'HyperBrowser')
-  if (me.anonymous && I2P) waitWin = new BrowserWindow({ width: 460, height: 210, resizable: false, minimizable: false, maximizable: false, title: 'HyperBrowser', webPreferences: { sandbox: true, javascript: false } })
+  const projects = SELFTEST || FRAMECHECK ? path.join(dir, 'projects') : path.join(app.getPath('documents'), 'Hyperscape')
+  if (me.anonymous && I2P) waitWin = new BrowserWindow({ width: 460, height: 210, resizable: false, minimizable: false, maximizable: false, title: 'Hyperscape', webPreferences: { sandbox: true, javascript: false } })
   if (waitWin) i2pSeen.waited++
   waitWin?.loadURL(waitPage(''))
   /** @type {any} */
@@ -1825,7 +1825,7 @@ async function move (from, to) {
 /** @param {string} key */
 const openSiteOf = (key) => [...viewOf].map(([id, k]) => k === key && webContents.fromId(id)).find(Boolean)
 
-// The self-test and frame check: a fresh folder each run. --dir: another HyperBrowser, its identities beside it.
+// The self-test and frame check: a fresh folder each run. --dir: another Hyperscape, its identities beside it.
 const HOME = SELFTEST || FRAMECHECK ? path.join(app.getPath('userData'), 'selftest-' + process.pid) : arg('--dir') ? arg('--dir') + '-identities' : app.getPath('userData')
 const ids = identities(HOME, arg('--dir') || path.join(HOME, 'engine'))
 let switching = false
@@ -1938,7 +1938,7 @@ app.whenReady().then(async () => {
     const standIn = await sam.standIn()
     const boot = await I2PDHT.open({ sam: { port: standIn.port }, ephemeral: false, firewalled: false })
     I2P = makeI2P({ home: HOME, run: () => { throw new Error('no router in the self-check') }, zone: 'UTC', locale: 'en', log, samPort: standIn.port, bootstrap: [boot.bootstrapAddress] })
-  } else if (!SELFTEST && !FRAMECHECK && !TRAYCHECK && !IDCHECK && !process.env.HYPERBROWSER_NO_I2P) {
+  } else if (!SELFTEST && !FRAMECHECK && !TRAYCHECK && !IDCHECK && !process.env.HYPERSCAPE_NO_I2P) {
     I2P = makeI2P({ home: HOME, run: (entry, args) => /** @type {import('./router.js').RouterChild} */ (/** @type {unknown} */ (PearRuntime.run(entry, args))), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: app.getSystemLocale(), log })
     const begun = I2P.begin({ peers: !ids.current().anonymous }) // a fresh router may wait for peers' records first
     begun.catch((/** @type {Error} */ err) => log('i2p router: ' + err.message))

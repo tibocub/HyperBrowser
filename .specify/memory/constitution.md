@@ -5,7 +5,7 @@ Adapted from hypergraph's constitution 1.1.0 and SwarmFS's 1.2.0 for the app tha
 Templates: none to edit (copied from hypergraph; the plan's Constitution Check reads this file).
 -->
 
-# HyperBrowser Constitution
+# Hyperscape Constitution
 
 ## Core Principles
 
@@ -17,7 +17,7 @@ shell bridges a site to the engine, and the shell names the site itself (from th
 the page's message. A site reaches its own space only; anything more (the person's identity, files,
 friends) asks the person, per site, remembered. Every guard has a test that fails when the guard is
 turned off (a sandbox test needs a control run).
-Rationale: HyperBrowser runs code from anyone; one hole and every site the person visits can read
+Rationale: Hyperscape runs code from anyone; one hole and every site the person visits can read
 the others.
 
 ### II. Test-First for the Engine and the Protocol (NON-NEGOTIABLE)
@@ -41,7 +41,7 @@ Rationale: the milestone-1 design's mobile-ready boundary (react-native-bare-kit
 
 ### IV. Compose, Don't Reimplement
 
-HyperBrowser composes hypergraph (`hypergraph/next`: identity, spaces, `hg.scope`), SwarmFS (a site's
+Hyperscape composes hypergraph (`hypergraph/next`: identity, spaces, `hg.scope`), SwarmFS (a site's
 files) and Pear (`pear-runtime`: the shell, updates). It has no replication, cryptography, storage
 or permission code of its own. They are consumed as `file:../hypergraph` and `file:../SwarmFS` and
 never edited from here: what they lack goes into `specs/requests-to-hypergraph.md` or

@@ -156,7 +156,7 @@ test('helper command: writes its config file, reads it again when it changes, st
   const conf = path.join(tmpDir(t, 'conf'), 'helper.conf')
   const nodes = await bootstrap(t)
   // no I2P router here: it would join the real I2P
-  const child = spawn(process.execPath, [CLI, 'helper', '--config', conf, '--dir', dir, '--bootstrap', nodes.map((n) => `${n.host}:${n.port}`).join(',')], { env: { ...process.env, HYPERBROWSER_NO_I2P: '1' } })
+  const child = spawn(process.execPath, [CLI, 'helper', '--config', conf, '--dir', dir, '--bootstrap', nodes.map((n) => `${n.host}:${n.port}`).join(',')], { env: { ...process.env, HYPERSCAPE_NO_I2P: '1' } })
   let out = ''
   child.stdout.on('data', (d) => { out += d })
   child.stderr.on('data', (d) => { out += d })
@@ -175,13 +175,13 @@ test('helper command: writes its config file, reads it again when it changes, st
 
 test('the release seeder: its service reads the channel the installer writes, as the helper user', (t) => {
   const scripts = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts')
-  const unit = fs.readFileSync(path.join(scripts, 'hyperbrowser-seed.service'), 'utf8')
+  const unit = fs.readFileSync(path.join(scripts, 'hyperscape-seed.service'), 'utf8')
   const install = fs.readFileSync(path.join(scripts, 'helper-install.sh'), 'utf8')
-  t.ok(unit.includes('User=hyperbrowser'), 'runs as the helper user')
-  t.ok(unit.includes('EnvironmentFile=/etc/default/hyperbrowser-seed'), 'reads the env file')
+  t.ok(unit.includes('User=hyperscape'), 'runs as the helper user')
+  t.ok(unit.includes('EnvironmentFile=/etc/default/hyperscape-seed'), 'reads the env file')
   t.ok(unit.includes('ExecStart=/usr/bin/env pear seed ${HB_RELEASE_LINK}'), 'seeds the channel as one argument')
-  t.ok(install.includes('echo "HB_RELEASE_LINK=$LINK" > /etc/default/hyperbrowser-seed'), 'the installer writes that file')
-  t.ok(install.includes('scripts/hyperbrowser-seed.service" /etc/systemd/system/hyperbrowser-seed.service'), 'and installs the service')
+  t.ok(install.includes('echo "HB_RELEASE_LINK=$LINK" > /etc/default/hyperscape-seed'), 'the installer writes that file')
+  t.ok(install.includes('scripts/hyperscape-seed.service" /etc/systemd/system/hyperscape-seed.service'), 'and installs the service')
   const ok = /\^pear:\/\/\[a-z0-9\]\+\$/.test(install)
   t.ok(ok, 'only a pear:// link is accepted')
 })
@@ -203,11 +203,11 @@ test('helper-install.sh --purge: lists only; with --yes stops the services, purg
     child.on('exit', resolve)
   })
   const calls = () => { const c = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []; fs.rmSync(log, { force: true }); return c.map((l) => l.replace(/\S*engine\/cli\.js/, 'cli.js')) }
-  const purge = 'sudo -u hyperbrowser -H node cli.js purge --helper'
+  const purge = 'sudo -u hyperscape -H node cli.js purge --helper'
   t.is(await run({}, '--purge'), 0)
   t.alike(calls(), [`${purge}`], 'a dry run: no service stopped')
   t.is(await run({}, '--purge', '--yes'), 0)
-  t.alike(calls(), ['systemctl cat hyperbrowser-seed', 'systemctl stop hyperbrowser-helper', `${purge} --yes`, 'systemctl start hyperbrowser-helper'])
+  t.alike(calls(), ['systemctl cat hyperscape-seed', 'systemctl stop hyperscape-helper', `${purge} --yes`, 'systemctl start hyperscape-helper'])
   t.is(await run({ SEED: '1' }, '--purge', '--all', '--yes'), 0)
-  t.alike(calls(), ['systemctl cat hyperbrowser-seed', 'systemctl stop hyperbrowser-helper hyperbrowser-seed', `${purge} --all --yes`, 'systemctl start hyperbrowser-helper hyperbrowser-seed'], 'the seeder too, if installed')
+  t.alike(calls(), ['systemctl cat hyperscape-seed', 'systemctl stop hyperscape-helper hyperscape-seed', `${purge} --all --yes`, 'systemctl start hyperscape-helper hyperscape-seed'], 'the seeder too, if installed')
 })

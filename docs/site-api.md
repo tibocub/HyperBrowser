@@ -1,4 +1,4 @@
-# Writing a site for HyperBrowser
+# Writing a site for Hyperscape
 
 A site is a folder: pages, scripts, styles, images, and a `site.json` at its root.
 
@@ -17,7 +17,7 @@ A site is a folder: pages, scripts, styles, images, and a `site.json` at its roo
 | `permissions` | `"space"` makes a **dynamic** site; without it the site is **static**. Also `"notifications"`, `"contacts"`, `"projects"`, `"files"` (below) |
 | `public` | default `true`. `false` makes the site **invite-only** |
 | `types` | a dynamic site's own record types |
-| `notifications` | what HyperBrowser watches for while the app is closed ([below](#notifications)) |
+| `notifications` | what Hyperscape watches for while the app is closed ([below](#notifications)) |
 
 - **Invite-only** sites let in only people with an invite: an admin makes one with `hyper.createInvite()` (or
   `publish --invite`); it is an `hg:` link pasted in the address bar. Public can't be undone.
@@ -54,7 +54,7 @@ room.leave()                    // leaving the page does too
 
 ## A folder on the person's computer
 
-The web's `showDirectoryPicker()` (from a click) works: the person picks a folder, then HyperBrowser asks whether
+The web's `showDirectoryPicker()` (from a click) works: the person picks a folder, then Hyperscape asks whether
 your site may read it (or read and change it, with `{ mode: 'readwrite' }`). Keep the handle in IndexedDB: it works
 after a restart without picking again, until the person removes it in Configuration (then you get
 `NotAllowedError`: pick again). Refused, the picker throws `AbortError`. Links leading out of the folder are not
@@ -73,8 +73,8 @@ the Escape key; holding it still leaves full screen. Folders are below; every ot
 
 ## The look
 
-HyperBrowser's theme (system, light or dark) is your pages' `prefers-color-scheme`. A page with no stylesheet at
-all (no `<style>`, no `<link rel="stylesheet">`) gets HyperBrowser's default theme (`shell/ui/theme.css`): the
+Hyperscape's theme (system, light or dark) is your pages' `prefers-color-scheme`. A page with no stylesheet at
+all (no `<style>`, no `<link rel="stylesheet">`) gets Hyperscape's default theme (`shell/ui/theme.css`): the
 official site's fonts, colours, light and dark, links, buttons and dithered background. A HyperMD site built
 without a `style.css` looks like the official site. Add any stylesheet and the page is yours alone.
 
@@ -116,7 +116,7 @@ The default theme:
 
 ## Static sites
 
-Scripts run as on the web, without any HyperBrowser API (`window.hyper` is undefined).
+Scripts run as on the web, without any Hyperscape API (`window.hyper` is undefined).
 
 ## Dynamic sites: `window.hyper`
 
@@ -156,7 +156,7 @@ then completes every call and flags a wrong one, in plain JavaScript:
 { "compilerOptions": { "checkJs": true, "strict": true, "lib": ["ES2024", "DOM"], "types": [] }, "include": ["*.js", "hyper.d.ts"] }
 ```
 
-`window.hyper` is typed as possibly undefined (outside HyperBrowser, or in a static site): test it first. Name a
+`window.hyper` is typed as possibly undefined (outside Hyperscape, or in a static site): test it first. Name a
 type's fields with `Hyper.Record<{ title: string }>`; a record's fields are otherwise any JSON.
 
 ### `hyper.mine`: the person's own data
@@ -211,7 +211,7 @@ These work on your own space, sub-spaces and app instances only, behind hypergra
 
 ### `hyper.circles.join(link, name?)`
 
-Offers a circle's invite to the person. Only HyperBrowser joins, after a click on your page and their yes →
+Offers a circle's invite to the person. Only Hyperscape joins, after a click on your page and their yes →
 `{ joined: true | false }`. `name` is shown as the invite's. Limit: `hyper.instances.join` with a circle's link is
 refused (`NOT_ALLOWED`) and the circle left at once, but the link's one use is spent (hypergraph can't tell a
 circle's link before redeeming it).
@@ -232,7 +232,7 @@ await hyper.instances.leave(f.key)                         // gone from this dev
 const forum = hyper.instance(f.key)          // every call of `hyper` above, on that instance
 await forum.put('thread', { title: 'Hello' })
 forum.query('thread').live(render)
-const link = await forum.createInvite({ role: 'member' })  // pasted in HyperBrowser, it opens your app on it
+const link = await forum.createInvite({ role: 'member' })  // pasted in Hyperscape, it opens your app on it
 new URLSearchParams(location.search).get('instance')       // the instance a link opened, or null
 ```
 
@@ -253,10 +253,10 @@ new URLSearchParams(location.search).get('instance')       // the instance a lin
 ## People: friend requests and chats
 
 Any dynamic site may offer "add friend" or "message" next to a person's identity (as `author` or
-`info().identity` give it). HyperBrowser does the work; your site never sees the person's contacts.
+`info().identity` give it). Hyperscape does the work; your site never sees the person's contacts.
 
 ```js
-await hyper.people.request(identity, 'Bob')   // HyperBrowser asks the person, showing the name and the key;
+await hyper.people.request(identity, 'Bob')   // Hyperscape asks the person, showing the name and the key;
                                                // a no: NOT_ALLOWED
 hyper.people.chat(identity)                    // Chat on your conversation with them (Contacts if not a friend)
 hyper.people.contact(identity)                 // their page in Contacts
@@ -267,12 +267,12 @@ resolve `false` and open nothing.
 
 ## Apps: install or open another site
 
-Any dynamic site may offer another site to install or open (the Apps store does). HyperBrowser does it, with its
+Any dynamic site may offer another site to install or open (the Apps store does). Hyperscape does it, with its
 own question; your site never installs anything by itself.
 
 ```js
 await hyper.apps.installed(key)   // true if this site (or an app's instance) is installed here
-await hyper.apps.install(key)     // HyperBrowser asks "Install "<the site's own title>"?": true once installed;
+await hyper.apps.install(key)     // Hyperscape asks "Install "<the site's own title>"?": true once installed;
                                   // a no: NOT_ALLOWED
 await hyper.apps.open(key)        // the site in a tab of its own: true
 ```
@@ -284,7 +284,7 @@ await hyper.apps.open(key)        // the site in a tab of its own: true
 
 ## Notifications
 
-Your app's code doesn't run while it is closed, so `site.json` says, as data, what HyperBrowser should watch for
+Your app's code doesn't run while it is closed, so `site.json` says, as data, what Hyperscape should watch for
 in your app's instances. Nothing to run.
 
 ```json
@@ -323,7 +323,7 @@ Without the `notifications` permission the list is ignored.
 hyper.notifications.viewing(instanceKey)   // what your page shows now (or null): not notified, counted as read
 ```
 
-Call it when you show one of your instances, and with `null` when you show none. HyperBrowser believes it only
+Call it when you show one of your instances, and with `null` when you show none. Hyperscape believes it only
 for your own app's instances, and only while your tab is current and the window focused.
 
 Your page can read its own app's counts and add follows, for your app's instances only (never the person's
@@ -360,7 +360,7 @@ X see and manage your contacts?"):
 `{ key, name }` (joins from an invitation's message; the code never reaches the page). The Files app lists
 `"contacts"` for the first.
 
-Without the permission: `NOT_ALLOWED`. Only HyperBrowser's own Contacts and Chat ask for it: a site that asks is
+Without the permission: `NOT_ALLOWED`. Only Hyperscape's own Contacts and Chat ask for it: a site that asks is
 asking for the person's whole social graph. Design: `specs/013-contacts-chat/`; the apps: [chat.md](chat.md).
 
 ## Files
@@ -381,7 +381,7 @@ never names a path (below). Design: `specs/038-files-api/spec.md`.
   type is only shown in its folder, `opened: false`), `reveal(space, id)`, `cancel(id)` (the entry being fetched), and
   `progress` events. `download(space, ids)` shows the folder dialog and copies there what `ids` name (a folder: its
   files, same structure; a taken name gets ` 2`) → `{ path, count }`; `cancel` of any of the ids stops it. Unlike `open`,
-  the copy stays where the person chose, not in the cache. `addFiles(space, folder)` and `addFolder(space, folder)` show HyperBrowser's dialogs;
+  the copy stays where the person chose, not in the cache. `addFiles(space, folder)` and `addFolder(space, folder)` show Hyperscape's dialogs;
   `drop(space, folder, files)` takes dropped `File` objects (anything else throws). What is added is **copied** into
   the engine's folder first: the original is never touched or linked. A folder becomes entries. A name that is taken
   gets ` 2`, ` 3`.
@@ -411,14 +411,14 @@ never names a path (below). Design: `specs/038-files-api/spec.md`.
 
 A site that lists `"projects"` in `permissions` (an editor, such as the IDE) may work on the person's projects
 once allowed ("Let X edit and publish your projects?"); without it, `NOT_ALLOWED`. A **project** is a folder on
-disk (`Documents/HyperBrowser/<name>`, editable with any tool) synced between the person's devices and
+disk (`Documents/Hyperscape/<name>`, editable with any tool) synced between the person's devices and
 co-authors while online. Saving never publishes.
 
 **The list**
 
 - `hyper.projects.list()` → `[{ key, name, folder, site, role }]`: `site` is its published site's key or null;
   `role` is `owner` or `editor` (a co-author).
-- `create(name)`, `openFolder()` (HyperBrowser asks the person to pick a folder, such as a cloned repo; the page
+- `create(name)`, `openFolder()` (Hyperscape asks the person to pick a folder, such as a cloned repo; the page
   never names a path; `CANCELLED` if they don't), `openCopy(siteKey)` (a site's published files as a new project,
   no posts or messages; publishing it makes a new site), `join(link)` (a co-author's invite) → the project.
 - `leave(key, { deleteFiles })`: off the person's list on every device. The folder is kept unless `deleteFiles`
@@ -437,7 +437,7 @@ co-authors while online. Saving never publishes.
   (`INVALID_PATH`, `NOT_ALLOWED`).
 - Only what the project syncs is reachable: `.git`, `node_modules` (any case, any depth) and what
   `.swarmfsignore` lists are `NOT_ALLOWED` for every call, because git runs `.git/hooks` outside the sandbox.
-  `.hyperbrowser.json` is read-only (only HyperBrowser writes it). `.swarmfsignore` always keeps `.git/` and
+  `.hyperscape.json` is read-only (only Hyperscape writes it). `.swarmfsignore` always keeps `.git/` and
   `node_modules/`; each device keeps its own git.
 - Two devices or people saving one file at once: both versions are kept, the other as
   `name (<who>'s copy).ext`.
@@ -447,13 +447,13 @@ co-authors while online. Saving never publishes.
 - `build(key, { 'x.html': html })` replaces the project's built pages, kept outside the project. Paths are
   `.html` inside the site; 64 MB in all. Preview and Publish use them wherever the project has no file of that
   name: the person's own file wins.
-- `preview(key)` → `{ key }`: a draft site of the project's current files, on this device only. HyperBrowser
+- `preview(key)` → `{ key }`: a draft site of the project's current files, on this device only. Hyperscape
   shows it beside the page, in the same tab; calling it again (after a save) reloads it; `closePreview()` hides
   it. A dynamic app's draft gets its own throwaway space with no identity question: nothing reaches the real
   site or its data. `resetPreview(key)` → `{ key }`: a new, empty space.
 - `publish(key)` → `{ site, created, version }`: the project's files (not `.swarmfsignore`, not
-  `.hyperbrowser.json`) become the site's pages at once, as one version. The site is made on the first Publish
-  (its key goes in the project's `.hyperbrowser.json`). A broken `site.json` (not JSON, an entry or icon that
+  `.hyperscape.json`) become the site's pages at once, as one version. The site is made on the first Publish
+  (its key goes in the project's `.hyperscape.json`). A broken `site.json` (not JSON, an entry or icon that
   isn't there) is refused before anything is published (`INVALID_MANIFEST`, `NO_MANIFEST`).
 - `versions(key)` → `[{ version, at }]`, newest first; `rollBack(key, version)` publishes that version again as a
   new version (the project's files stay as they are). Versions are kept per device: each device lists and rolls

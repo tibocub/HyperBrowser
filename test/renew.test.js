@@ -86,7 +86,7 @@ test('the forum: ban, secure; members follow on their own, the banned one is tol
 })
 
 test('the hand-over and errors in plain words', (t) => {
-  t.ok(RENEW_WAITING.includes('Keep HyperBrowser open'), RENEW_WAITING)
+  t.ok(RENEW_WAITING.includes('Keep Hyperscape open'), RENEW_WAITING)
   t.ok(SECURE_TEXT.length > 0 && TRIM_TEXT.includes("can't be recalled"), 'the warnings')
   t.ok(SUGGEST_SECURE.length > 0)
   const nameOf = (k) => (k === 'k'.repeat(52) ? 'Ann' : null)

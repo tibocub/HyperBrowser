@@ -31,11 +31,11 @@ function write (file, text = 'x') {
 }
 
 test('userData: Electron\'s path on each OS', (t) => {
-  t.is(userData('win32', { APPDATA: path.join('h', 'Roaming') }, 'h'), path.join('h', 'Roaming', 'HyperBrowser'))
-  t.is(userData('win32', {}, 'h'), path.join('h', 'AppData', 'Roaming', 'HyperBrowser'))
-  t.is(userData('linux', { XDG_CONFIG_HOME: 'x' }, 'h'), path.join('x', 'HyperBrowser'))
-  t.is(userData('linux', {}, 'h'), path.join('h', '.config', 'HyperBrowser'))
-  t.is(userData('darwin', { XDG_CONFIG_HOME: 'x' }, 'h'), path.join('h', 'Library', 'Application Support', 'HyperBrowser'))
+  t.is(userData('win32', { APPDATA: path.join('h', 'Roaming') }, 'h'), path.join('h', 'Roaming', 'Hyperscape'))
+  t.is(userData('win32', {}, 'h'), path.join('h', 'AppData', 'Roaming', 'Hyperscape'))
+  t.is(userData('linux', { XDG_CONFIG_HOME: 'x' }, 'h'), path.join('x', 'Hyperscape'))
+  t.is(userData('linux', {}, 'h'), path.join('h', '.config', 'Hyperscape'))
+  t.is(userData('darwin', { XDG_CONFIG_HOME: 'x' }, 'h'), path.join('h', 'Library', 'Application Support', 'Hyperscape'))
 })
 
 test('purge: a dry run deletes nothing; --yes all the app\'s data but the projects; refused while the app runs', async (t) => {
@@ -44,28 +44,28 @@ test('purge: a dry run deletes nothing; --yes all the app\'s data but the projec
   const data = userData(process.platform, envFor(home), home)
   const files = ['identities.json', 'engine/cores/a', '0123456789abcdef/index/LOCK', 'Partitions/site-x/Cookies', 'Local Storage/leveldb/1.log', 'Cache/data_0', 'selftest-42/engine/x', 'i2p-router/netDb/r']
   for (const f of files) write(path.join(data, f))
-  write(path.join(home, '.hyperbrowser', 'cores', 'a'))
-  const project = path.join(home, 'Documents', 'HyperBrowser', 'site', 'index.html')
+  write(path.join(home, '.hyperscape', 'cores', 'a'))
+  const project = path.join(home, 'Documents', 'Hyperscape', 'site', 'index.html')
   write(project)
 
   const dry = await run(home)
   t.is(dry.code, 0, dry.out)
   for (const top of ['identities.json', 'engine', 'Partitions', 'Local Storage', 'Cache', 'selftest-42', 'i2p-router']) t.ok(dry.out.includes(`delete: ${path.join(data, top)}`), top)
-  t.ok(dry.out.includes(`delete: ${path.join(home, '.hyperbrowser')}`), 'the CLI engine folder')
+  t.ok(dry.out.includes(`delete: ${path.join(home, '.hyperscape')}`), 'the CLI engine folder')
   t.ok(/nothing deleted: add --yes/.test(dry.out))
   for (const f of files) t.ok(fs.existsSync(path.join(data, f)), 'kept: ' + f)
 
   const unlock = await lock(t, data)
   const refused = await run(home, '--yes')
   t.is(refused.code, 1, refused.out)
-  t.ok(/refused: HyperBrowser is running/.test(refused.out))
+  t.ok(/refused: Hyperscape is running/.test(refused.out))
   t.ok(fs.existsSync(path.join(data, 'identities.json')), 'nothing deleted')
   await unlock()
 
   const done = await run(home, '--yes')
   t.is(done.code, 0, done.out)
   t.alike(fs.readdirSync(data), [], 'the data folder is empty')
-  t.absent(fs.existsSync(path.join(home, '.hyperbrowser')), 'the CLI engine folder deleted')
+  t.absent(fs.existsSync(path.join(home, '.hyperscape')), 'the CLI engine folder deleted')
   t.ok(fs.existsSync(project), 'the projects are not touched')
   t.ok(/nothing to delete/.test((await run(home, '--yes')).out), 'again: nothing')
 })
@@ -73,7 +73,7 @@ test('purge: a dry run deletes nothing; --yes all the app\'s data but the projec
 test('purge --helper: keeps the I2P key and the config, --all deletes them; refused while the helper runs', async (t) => {
   t.timeout(60000)
   const home = tmpDir(t, 'home')
-  const conf = path.join(home, '.config', 'hyperbrowser-helper.conf')
+  const conf = path.join(home, '.config', 'hyperscape-helper.conf')
   write(conf, 'dir = ~/helper\n')
   const dir = path.join(home, 'helper')
   const key = path.join(dir, 'i2p-destination')
@@ -110,7 +110,7 @@ test('purge --helper: keeps the I2P key and the config, --all deletes them; refu
   t.exception(() => plan({ helper: true, dir: path.resolve('/') }), /not a data folder/, 'never a disk')
 })
 
-// Electron's single-instance lock, as a running HyperBrowser holds it.
+// Electron's single-instance lock, as a running Hyperscape holds it.
 async function lock (t, data) {
   if (process.platform !== 'win32') {
     const link = path.join(data, 'SingletonLock')

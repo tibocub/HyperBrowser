@@ -60,7 +60,7 @@ for (const v of [N, N1]) {
   if (REUSE) throw new Error('--reuse: no build ' + v + ' in ' + tmp)
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'build.js'), '--version', v, '--upgrade', upgrade, '--out', path.join(tmp, 'out')], { stdio: 'inherit' })
   if (WIN) fs.cpSync(path.join(tmp, 'out', 'dist', 'win-unpacked'), built(v), { recursive: true })
-  else fs.copyFileSync(path.join(tmp, 'out', 'dist', 'HyperBrowser.AppImage'), built(v))
+  else fs.copyFileSync(path.join(tmp, 'out', 'dist', 'Hyperscape.AppImage'), built(v))
 }
 if (REUSE) { // the builds follow the channel of the run that made them: write to that one (its key in <tmp>)
   const saved = fs.readFileSync(path.join(tmp, 'channel.link'), 'utf-8')
@@ -69,8 +69,8 @@ if (REUSE) { // the builds follow the channel of the run that made them: write t
 
 const install = path.join(tmp, 'install')
 const data = path.join(tmp, 'data')
-const installed = path.join(install, WIN ? 'HyperBrowser' : 'HyperBrowser.AppImage')
-const program = WIN ? path.join(installed, 'HyperBrowser.exe') : installed
+const installed = path.join(install, WIN ? 'Hyperscape' : 'Hyperscape.AppImage')
+const program = WIN ? path.join(installed, 'Hyperscape.exe') : installed
 fs.rmSync(install, { recursive: true, force: true })
 fs.rmSync(data, { recursive: true, force: true })
 fs.mkdirSync(install, { recursive: true })
@@ -79,11 +79,11 @@ if (WIN) fs.cpSync(built(N), installed, { recursive: true })
 else { fs.copyFileSync(built(N), installed); fs.chmodSync(installed, 0o755) }
 const settings = { theme: 'dark', accent: '#c2410c', tray: false, trayNoticed: true } // no tray: closing quits
 fs.writeFileSync(path.join(data, 'shell.json'), JSON.stringify({ settings }))
-const LOG = path.join(data, 'hyperbrowser.log')
+const LOG = path.join(data, 'hyperscape.log')
 const logText = () => { try { return fs.readFileSync(LOG, 'utf-8') } catch { return '' } }
 
 function launch () {
-  const p = spawn(program, ['--user-data-dir=' + data], { env: { ...process.env, HYPERBROWSER_UPDATE_BOOTSTRAP: bootstrap, HYPERBROWSER_UPDATE_DELAY: '0' }, stdio: 'ignore', detached: process.platform !== 'win32' })
+  const p = spawn(program, ['--user-data-dir=' + data], { env: { ...process.env, HYPERSCAPE_UPDATE_BOOTSTRAP: bootstrap, HYPERSCAPE_UPDATE_DELAY: '0' }, stdio: 'ignore', detached: process.platform !== 'win32' })
   p.on('error', (err) => console.error('launch:', err.message))
   return p
 }
@@ -112,11 +112,11 @@ async function until (f, ms) {
 const identityIn = (text) => [...text.matchAll(/engine up, identity (\S+)/g)].map((m) => m[1])
 
 // 1.0.1's release folder, made now: copying ~430 MB blocks this process, which also seeds the channel
-const folder = releaseFolder([built(N1)], { out: path.join(tmp, 'release'), pkg: { name: 'hyperbrowser', productName: 'HyperBrowser', version: N1, upgrade } })
+const folder = releaseFolder([built(N1)], { out: path.join(tmp, 'release'), pkg: { name: 'hyperscape', productName: 'Hyperscape', version: N1, upgrade } })
 
 try {
   let app = launch()
-  check('1.0.0 starts and follows the channel', !!(await until(() => logText().includes('HyperBrowser ' + N + ', channel ' + upgrade), 60000)), logText().slice(-500))
+  check('1.0.0 starts and follows the channel', !!(await until(() => logText().includes('Hyperscape ' + N + ', channel ' + upgrade), 60000)), logText().slice(-500))
   const before = await until(() => identityIn(logText())[0], 60000)
   check('its engine is up', !!before)
   const local = new Localdrive(folder)
@@ -133,7 +133,7 @@ try {
   app = launch()
   const after = await until(() => identityIn(logText().split('--- relaunch\n')[1] || '')[0], 90000)
   const second = logText().split('--- relaunch\n')[1] || ''
-  check('the next launch runs 1.0.1', second.includes('HyperBrowser ' + N1 + ', channel'), second.slice(0, 500))
+  check('the next launch runs 1.0.1', second.includes('Hyperscape ' + N1 + ', channel'), second.slice(0, 500))
   check('the same identity', !!after && after === before, before + ' → ' + after)
   let saved = null
   try { saved = JSON.parse(fs.readFileSync(path.join(data, 'shell.json'), 'utf-8')).settings } catch {}

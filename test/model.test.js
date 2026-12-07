@@ -39,7 +39,7 @@ test('the short key: 6 first, 3 last', (t) => {
 
 test('the desktop: first free cell, swap on move, a preset gets its key and keeps its cell', (t) => {
   let icons = []
-  icons = upsert(icons, { id: 'preset:hb', key: null, title: 'HyperBrowser', kind: 'installed' })
+  icons = upsert(icons, { id: 'preset:hb', key: null, title: 'Hyperscape', kind: 'installed' })
   icons = upsert(icons, { id: 'preset:forum', key: null, title: 'Forum', kind: 'installed' })
   t.alike(icons.map((i) => [i.col, i.row]), [[0, 0], [1, 0]])
   t.alike(place(icons), { col: 2, row: 0 })

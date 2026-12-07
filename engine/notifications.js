@@ -35,17 +35,17 @@ import { watch } from './manifest.js'
  * @typedef {{ total: number, byApp: Record<string, number>, byPlace: Record<string, number> }} Unread
  */
 
-const PERMITS = 'hyperbrowser/permissions'
-const APP = 'hyperbrowser/notify/app/'
-const MUTE = 'hyperbrowser/notify/mute/'
-const READ = 'hyperbrowser/notify/read/'
+const PERMITS = 'hyperscape/permissions'
+const APP = 'hyperscape/notify/app/'
+const MUTE = 'hyperscape/notify/mute/'
+const READ = 'hyperscape/notify/read/'
 /** @param {string} app */
-const INSTANCES = (app) => 'hyperbrowser/app/' + app + '/instances'
-const FOLLOW = 'hyperbrowser/notify/follow/'
+const INSTANCES = (app) => 'hyperscape/app/' + app + '/instances'
+const FOLLOW = 'hyperscape/notify/follow/'
 const FOLLOWS_MAX = 100
-const CONTACTS = 'hyperbrowser/contacts'
-const CONTACTS_APP = 'contacts' // HyperBrowser's own: allowed unless blocked, never asked
-const HB_APP = 'hyperbrowser' // HyperBrowser's own news (a circles' share full), never blocked
+const CONTACTS = 'hyperscape/contacts'
+const CONTACTS_APP = 'contacts' // Hyperscape's own: allowed unless blocked, never asked
+const HB_APP = 'hyperscape' // Hyperscape's own news (a circles' share full), never blocked
 const ITEMS_MAX = 200
 const READ_LOGS = 64
 const BATCH = 500
@@ -454,7 +454,7 @@ export function notifications ({ sfs, dir, emit, turn = 20000, counts = noop }) 
   /** @type {string | null} */
   let lastContacts = null
   /** @param {string} n */
-  const decides = (n) => n === PERMITS || n.startsWith(APP) || n.startsWith(MUTE) || n.startsWith(FOLLOW) || /^hyperbrowser\/app\/[^/]+\/instances$/.test(n)
+  const decides = (n) => n === PERMITS || n.startsWith(APP) || n.startsWith(MUTE) || n.startsWith(FOLLOW) || /^hyperscape\/app\/[^/]+\/instances$/.test(n)
   async function react () {
     const s = await settings()
     const digest = JSON.stringify(Object.keys(s).filter(decides).sort().map((n) => [n, s[n]]))
@@ -668,10 +668,10 @@ export function notifications ({ sfs, dir, emit, turn = 20000, counts = noop }) 
     },
 
     /** @param {{ id: string, text: string }} notice */
-    async hyperbrowser ({ id, text }) {
+    async hyperscape ({ id, text }) {
       await ready
       /** @type {Item} */
-      const x = { app: HB_APP, place: HB_APP, id, type: 'notice', author: me, name: 'HyperBrowser', text: clean(text, TEXT_MAX), open: null, stamp: null, at: Date.now(), log: HB_APP, seq: Date.now() }
+      const x = { app: HB_APP, place: HB_APP, id, type: 'notice', author: me, name: 'Hyperscape', text: clean(text, TEXT_MAX), open: null, stamp: null, at: Date.now(), log: HB_APP, seq: Date.now() }
       await serial(async () => {
         file.items = [x, ...file.items].slice(0, ITEMS_MAX)
         dirty = true

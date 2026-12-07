@@ -5,7 +5,7 @@ framework. It is an official app (`preset:files` in `scripts/apps.js` and `shell
 key until the owner runs `npm run apps:publish`, as for the IDE). Its `site.json` asks for `space` (only a site with
 it gets `window.hyper`) and `files` (the permission of `hyper.files`, [site-api.md](site-api.md#files)).
 
-`lib/api.js` `connect()` gives the real `hyper.files` when HyperBrowser provides one, else the **mock** (`lib/mock.js`),
+`lib/api.js` `connect()` gives the real `hyper.files` when Hyperscape provides one, else the **mock** (`lib/mock.js`),
 which has the same shape (`test/files-contract.test.js` runs the same assertions on both). The mock stays for the tests
 and the browser-less preview. User documentation: `sites/home/files.hmd` (the Help dialog links to it).
 
@@ -49,7 +49,7 @@ cannot be driven; `test/files-bridge.test.js` covers them with the dialogs passe
 
 ## Open it in a browser (the mock)
 
-Outside HyperBrowser there is no `window.hyper` and nothing injects the theme, so a small dev server does both:
+Outside Hyperscape there is no `window.hyper` and nothing injects the theme, so a small dev server does both:
 
 ```bash
 node scripts/files-preview.js 5179

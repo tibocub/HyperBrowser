@@ -261,7 +261,7 @@ $('hb').onclick = () => menuOpen === $('menu') ? closeMenus() : showMenu($('menu
 function drawMenu () {
   const me = S.identities.find((i) => i.current)
   $('me-name').textContent = me?.name || 'You'
-  $('hb-text').textContent = me && S.identities.length > 1 ? 'HyperBrowser · ' + me.name + ' ▾' : 'HyperBrowser ▾'
+  $('hb-text').textContent = me && S.identities.length > 1 ? 'Hyperscape · ' + me.name + ' ▾' : 'Hyperscape ▾'
   $('switch').replaceChildren(...S.identities.filter((i) => !i.current).map((i) => {
     const b = el('button', 'item', 'Switch to ' + i.name)
     b.setAttribute('role', 'menuitem')
@@ -300,7 +300,7 @@ $('m-config').onclick = () => { closeMenus(); openConfig() }
 $('m-new').onclick = () => { closeMenus(); openIdentities(true) }
 $('m-ids').onclick = () => { closeMenus(); openIdentities() }
 $('m-update').onclick = () => { closeMenus(); send('restart') }
-$('m-about').onclick = () => { closeMenus(); say('HyperBrowser ' + S.version + ': sites live with their owner and their visitors.') }
+$('m-about').onclick = () => { closeMenus(); say('Hyperscape ' + S.version + ': sites live with their owner and their visitors.') }
 
 /** @type {Icon | null} */
 let ctxIcon = null
@@ -326,7 +326,7 @@ const cap = (n) => n > 99 ? '99+' : String(n)
 /** @param {Icon} icon */
 const unreadOf = (icon) => !icon.key ? 0 : S.notes.unread.byPlace[icon.key] || S.notes.unread.byApp[icon.site || icon.key] || 0
 /** @param {string} app */
-const titleOf = (app) => S.notes.apps.find((a) => a.key === app)?.title || 'HyperBrowser'
+const titleOf = (app) => S.notes.apps.find((a) => a.key === app)?.title || 'Hyperscape'
 /** @param {Note} x */
 const placeName = (x) => S.notes.apps.find((a) => a.key === x.app)?.places.find((p) => p.key === x.place)?.name
 
@@ -496,7 +496,7 @@ $('dv-add').onclick = async () => {
   const r = await frame.send('devices.add', { password: password() })
   if (r?.error) return show(line(r.error.message))
   const code = r.result.code
-  show(line('On the other computer: HyperBrowser ▾ → Devices → Join with a code, and paste this code (send it to yourself). It works once, for 10 minutes.'),
+  show(line('On the other computer: Hyperscape ▾ → Devices → Join with a code, and paste this code (send it to yourself). It works once, for 10 minutes.'),
     line(code, 'code'), push('Copy', () => navigator.clipboard.writeText(code).then(() => say('Code copied'), () => say('Select the code and copy it'))))
 }
 
@@ -662,7 +662,7 @@ async function askDelete (i) {
   const words = await phraseOf(i)
   if (words === undefined) return
   const cancel = push('Cancel', () => idShow())
-  idShow(line('Delete "' + i.name + '" from this computer? Its contacts, conversations, circles, sites and site data here are removed. This cannot be undone without its recovery phrase (HyperBrowser ▾ → Manage identities… → Restore from a recovery phrase…), and even then not what was kept here.'),
+  idShow(line('Delete "' + i.name + '" from this computer? Its contacts, conversations, circles, sites and site data here are removed. This cannot be undone without its recovery phrase (Hyperscape ▾ → Manage identities… → Restore from a recovery phrase…), and even then not what was kept here.'),
     ...(words
       ? [line('Write its recovery phrase down first:'), line(words, 'code')]
       : [line('This computer no longer keeps its recovery phrase: without your written copy, this identity is gone for good.', 'note')]),

@@ -1,8 +1,8 @@
-::page{title="The forum" description="HyperBrowser's forum: boards, threads, replies, votes, mentions." order=3}
+::page{title="The forum" description="Hyperscape's forum: boards, threads, replies, votes, mentions." order=3}
 
 # The forum
 
-The HyperBrowser forum is a site like any other: it lives on its members' computers, not on a server. While we
+The Hyperscape forum is a site like any other: it lives on its members' computers, not on a server. While we
 test, it is invite-only.
 
 It is one forum among many: the forum **app** makes as many as people want. Open the app with no forum chosen
@@ -13,8 +13,8 @@ author. When the app gets better, every forum gets the new version.
 ## Get in
 
 - Someone already in sends you an **invite link** (it starts with `hg:`).
-- Paste it into HyperBrowser's address field and press Enter. Someone who can let people in must be online then.
-- HyperBrowser asks: let the forum use your identity? Say **Allow**: your posts are signed by you.
+- Paste it into Hyperscape's address field and press Enter. Someone who can let people in must be online then.
+- Hyperscape asks: let the forum use your identity? Say **Allow**: your posts are signed by you.
 - Pick the name people see. Names aren't unique: your icon and your key tell you apart.
 
 ## Read
