@@ -7,7 +7,7 @@ side by side in one folder:
 
 ```
 P2P/
-  swarmwire/   hypergraph/   SwarmFS/   hyperDNS/   HyperMD/   HyperBrowser/
+  swarmwire/   hypergraph/   SwarmFS/   hyperDNS/   HyperMD/   Hyperscape/
 ```
 
 Run `npm install` in each, in that order, then `npm start` in `Hyperscape`. The [README](README.md) has the

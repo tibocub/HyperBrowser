@@ -105,7 +105,7 @@ Releasing is done from the PC that ran `pear touch`, because only that PC can wr
 
 On every machine. The first copy comes from a plain download; after that, updates come over P2P.
 Put `Hyperscape.zip` and `Hyperscape.AppImage` on the GitHub release page (a new release, "Attach
-binaries", with the version as the tag). The official site's start page links to `https://github.com/tibocub/HyperBrowser/releases/latest`.
+binaries", with the version as the tag). The official site's start page links to `https://github.com/tibocub/Hyperscape/releases/latest`.
 
 - **Windows**:
   1. Right-click `Hyperscape.zip`, choose **Extract All…**, and pick where it will stay: `Documents` for example, or any folder you can write to. That gives `Documents\Hyperscape\` (about 430 MB).

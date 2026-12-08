@@ -68,7 +68,7 @@ opens it in a tab of the shell instead.
 
 ```bash
 npm run apps:publish -- --dir <owner engine folder>
-npm run apps:seed                   # the same from ../hyperbrowser-owner, staying online
+npm run apps:seed                   # the same from ../hyperscape-owner, staying online
 ```
 
 `apps:publish` builds the home site, then publishes every app listed in `scripts/apps.js` (home, the forum with

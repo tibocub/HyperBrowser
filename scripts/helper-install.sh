@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT=/opt/hyperscape
 HOME_DIR=/var/lib/hyperscape # the user's: its config (~/.config) and engine folder (~/.local/share)
 GITHUB=${HB_GITHUB:-https://github.com/tibocub}
-REPOS="swarmwire hypergraph SwarmFS hyperDNS HyperBrowser" # each one's file: dependencies first
+REPOS="swarmwire hypergraph SwarmFS hyperDNS Hyperscape" # each one's file: dependencies first
 NAME=hyperscape
 
 if [ "$(id -u)" != 0 ]; then echo "Run it with sudo." >&2; exit 1; fi
@@ -19,7 +19,7 @@ if [ "$(id -u)" != 0 ]; then echo "Run it with sudo." >&2; exit 1; fi
 # stopped, then starts them again: a fresh identity, the same I2P address. More options pass through (--all).
 if [ "${1:-}" = --purge ]; then
   shift
-  purge () { sudo -u "$NAME" -H node "$ROOT/HyperBrowser/engine/cli.js" purge --helper "$@"; }
+  purge () { sudo -u "$NAME" -H node "$ROOT/Hyperscape/engine/cli.js" purge --helper "$@"; }
   if [[ " $* " != *" --yes "* ]]; then purge "$@"; exit; fi
   units=hyperscape-helper
   if systemctl cat hyperscape-seed >/dev/null 2>&1; then units="$units hyperscape-seed"; fi
@@ -58,20 +58,20 @@ for r in $REPOS; do
   (cd "$ROOT/$r" && as npm "$how" --omit=dev --no-audit --no-fund)
 done
 
-ADDON="$ROOT/HyperBrowser/router/prebuilds/linux-x64/i2pd.node"
+ADDON="$ROOT/Hyperscape/router/prebuilds/linux-x64/i2pd.node"
 [ -f "$ADDON" ] || echo "No I2P router addon at $ADDON (not in git, docs/helper.md): the helper runs without I2P."
 
-install -m 644 "$ROOT/HyperBrowser/scripts/hyperscape-helper.service" /etc/systemd/system/hyperscape-helper.service
+install -m 644 "$ROOT/Hyperscape/scripts/hyperscape-helper.service" /etc/systemd/system/hyperscape-helper.service
 systemctl daemon-reload
 systemctl enable hyperscape-helper
 systemctl restart hyperscape-helper
 
-LINK=$(cd "$ROOT/HyperBrowser" && node -p "require('./package.json').upgrade || ''")
+LINK=$(cd "$ROOT/Hyperscape" && node -p "require('./package.json').upgrade || ''")
 if [[ "$LINK" =~ ^pear://[a-z0-9]+$ ]]; then
   command -v pear >/dev/null || npm i -g pear --no-audit --no-fund
   as pear help >/dev/null || true # its first run downloads Pear itself into the user's home; seed's log shows a failure
   echo "HB_RELEASE_LINK=$LINK" > /etc/default/hyperscape-seed
-  install -m 644 "$ROOT/HyperBrowser/scripts/hyperscape-seed.service" /etc/systemd/system/hyperscape-seed.service
+  install -m 644 "$ROOT/Hyperscape/scripts/hyperscape-seed.service" /etc/systemd/system/hyperscape-seed.service
   systemctl daemon-reload
   systemctl enable hyperscape-seed
   systemctl restart hyperscape-seed

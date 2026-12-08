@@ -14,7 +14,7 @@ Hyperscape depends on sibling checkouts (`file:` dependencies). Put them side by
 
 ```
 P2P/
-  swarmwire/   hypergraph/   SwarmFS/   hyperDNS/   HyperMD/   HyperBrowser/
+  swarmwire/   hypergraph/   SwarmFS/   hyperDNS/   HyperMD/   Hyperscape/
 ```
 
 Run `npm install` in each, in that order (each one's `file:` dependencies first), then in `Hyperscape`:

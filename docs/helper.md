@@ -21,7 +21,7 @@ sudo bash helper-install.sh
 
 Or paste this line directly:
 ```bash
-curl -L https://raw.githubusercontent.com/tibocub/HyperBrowser/refs/heads/main/scripts/helper-install.sh | sudo bash
+curl -L https://raw.githubusercontent.com/tibocub/Hyperscape/refs/heads/main/scripts/helper-install.sh | sudo bash
 ```
 
 It makes a `hyperscape` system user (no login, home `/var/lib/hyperscape`), clones Hyperscape and the
@@ -37,7 +37,7 @@ sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapf
 ```
 
 The I2P router addon is not in git: put `router/prebuilds/linux-x64/i2pd.node` (the `router-linux-x64` artifact of the
-router workflow, [router.md](router.md)) in `/opt/hyperscape/HyperBrowser/`, owned by `hyperscape`. Without it the
+router workflow, [router.md](router.md)) in `/opt/hyperscape/Hyperscape/`, owned by `hyperscape`. Without it the
 script warns, and the helper runs on the regular network only.
 
 Once `package.json` has the release channel (`"upgrade"`, see [packaging.md](packaging.md)), the script also installs
@@ -48,7 +48,7 @@ new Hyperscape versions stay downloadable while your PC is off. The channel is w
 **Updating**: run the script again (it `git pull`s each repo, `npm ci`s and restarts the service). By hand:
 
 ```bash
-cd /opt/hyperscape/HyperBrowser && sudo -u hyperscape git pull && sudo -u hyperscape npm ci --omit=dev
+cd /opt/hyperscape/Hyperscape && sudo -u hyperscape git pull && sudo -u hyperscape npm ci --omit=dev
 sudo systemctl restart hyperscape-helper
 ```
 
@@ -139,8 +139,8 @@ VPS, which is harmless.
 Until the open beta a data format change isn't migrated: the helper starts over instead. On a server:
 
 ```bash
-sudo bash /opt/hyperscape/HyperBrowser/scripts/helper-install.sh --purge        # lists what goes
-sudo bash /opt/hyperscape/HyperBrowser/scripts/helper-install.sh --purge --yes  # deletes it
+sudo bash /opt/hyperscape/Hyperscape/scripts/helper-install.sh --purge        # lists what goes
+sudo bash /opt/hyperscape/Hyperscape/scripts/helper-install.sh --purge --yes  # deletes it
 ```
 
 With `--yes` it stops `hyperscape-helper` (and `hyperscape-seed` if installed), runs
