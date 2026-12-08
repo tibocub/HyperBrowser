@@ -21,15 +21,17 @@ options: --dir <engine folder> (default ~/.hyperscape)  --bootstrap host:port,..
   --invite member|admin   (publish) then print a one-use invite link to the site (an invite-only site's way in)
   --instance <name>       (publish) an app's instance owned by this engine: made once, the same one after;
                           the app's \`official\` record names it if the app has that type; --invite is then to it
+  --access private|apply|public   (publish, with --instance) open a still-private forum instance, for good:
+                          apply = public to read, apply to write; public = anyone posts (private: leave it)
   --new                   (publish) a fresh site for this folder, with a new key; the folder's old site is left
   --config <file>         (helper, purge --helper) default ~/.config/hyperscape-helper.conf; --join hg:... (repeatable) a circle invite`
 
 /**
  * @type {{ dir: string, dirGiven: boolean, bootstrap: Array<{ host: string, port: number }> | undefined, once: boolean,
- *   invite: string | null, instance: string | null, fresh: boolean, config: string | null, join: string[],
+ *   invite: string | null, instance: string | null, access: 'private' | 'apply' | 'public', fresh: boolean, config: string | null, join: string[],
  *   helper: boolean, all: boolean, yes: boolean }}
  */
-const opts = { dir: path.join(os.homedir(), '.hyperscape'), dirGiven: false, bootstrap: undefined, once: false, invite: null, instance: null, fresh: false, config: null, join: [], helper: false, all: false, yes: false }
+const opts = { dir: path.join(os.homedir(), '.hyperscape'), dirGiven: false, bootstrap: undefined, once: false, invite: null, instance: null, access: 'private', fresh: false, config: null, join: [], helper: false, all: false, yes: false }
 const args = []
 const argv = process.argv.slice(2)
 for (let i = 0; i < argv.length; i++) {
@@ -40,6 +42,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (argv[i] === '--once') opts.once = true
   else if (argv[i] === '--invite') opts.invite = argv[++i]
   else if (argv[i] === '--instance') opts.instance = argv[++i]
+  else if (argv[i] === '--access') opts.access = /** @type {'private'} */ (argv[++i])
   else if (argv[i] === '--new') opts.fresh = true
   else if (argv[i] === '--helper') opts.helper = true
   else if (argv[i] === '--all') opts.all = true
@@ -62,7 +65,7 @@ if (cmd === 'purge' && !target) {
     console.error(`${err.code || 'ERROR'}: ${err.message}`)
     process.exit(1)
   })
-} else if (!['publish', 'open'].includes(cmd) || !target || (opts.invite !== null && !['member', 'admin'].includes(opts.invite))) {
+} else if (!['publish', 'open'].includes(cmd) || !target || (opts.invite !== null && !['member', 'admin'].includes(opts.invite)) || !['private', 'apply', 'public'].includes(opts.access)) {
   console.error(USAGE)
   process.exit(1)
 } else {
@@ -89,7 +92,7 @@ if (cmd === 'purge' && !target) {
 async function run (rpc) {
   await rpc.request('init', { dir: opts.dir, bootstrap: opts.bootstrap })
   if (cmd === 'publish') {
-    const r = await publish(rpc, target, { fresh: opts.fresh, instance: opts.instance, invite: opts.invite })
+    const r = await publish(rpc, target, { fresh: opts.fresh, instance: opts.instance, invite: opts.invite, access: opts.access })
     console.log(`key: ${r.key}${r.created ? ' (created)' : ''}`)
     if (r.instance) console.log(`instance: ${r.instance}${r.instanceCreated ? ' (created)' : ''}`)
     if (r.invite) console.log(`invite (${opts.invite}, one use${r.instance ? ', to the instance' : ''}): ${r.invite}`)

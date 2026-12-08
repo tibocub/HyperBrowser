@@ -28,7 +28,7 @@
     "typecheck": "tsc -p jsconfig.json && tsc -p shell/jsconfig.json && tsc -p shell/ui/jsconfig.json && tsc -p sites/jsconfig.json",
     "home:build": "node node_modules/hypermd/bin/hypermd.js build sites/home --out out/home",
     "home:publish": "npm run home:build && node engine/cli.js publish out/home",
-    "forum:publish": "node engine/cli.js publish sites/forum --instance Hyperscape",
+    "forum:publish": "node engine/cli.js publish sites/forum --instance Hyperscape --access apply",
     "chat:publish": "node engine/cli.js publish sites/chat",
     "contacts:publish": "node engine/cli.js publish sites/contacts",
     "doom:stage": "node scripts/doom-stage.js",

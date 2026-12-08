@@ -8,7 +8,7 @@ import { publish } from '../engine/publish.js'
 /** @type {App[]} */
 export const APPS = [
   { id: 'preset:hb', folder: 'out/home' },
-  { id: 'preset:forum', folder: 'sites/forum', instance: 'Hyperscape' },
+  { id: 'preset:forum', folder: 'sites/forum', instance: 'Hyperscape', access: 'apply' },
   { id: 'preset:apps', folder: 'sites/apps', store: true },
   { id: 'preset:chat', folder: 'sites/chat' },
   { id: 'preset:contacts', folder: 'sites/contacts' },
@@ -17,7 +17,7 @@ export const APPS = [
   { id: 'doom', folder: 'out/doom' } // Hyperdoom: in the store only; out/doom is made by npm run doom:stage, and is not there without its site
 ]
 /**
- * @typedef {{ id: string, folder: string, instance?: string, store?: true }} App
+ * @typedef {{ id: string, folder: string, instance?: string, access?: 'apply' | 'public', store?: true }} App
  * @typedef {{ id: string, key?: string, [more: string]: unknown }} Preset A line of shell/preset.json.
  * @typedef {{ id: string, key: string, was: string | null, kept: boolean }} Changed
  * @typedef {{ key: string, title: string, about: string, icon: string, order: number }} Entry The store's `app` record.
@@ -44,7 +44,7 @@ export async function publishApps (rpc, { root, preset, apps = APPS, replace = f
   const keys = {}
   apps = apps.filter((a) => fs.existsSync(path.join(root, a.folder)) || (log(`${a.id}: ${a.folder} is not there, left out`), false))
   for (const app of apps) {
-    const r = await publish(rpc, path.join(root, app.folder), { instance: app.instance || null })
+    const r = await publish(rpc, path.join(root, app.folder), { instance: app.instance || null, access: app.access })
     keys[app.id] = r.instance || r.key
     log(`${app.id}: ${keys[app.id]}${r.created || r.instanceCreated ? ' (created)' : ''}`)
   }
