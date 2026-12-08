@@ -33,7 +33,7 @@ Object.assign(window, {
     push: () => on(state),
     send: async (/** @type {string} */ op, /** @type {any} */ args) => { sent.push({ op, args }); return { result: op in answers ? answers[op] : true } },
     onState: (/** @type {typeof on} */ fn) => { on = fn },
-    onFocusAddress: () => {}, onDevices: () => {}, onCircles: () => {}
+    onFocusAddress: () => {}, onDevices: () => {}, onPair: () => {}, onCircles: () => {}
   },
   split: { on: () => {}, send: () => {} }
 })

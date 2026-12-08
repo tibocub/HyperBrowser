@@ -5,6 +5,7 @@ import b4a from 'b4a'
 import { compile, ignored } from 'swarmfs/lib/ignore.js'
 import { rootOf, BIN } from 'swarmfs/lib/types.js'
 import { parseManifest, readManifest, sitePath } from './manifest.js'
+import { unwrap } from './links.js'
 
 const LIST = 'hyperscape/projects'
 const PROJECT = '.hyperscape.json'
@@ -274,8 +275,9 @@ export function projects ({ sfs, dir, root, visit, tell, forget }) {
   }
 
   // A co-author's invite: a private files space (never a site or a circle, whose links have one use).
-  /** @param {unknown} link */
-  async function join (link) {
+  /** @param {unknown} pasted */
+  async function join (pasted) {
+    const link = unwrap(pasted, ['invite'])
     if (typeof link !== 'string' || !link.startsWith('hg:')) throw error('INVALID_PARAMS', "join takes a project's invite (hg:...)")
     const before = new Set(hg.spaces().map((x) => x.key))
     const drive = await sfs.join(link)

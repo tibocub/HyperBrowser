@@ -125,7 +125,11 @@ not.
 
 hypergraph pairs devices; the engine passes it through.
 
-- `devices.add` gives a code. The new computer starts its engine in an **empty folder** with
+- `devices.add { qr? }` gives `{ id, code, link, expires }`: the code, its `hyperscape://device/…` link ([links](links.md)) and
+  when it ends (2 minutes with `qr`, else 10). When a device uses it the engine emits `devices.pair { id, name, short }`
+  and waits for `devices.answer { id, allow }` (no answer in 60 s is a no, a refused code is spent); then
+  `devices.paired { id, result: 'added' | 'refused' | 'expired' }`. The new computer's `init` emits `devices.joining { short }`,
+  the same six digits. `init`'s `joinCode` may be a device link. The new computer starts its engine in an **empty folder** with
   `init { joinCode, deviceName }`: it becomes a device of the same identity (same key) and receives the recovery
   phrase over the pairing connection.
 - What follows the person on every device: the spaces any device created or joined, roles in them, and the

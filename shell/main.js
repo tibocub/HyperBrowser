@@ -161,6 +161,7 @@ function onEvent (event, data) {
     return
   }
   if (event === 'devices') return ui?.devices()
+  if (event === 'devices.pair' || event === 'devices.joining' || event === 'devices.paired') return ui?.pair({ event: event.slice('devices.'.length), ...data })
   if (event === 'circles') return ui?.circles()
   if (event === 'notify') return ui?.notify(data)
   if (event === 'engine.error') {
@@ -320,6 +321,7 @@ async function bridge (wc, msg) {
     return true
   }
   if (msg.op === 'off') return !GUARDS || subscribers.get(msg.id) === wc ? unsubscribe(msg.id) : false // only this page's own
+  if (msg.op === 'call' && msg.method === 'qr' && ui && !ui.inspect().settings.qr) throw Object.assign(new Error('QR codes are turned off (Configuration → QR codes).'), { code: 'QR_OFF' })
   const method = /** @type {Record<string, string | undefined>} */ ({ call: 'site.call', live: 'site.live', on: 'site.on' })[msg.op]
   if (!method) throw Object.assign(new Error('unknown call'), { code: 'UNKNOWN_METHOD' })
   // only the fields of that call; the key is the view's
@@ -1408,7 +1410,13 @@ async function framecheck (dir) {
   await i.fwc.executeJavaScript("document.getElementById('hb').click(); document.getElementById('m-config').click(); document.getElementById('cf-devices').click()")
   const listed = await until(() => i.fwc.executeJavaScript("document.querySelectorAll('#dv-list li').length === 1 && document.querySelector('#dv-list li').textContent.includes('(this computer)')"))
   await i.fwc.executeJavaScript("document.getElementById('dv-add').click()")
-  const coded = await until(() => i.fwc.executeJavaScript("(document.querySelector('#dv-out .code')?.textContent.length || 0) > 20"))
+  const coded = await until(() => i.fwc.executeJavaScript("!!document.querySelector('#dv-out img.qr[src^=\"data:image/svg+xml\"]') && /Valid for 1:|Valid for 2:/.test(document.getElementById('dv-out').textContent) && [...document.querySelectorAll('#dv-out button')].some((b) => b.textContent === 'Copy link')"))
+  // turned off: the code as text, no QR
+  await i.fwc.executeJavaScript("document.querySelector('[data-qr=\"off\"]').click()")
+  await until(() => i.fwc.executeJavaScript("document.querySelector('[data-qr=\"off\"]').getAttribute('aria-pressed') === 'true'"))
+  await i.fwc.executeJavaScript("document.getElementById('dv-add').click()")
+  const codedOff = await until(() => i.fwc.executeJavaScript("(document.querySelector('#dv-out .code')?.textContent.length || 0) > 20 && !document.querySelector('#dv-out img.qr')"))
+  await i.fwc.executeJavaScript("document.querySelector('[data-qr=\"on\"]').click()")
   if (process.env.HB_SHOT) fs.writeFileSync(process.env.HB_SHOT, (await i.fwc.capturePage()).toPNG())
   const circles = await checkCirclesWindow(i.fwc)
   const notes = await checkNotes(i.fwc, inspect, notify, calls)
@@ -1430,7 +1438,8 @@ async function framecheck (dir) {
     ["a site's page has no door to the frame", site === 'undefined'],
     ['the icons are drawn from shell/icons/*.png (plus.png: a 5×5 cross)', css.glyphs && css.plus === 'M2 0h1v1H2zM2 1h1v1H2zM0 2h5v1H0zM2 3h1v1H2zM2 4h1v1H2z'],
     ['Devices: this computer listed (spec 012)', listed],
-    ['Devices: Add a device shows a code', coded],
+    ['Devices: Add a device shows a QR code with a countdown and Copy link', coded],
+    ['Devices: with QR codes off, the code as text and no QR', codedOff],
     ...circles,
     ...notes,
     ...names,

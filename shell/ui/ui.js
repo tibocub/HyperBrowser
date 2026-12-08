@@ -286,6 +286,7 @@ function drawMenu () {
   $('m-update').textContent = S.update ? 'Update ready (' + S.update + '): restart' : ''
   for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-theme]'))) b.setAttribute('aria-pressed', String(b.dataset.theme === S.settings.theme))
   for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-tray]'))) b.setAttribute('aria-pressed', String((b.dataset.tray === 'on') === S.settings.tray))
+  for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-qr]'))) b.setAttribute('aria-pressed', String((b.dataset.qr === 'on') === S.settings.qr))
   for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-accent]'))) {
     b.setAttribute('aria-pressed', String(b.dataset.accent === S.settings.accent))
     const swatch = /** @type {HTMLElement} */ (b.firstElementChild)
@@ -294,6 +295,7 @@ function drawMenu () {
 }
 for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-theme]'))) b.onclick = () => send('settings', { theme: b.dataset.theme })
 for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-accent]'))) b.onclick = () => send('settings', { accent: b.dataset.accent })
+for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-qr]'))) b.onclick = () => send('settings', { qr: b.dataset.qr === 'on' })
 for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('[data-tray]'))) b.onclick = () => send('settings', { tray: b.dataset.tray === 'on' })
 $('m-open').onclick = () => { closeMenus(); toAddress() }
 $('m-config').onclick = () => { closeMenus(); openConfig() }
@@ -492,20 +494,68 @@ async function devices () {
   }))
 }
 
-$('dv-add').onclick = async () => {
-  const r = await frame.send('devices.add', { password: password() })
-  if (r?.error) return show(line(r.error.message))
-  const code = r.result.code
-  show(line('On the other computer: Hyperscape ▾ → Devices → Join with a code, and paste this code (send it to yourself). It works once, for 10 minutes.'),
-    line(code, 'code'), push('Copy', () => navigator.clipboard.writeText(code).then(() => say('Code copied'), () => say('Select the code and copy it'))))
+/** The QR code of a link (Show QR next to Copy link), or why there is none. @param {Record<string, string>} what { kind, payload } or { text } */
+async function qrBox (what) {
+  const r = await frame.send('links.qr', what)
+  if (r?.error) return line(r.error.message)
+  const img = new Image()
+  img.className = 'qr'
+  img.alt = 'QR code: scan it with the Hyperscape app on your phone'
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.result.svg)
+  return img
 }
 
-$('dv-join').onclick = () => {
+/** @type {ReturnType<typeof setInterval> | undefined} */
+let tick
+
+$('dv-add').onclick = async () => {
+  clearInterval(tick)
+  const r = await frame.send('devices.add', { password: password() })
+  if (r?.error) return show(line(r.error.message))
+  const { code, link, expires } = r.result
+  const copy = (/** @type {string} */ text) => () => navigator.clipboard.writeText(text).then(() => say('Copied'), () => say('Select the text and copy it'))
+  if (!S.settings.qr) {
+    return show(line('On the other computer: Hyperscape ▾ → Devices → Join with a code, and paste this code (send it to yourself). It works once, for 10 minutes. You will be asked to allow it here.'),
+      line(code, 'code'), push('Copy', copy(code)))
+  }
+  const left = el('p', 'dim')
+  const count = () => {
+    const s = Math.max(0, Math.round((expires - Date.now()) / 1000))
+    left.textContent = s ? 'Valid for ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ', once.' : 'Expired: make a new one.'
+    if (!s) clearInterval(tick)
+  }
+  count()
+  tick = setInterval(count, 1000)
+  show(line('Scan this with the Hyperscape app on your phone. You will be asked to allow it here. Or on another computer: Hyperscape ▾ → Devices → Join with a code, and paste the link.'),
+    await qrBox({ text: link }), left, push('Copy link', copy(link)))
+}
+
+frame.onPair((d) => {
+  if (d.event === 'join') { openDevices(); return joinForm(d.code) }
+  openDevices()
+  if (d.event === 'joining') return show(line('Compare this code with the one the other device shows:'), line(/** @type {string} */ (d.short), 'code'), line('Waiting for it to allow this device…'))
+  clearInterval(tick)
+  if (d.event === 'paired') {
+    show(line(d.result === 'added' ? '"' + (d.name || 'The device') + '" is now one of your devices.' : d.result === 'refused' ? 'Refused: nothing was shared.' : 'The code ran out: nothing was shared.'))
+    return devices()
+  }
+  const answer = (/** @type {boolean} */ allow) => frame.send('devices.answer', { id: d.id, allow })
+  show(line('"' + (d.name || 'A device') + '" asks to join your identity. Compare this code with the one it shows:'), line(/** @type {string} */ (d.short), 'code'),
+    line('Allow only if the codes match and you started this: it receives your identity, and with it the power to act as you.'),
+    push('Allow', async () => { const a = await answer(true); show(line(a?.error ? a.error.message : 'Allowed: it is joining…')) }),
+    push('Refuse', async () => { await answer(false); show(line('Refused: nothing was shared.')) }))
+})
+
+$('dv-join').onclick = () => joinForm('')
+
+/** @param {string} [prefill] */
+function joinForm (prefill = '') {
   const box = el('textarea')
+  box.value = prefill
   box.setAttribute('aria-label', 'The code')
   box.spellcheck = false
   const owns = D?.owns || []
-  show(line('This computer becomes a device of the identity whose code you paste. Its own identity is replaced: its folder is kept (engine-before-join-<date>), nothing is deleted.'),
+  show(line('This computer becomes a device of the identity whose code or link you paste. Its own identity is replaced: its folder is kept (engine-before-join-<date>), nothing is deleted.'),
     ...(owns.length ? [line('It owns ' + owns.length + (owns.length === 1 ? ' site' : ' sites') + ' (' + owns.map((o) => o.name || o.key.slice(0, 6)).join(', ') + '): nobody will update ' + (owns.length === 1 ? 'it' : 'them') + ' from here until you switch back.')] : []),
     box, push('Join', async () => {
       const r = await frame.send('devices.join', { code: box.value })
@@ -834,7 +884,8 @@ async function invite (c) {
   if (r?.error) return clShow(line(r.error.message))
   const link = r.result.link
   clShow(line('An invite to "' + (c.name || 'this circle') + '": one person, for 7 days. Send it to them, or invite a friend from Contacts (… → Invite to circle).'),
-    line(link, 'code'), push('Copy', () => navigator.clipboard.writeText(link).then(() => say('Invite link copied'), () => say('Select the link and copy it'))))
+    line(link, 'code'), push('Copy', () => navigator.clipboard.writeText(link).then(() => say('Invite link copied'), () => say('Select the link and copy it'))),
+    ...(S.settings.qr ? [push('Show QR', async () => clShow(line('Scan it with the Hyperscape app on your phone. It is the same invite: one person, for 7 days.'), await qrBox({ kind: 'invite', payload: link })))] : []))
 }
 
 /** @param {Circle} c */

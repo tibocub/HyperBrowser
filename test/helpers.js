@@ -30,6 +30,11 @@ export async function engine (t, { init = true, dir = tmpDir(t, 'hb'), ...opts }
   return { rpc, dir, engine: eng, events, listeners, next: () => new Promise((resolve) => waiters.push(resolve)) }
 }
 
+// The device that makes a code is asked before another joins: a test that is not about that says yes at once.
+export function allowDevices (e) {
+  e.listeners.add((event, data) => { if (event === 'devices.pair') e.rpc.request('devices.answer', { id: data.id, allow: true }).catch(() => {}) })
+}
+
 // A site's `window.hyper` as shell/site-preload.cjs makes it, so sites' own code (sites/forum/lib) runs on it unchanged.
 const METHODS = ['put', 'get', 'edit', 'del', 'since', 'linked', 'count', 'sum', 'members', 'decisions', 'tags', 'relate',
   'unrelate', 'edges', 'tag', 'untag', 'getByTag', 'getRole', 'setRole', 'removeRole', 'defineRole', 'roles',

@@ -209,6 +209,14 @@ know what is new since the last visit. At most 1000 records a call (the default 
 
 These work on your own space, sub-spaces and app instances only, behind hypergraph's owner and admin checks.
 
+### `hyper.qr(kind, payload)`: a link as a QR code
+
+`kind` is `'invite'`, `'contact'` or `'open'`, `payload` the `hg:` invite, a key, a name@authority. It resolves with
+`{ link, svg }`: the `hyperscape://` link (it ends after 2 minutes) and its QR code as an SVG (show it as an `<img>`
+with a `data:image/svg+xml` source). Needs no permission; it rejects with `QR_OFF` when the person turned QR codes
+off. The join calls (`instances.join`, `files.join`, `contacts.add`) take such a link as well as the plain one:
+see [links](links.md).
+
 ### `hyper.circles.join(link, name?)`
 
 Offers a circle's invite to the person. Only Hyperscape joins, after a click on your page and their yes →

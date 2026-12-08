@@ -81,6 +81,9 @@ function sendTo (api, code, err) {
   return h('div', { class: 'sendto' }, h('p', null, 'Or send it as an invitation they can accept or decline:'), box, list, sent)
 }
 
+/** @param {string} svg */
+const svgUrl = (svg) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+
 /**
  * @param {Api} api @param {Space} space
  * @param {() => void} [after] called when the invite is made, for the panel to refresh
@@ -91,6 +94,7 @@ export function inviteDialog (api, space, after) {
     const uses = h('select', { 'aria-label': 'Uses' }, ...[[1, 'One person'], [5, 'Up to 5 people'], [25, 'Up to 25 people']].map(([v, l]) => h('option', { value: String(v) }, String(l))))
     const days = h('select', { 'aria-label': 'Expires' }, ...[[1, 'in a day'], [7, 'in a week'], [30, 'in a month'], [0, 'never']].map(([v, l]) => h('option', { value: String(v) }, String(l))))
     const out = h('div', { class: 'made', hidden: true })
+    const shown = h('div')
     const err = note()
     const make = doButton('Make an invite code', async () => {
       const d = Number(days.value)
@@ -98,7 +102,8 @@ export function inviteDialog (api, space, after) {
       const field = h('input', { type: 'text', readOnly: true, value: code, 'aria-label': 'Invite code' })
       fill(out, h('p', null, 'Copy the code and send it to the person: they paste it in “Join a space”.'), h('div', { class: 'copyrow' }, field,
         h('button', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(code); toast('Copied') } catch { field.select() } } }, 'Copy'),
-        h('button', { type: 'button', onclick: async () => { try { await api.revokeInvite(space.key, code); out.hidden = true; toast('Invite revoked') } catch (e) { err.textContent = errorText(e) } } }, 'Revoke')), sendTo(api, code, err))
+        h('button', { type: 'button', onclick: async () => { try { await api.revokeInvite(space.key, code); out.hidden = true; toast('Invite revoked') } catch (e) { err.textContent = errorText(e) } } }, 'Revoke'),
+        h('button', { type: 'button', onclick: async () => { try { shown.replaceChildren(h('img', { src: svgUrl((await api.qr(code)).svg), alt: 'QR code of the invite', width: 220, height: 220, class: 'qr' })) } catch (e) { err.textContent = errorText(e) } } }, 'Show QR')), shown, sendTo(api, code, err))
       out.hidden = false
       field.select()
       after?.()

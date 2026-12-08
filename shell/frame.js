@@ -172,7 +172,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
     const s = saved?.settings || {}
     return {
       desktop: { icons },
-      settings: { theme: THEMES.has(s.theme) ? s.theme : 'system', accent: ACCENTS.has(s.accent) ? s.accent : '#1f4fd1', tray: s.tray !== false, trayNoticed: !!s.trayNoticed, circleNoticed: !!s.circleNoticed,
+      settings: { theme: THEMES.has(s.theme) ? s.theme : 'system', accent: ACCENTS.has(s.accent) ? s.accent : '#1f4fd1', tray: s.tray !== false, qr: s.qr !== false, trayNoticed: !!s.trayNoticed, circleNoticed: !!s.circleNoticed,
         split: typeof s.split === 'number' && s.split >= 0.1 && s.split <= 0.9 ? s.split : 0.55 }
     }
   }
@@ -457,6 +457,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
 
   /** @param {unknown} input @returns {{ result?: number, error?: { code: string, message: string } }} */
   function openKey (input, query = '') {
+    if (typeof input === 'string' && input.trim().toLowerCase().startsWith('hyperscape://')) { openLink(input); return { result: 0 } }
     const a = parseAddress(input)
     if (a.error) return { error: { code: 'INVALID_KEY', message: a.error } }
     if (a.name) return openName(a.name, query)
@@ -475,6 +476,33 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
     show()
     loadTab(tab, /** @type {string} */ (a.key), query) // neither an error nor a name: a key
     return { result: tab.id }
+  }
+
+  // Any kind of link, from the address bar: open goes on as an address; the others do what they are for.
+  /** @param {string} text */
+  async function openLink (text) {
+    const say = (/** @type {string} */ message, type = 'info') => dialog.showMessageBox(win, { type: /** @type {'info' | 'warning'} */ (type), message })
+    try {
+      /** @type {{ kind: string, payload: string }} */
+      const link = await rpc.request('links.parse', { text })
+      if (link.kind === 'open') {
+        if (link.payload.startsWith('swarmwire://')) return void say('This is a file link: open the Files app and add it there.')
+        return void openKey(link.payload)
+      }
+      if (link.kind === 'device') {
+        show()
+        return pair({ event: 'join', code: text.trim() })
+      }
+      if (link.kind === 'contact') {
+        await rpc.request('contacts.add', { link: text })
+        return void say('Contact request sent: they appear in Contacts once they accept.')
+      }
+      const r = await joinCircle(text, null, { pasted: true })
+      if (!r.joined) say(r.error || 'This invite is not for a circle: paste it in the join form of the app it is for (forum, Files…).', 'warning')
+      else say('You joined "' + r.name + '".')
+    } catch (e) {
+      say(/** @type {Thrown} */ (e).message, 'warning')
+    }
   }
 
   /** @param {string} name @param {string} query */
@@ -741,12 +769,15 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
         if (THEMES.has(a.theme)) nativeTheme.themeSource = data.settings.theme = a.theme
         if (ACCENTS.has(a.accent)) data.settings.accent = a.accent
         if (typeof a.tray === 'boolean') { data.settings.tray = a.tray; setTray() }
+        if (typeof a.qr === 'boolean') data.settings.qr = a.qr
         save()
         push()
         return { result: true }
       case 'restart': if (restart && update()) restart(); return { result: true }
       case 'devices': return engine('devices.list')
-      case 'devices.add': return engine('devices.add', { password: a.password || undefined })
+      case 'devices.add': return engine('devices.add', { password: a.password || undefined, qr: data.settings.qr })
+      case 'devices.answer': return engine('devices.answer', { id: a.id, allow: a.allow === true })
+      case 'links.qr': return data.settings.qr ? qr(a) : { error: { code: 'QR_OFF', message: 'QR codes are turned off (Configuration → Show QR codes).' } }
       case 'devices.remove': return engine('devices.remove', { publicKey: a.publicKey, password: a.password || undefined })
       case 'devices.phrase': return engine('devices.phrase', { password: a.password || undefined })
       case 'devices.protect': return engine('devices.protect', { password: a.password })
@@ -865,7 +896,20 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
   const side = () => tabOf(current)?.side
   const inspect = () => ({ bars, frame: frame.getBounds(), views: tabs.filter((t) => t.view).map((t) => /** @type {View} */ (t.view).getBounds()),
     wcs: tabs.filter((t) => t.wc).map((t) => /** @type {WebContents} */ (t.wc)), side: side()?.view?.getBounds() || null, handle: side()?.handle || null, sideWc: side()?.wc || null, split: data.settings.split, ready: tabs.filter((t) => t.status === 'ready').length - 1, fwc, tray, notices, settings: data.settings, popups: popupsShown })
+  // The QR code of a link made here from a kind and its payload, or of a text the engine made (a device link).
+  /** @param {Record<string, any>} a @returns {Promise<{ result?: { link: string, svg: string }, error?: { code: string, message: string } }>} */
+  async function qr (a) {
+    try {
+      const link = typeof a.text === 'string' ? a.text : (await rpc.request('links.make', { kind: a.kind, payload: a.payload, qr: true })).link
+      return { result: { link, svg: (await rpc.request('links.qr', { text: link })).svg } }
+    } catch (e) {
+      const err = /** @type {Thrown} */ (e)
+      return { error: { code: err.code || 'ERROR', message: err.message } }
+    }
+  }
   const devices = () => { if (!fwc.isDestroyed()) fwc.send('frame-devices') }
+  /** @param {object} d */
+  const pair = (d) => { if (!fwc.isDestroyed()) fwc.send('frame-pair', d) }
   const circlesChanged = () => { if (!fwc.isDestroyed()) fwc.send('frame-circles', {}) }
   // Another engine, maybe another identity: the open tabs were the old engine's.
   /** @param {{ identity: string, said: string }} p */
@@ -885,6 +929,6 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
     setIcons(upsert(data.desktop.icons, { id: icon?.id || key, key, title: icon?.title || title, kind: 'installed' }))
     keepSite(key, true)
   }
-  return { win, inspect, show, devices, i2p: (/** @type {FrameState['i2p']} */ state) => { i2p = state; push() }, circles: circlesChanged, joinCircle, joined: joinedNow, open: openKey, installed, install, notify: (/** @type {Parameters<typeof notify>[0]} */ d) => notify(d).catch(() => {}),
+  return { win, inspect, show, devices, pair, i2p: (/** @type {FrameState['i2p']} */ state) => { i2p = state; push() }, circles: circlesChanged, joinCircle, joined: joinedNow, open: openKey, installed, install, notify: (/** @type {Parameters<typeof notify>[0]} */ d) => notify(d).catch(() => {}),
     notice: (/** @type {string} */ text) => { if (tray) tray.notice(text); else if (Notification.isSupported()) new Notification({ title: 'Hyperscape', body: text }).show() }, looked: () => looked().catch(() => {}), dock, undock: (/** @type {WebContents} */ wc) => undock(tabs.find((t) => t.wc === wc)) }
 }

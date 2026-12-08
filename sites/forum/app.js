@@ -65,7 +65,7 @@ let title = 'Forum'
 const drafts = {}
 /**
  * @type {{ folded: Set<string>, replyTo: string | null, editing: string | null, confirm: string | null,
- *   invite: { link: string, uses: number } | null, members: Hyper.Member[] | null, reports: Report[] | null, hidden: R[] | null,
+ *   invite: { link: string, uses: number, qr?: string } | null, members: Hyper.Member[] | null, reports: Report[] | null, hidden: R[] | null,
  *   iconDraft: Uint8Array | null, joining: JoinForm | null, leaveWarning: string | null, forget: boolean, trimN: number,
  *   trimUnit: string, suggest: string | null, suggested: Set<string | null>, menu?: string | null, settings: Access | null }}
  */
@@ -955,7 +955,9 @@ function membersPage () {
           h('button', { class: 'btn', onclick: () => act(async () => { ui.invite = { link: await f.invite({ uses: 1 }), uses: 1 } }) }, 'Invite one person'),
           h('button', { class: 'link', onclick: () => act(async () => { ui.invite = { link: await f.invite({ uses: 10 }), uses: 10 } }) }, 'A link for 10 people')),
         inv ? [h('label', { for: 'invite-link', class: 'label' }, `Invite link (${inv.uses === 1 ? 'one person' : inv.uses + ' people'}): select it and copy`),
-          h('input', { id: 'invite-link', class: 'wide', readonly: '', value: inv.link, onfocus: (e) => e.target.select() })] : null) : null,
+          h('input', { id: 'invite-link', class: 'wide', readonly: '', value: inv.link, onfocus: (e) => e.target.select() }),
+          h('button', { class: 'link', onclick: () => act(async () => { inv.qr = (await site.qr('invite', inv.link)).svg }) }, 'Show QR'),
+          inv.qr ? h('img', { src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(inv.qr), alt: 'QR code of the invite link', width: 220, height: 220 }) : null] : null) : null,
       h('h3', {}, `${list.length} members`),
       ui.members === null ? h('p', {}, 'Loading…') : h('ul', { class: 'members' }, ...list.map((m) => h('li', { class: 'row' },
         byline(m.identity),

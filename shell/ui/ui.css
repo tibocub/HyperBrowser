@@ -109,6 +109,7 @@ button:disabled { cursor: default; opacity: .35; }
 .row.left { justify-content: flex-start; flex-wrap: wrap; }
 #dv-out:not(:empty), #cl-out:not(:empty), #id-out:not(:empty), #cf-hold-out:not(:empty) { margin: 14px 0; padding: 10px 12px; border: 1px solid var(--ink); }
 #dv-out p, #devices .note, #cl-out p, #id-out p, #cf-hold-out p { margin: 0 0 10px; word-break: normal; }
+#dv-out .qr, #cl-out .qr { display: block; width: 220px; height: 220px; margin: 0 0 10px; background: #fff; image-rendering: pixelated; }
 #dv-out .code, #cl-out .code, #id-out .code { user-select: all; word-break: break-all; text-decoration: underline; } /* not bold: Cozette bold has no m */
 #devices textarea, #devices input, #circles input, #identities input, #identities textarea, #cf-share { box-sizing: border-box; width: 100%; padding: 4px 8px; border: 1px solid var(--ink); background: var(--paper); font: inherit; color: inherit; user-select: text; }
 #circles li .grow { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

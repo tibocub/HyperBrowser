@@ -8,6 +8,7 @@ import crypto from 'hypercore-crypto'
 import b4a from 'b4a'
 import { linkOrCopy } from './projects.js'
 import * as live from './live.js'
+import { unwrap } from './links.js'
 
 const CIRCLES = 'hyperscape/circles'
 const IGNORE = '.swarmfsignore'
@@ -223,8 +224,9 @@ export function files ({ sfs, dir, seed }) {
   }
 
   // A files space's invite only: a site's or a circle's link is not for this app.
-  /** @param {unknown} code */
-  async function join (code) {
+  /** @param {unknown} pasted */
+  async function join (pasted) {
+    const code = unwrap(pasted, ['invite'])
     if (!str(code)) fail("an invite")
     const before = new Set(hg.spaces().map((x) => x.key))
     const drive = await sfs.join(/** @type {string} */ (code))
