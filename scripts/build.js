@@ -95,6 +95,7 @@ fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({
     files: ['shell/**', 'engine/**', 'router/**', '!router/addon/**', 'apps/**', 'package.json', 'LICENSE', 'node_modules/**'],
     win: { icon: 'shell/app.png' },
     linux: { icon: 'shell/app.png', category: 'Network' },
+    publish: { provider: 'generic', url: 'https://updates.invalid/' }, // never used (Pear updates it): without a publish config electron-builder looks for a git remote to write the AppImage's update info, and crashes on a CI checkout
     appImage: { artifactName: '${productName}.AppImage' }, // eslint-disable-line no-template-curly-in-string
     mac: { icon: 'shell/app.png', target: 'zip', artifactName: '${productName}-mac.zip' } // eslint-disable-line no-template-curly-in-string
   }
