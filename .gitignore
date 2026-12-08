@@ -18,3 +18,7 @@ __pycache__/
 
 # router addon builds (CI artifacts)
 router/prebuilds/
+
+# written into a folder when the engine publishes it as a project
+sites/*/.swarmfsignore
+sites/*/.hyperscape.json

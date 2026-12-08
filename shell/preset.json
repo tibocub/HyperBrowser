@@ -1,9 +1,8 @@
 [
-  { "id": "preset:hb", "key": "or1x9b8ggagouz3omas8545zjjn9pupt5qbnnb6ty3w6ot5axjyy", "title": "Hyperscape", "glyph": "hb", "kind": "installed" },
-  { "id": "preset:forum", "key": "8gogtn6skabuzqszjzc5mrtgyaowe61gsdkxocy7ose6fjsdfiqy", "title": "Hyperscape Forum", "glyph": "forum", "kind": "installed" },
-  { "id": "preset:apps", "key": "u38bs6yo13h19d7uy1y1e3rezfxo6b97hkp43oxmdxxp4aat9reo", "title": "Apps", "glyph": "site", "kind": "installed" },
-  { "id": "preset:chat", "key": "8mw5xeefj14tkdtzjuurnrso54aupaz8fhdt8teusex6m35awjpo", "title": "Chat", "glyph": "site", "kind": "installed" },
-  { "id": "preset:contacts", "key": "rsk3qz7yf35t9m43wayonhxndhmd7hzwzghsdykjouhrh8j98hno", "title": "Contacts", "glyph": "site", "kind": "installed" },
-  { "id": "preset:ide", "key": "y1yamuckgpfjasby1mckpk15ezehpf6yhmf76chj9cbnmn4nqado", "title": "Hyper IDE", "glyph": "site", "kind": "installed" },
-  { "id": "preset:files", "key": "sa9diastyc97ozsuwa87m5p7d98f7rpc3sqahhgynh5zeq73fiby", "title": "Hyper Files", "glyph": "site", "kind": "installed" }
+  { "id": "preset:hb", "key": "norie67wwmatpe5r1hi4dirbu4tpjzst5h4dffnummi8rudax3fy", "title": "Hyperscape", "glyph": "hb", "kind": "installed" },
+  { "id": "preset:forum", "key": "zwkxbzuo53yfbrmas4krw84cxsdf3iztoi814r4xbfgyorxz8hhy", "title": "Hyperscape Forum", "glyph": "forum", "kind": "installed" },
+  { "id": "preset:apps", "key": "meq8oabnxzq9ebruoreeyrr337meknjrsmqcjyswj9nfs4uwhtno", "title": "Apps", "glyph": "site", "kind": "installed" },
+  { "id": "preset:chat", "key": "8xx8xw58e9q6i3jypes9xceayuwtrkwj6d76kjtray9nabzf1fwy", "title": "Chat", "glyph": "site", "kind": "installed" },
+  { "id": "preset:contacts", "key": "tcwkjij1z1nnb61g3iusueg8m9br54q6ng73otq7k1hrk9kqcxry", "title": "Contacts", "glyph": "site", "kind": "installed" },
+  { "id": "preset:files", "key": "qxsrinrfkfp1cjdj5e85aug7fg5n7swqjens3cn7yia78j1ioq3o", "title": "Hyper Files", "glyph": "site", "kind": "installed" }
 ]

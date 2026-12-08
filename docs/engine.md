@@ -72,13 +72,13 @@ npm run apps:seed                   # the same from ../hyperscape-owner, staying
 ```
 
 `apps:publish` builds the home site, then publishes every app listed in `scripts/apps.js` (home, the forum with
-its "Hyperscape" instance, Apps, Chat, Contacts, the IDE, Files) from that engine folder. It then:
+its "Hyperscape" instance, Apps, Chat, Contacts, Files, and the store-only IDE and Hyperdoom) from that engine folder. It then:
 
 - writes their keys into `shell/preset.json` (only the `key` fields; for the forum, its instance's key);
 - lists each app in the Apps store as an `app` record, from its `site.json` `title`, `description` and icon;
 - prints what changed, or "no change".
 
-Hyperdoom (the `hyperdoom` repo: UZDoom with its own page) is in the store only, not in `preset.json`, so it is not installed by default. Its folder
+The IDE and Hyperdoom are in the store only, not in `preset.json`, so they are not installed by default. Hyperdoom (the `hyperdoom` repo: UZDoom with its own page): its folder
 `out/doom` is made by `npm run doom:stage` (run by `apps:publish`) from `../hyperdoom/site` (its `build.sh`, which needs Docker), else from the archive
 its "Publish the site" workflow puts on its `site-latest` release (fetched with the `gh` CLI): no Docker needed here. With neither the app is left
 out and the rest is published as usual.

@@ -12,7 +12,7 @@ export const APPS = [
   { id: 'preset:apps', folder: 'sites/apps', store: true },
   { id: 'preset:chat', folder: 'sites/chat' },
   { id: 'preset:contacts', folder: 'sites/contacts' },
-  { id: 'preset:ide', folder: 'sites/ide' },
+  { id: 'ide', folder: 'sites/ide' },
   { id: 'preset:files', folder: 'sites/files' },
   { id: 'doom', folder: 'out/doom' } // Hyperdoom: in the store only; out/doom is made by npm run doom:stage, and is not there without its site
 ]
