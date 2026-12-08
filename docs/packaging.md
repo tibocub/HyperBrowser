@@ -41,6 +41,23 @@ It prints a link like `pear://qxenz5wm…`. Put it in `package.json`, as a line 
 
 Commit that line: it is public, like a site key. Every build made from now on follows this channel.
 
+## Cut a release (tag, CI, draft, Pear)
+
+`.github/workflows/release.yml` builds the first download of each version; Pear carries every update after it.
+
+1. Raise `"version"` in `package.json`, commit, push. The tag must be `v<version>`: the workflow fails otherwise.
+2. `git tag v0.0.2 && git push origin v0.0.2`. The workflow also runs by hand (Actions → release → Run workflow): on a branch it builds and keeps the two files as workflow artifacts and makes no release.
+3. It builds `Hyperscape.zip` on `windows-latest` and `Hyperscape.AppImage` on `ubuntu-24.04` with `npm run build`, then makes a **draft** release of the tag with both attached. Review the draft, then publish it. Nothing is signed (see "Install it") and CI never touches Pear.
+4. Make the Pear release by hand, from the PC, as in "Each release" below. It is what installed copies update from, and it is the one that carries the preset apps.
+
+What the CI build is, and is not:
+
+- **No preset apps.** `--apps-from` needs the owner's engine folder, which only exists on the PC, so CI builds without it and a fresh install opens the apps only from peers. The Pear release (built on the PC with `--apps-from`) has them, and replaces the download at the first update.
+- **No update channel unless `package.json` has `"upgrade"`**: do the "Once" step above before the first tag. The workflow warns when it is missing.
+- **The I2P router addon** is not in git. The build downloads it from the newest successful `router` workflow run on `main` (artifact `router-win32-x64` or `router-linux-x64`), and fails if there is none. Artifacts expire after 90 days: run the `router` workflow by hand (Actions → router → Run workflow), then re-run the release job.
+- **swarmwire's native hasher** comes from swarmwire's committed prebuilds, so nothing is fetched.
+- **The AppImage is not started in CI**: that would need FUSE 2 and a display. The job opens it with `--appimage-extract` (no FUSE) and checks the router addon and the native hasher are inside; the zip's listing gets the same check.
+
 ## Each release
 
 1. **Version**: raise `"version"` in `package.json` (`0.0.1` → `0.0.2`). Only a higher version reaches installed copies; there is no going back down, so a rollback is a new, higher version. Commit.
@@ -104,8 +121,7 @@ Releasing is done from the PC that ran `pear touch`, because only that PC can wr
 ## Install it (the first time)
 
 On every machine. The first copy comes from a plain download; after that, updates come over P2P.
-Put `Hyperscape.zip` and `Hyperscape.AppImage` on the GitHub release page (a new release, "Attach
-binaries", with the version as the tag). The official site's start page links to `https://github.com/tibocub/Hyperscape/releases/latest`.
+The release workflow puts `Hyperscape.zip` and `Hyperscape.AppImage` on the GitHub release of the tag (a draft until you publish it). The official site's start page links to `https://github.com/tibocub/Hyperscape/releases/latest`.
 
 - **Windows**:
   1. Right-click `Hyperscape.zip`, choose **Extract All…**, and pick where it will stay: `Documents` for example, or any folder you can write to. That gives `Documents\Hyperscape\` (about 430 MB).

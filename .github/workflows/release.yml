@@ -1,0 +1,132 @@
+# Release binaries: Hyperscape.zip (Windows folder) and Hyperscape.AppImage (Linux), built with the repo's own
+# `npm run build` and attached to a DRAFT GitHub release of the tag for the maintainer to review. Nothing here
+# signs, and nothing here touches Pear: the update channel is staged and seeded by hand (docs/packaging.md).
+# A run from workflow_dispatch on a branch builds and keeps the files as workflow artifacts, no release.
+# The build ships no preset apps (no --apps-from: the owner folder is not in CI); the Pear release does.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write # the draft release
+  actions: read # the router workflow's artifact
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: Hyperscape.zip, host: win32-x64 }
+          - { os: ubuntu-24.04, name: Hyperscape.AppImage, host: linux-x64 } # same image as the router addon build
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Hyperscape
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/hypergraph
+          path: hypergraph
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/swarmwire
+          path: swarmwire
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/HyperDNS
+          path: hyperDNS
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/SwarmFS
+          path: SwarmFS
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/hypermd
+          path: HyperMD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: tag matches package.json
+        if: github.ref_type == 'tag'
+        working-directory: Hyperscape
+        run: |
+          version=$(node -p "require('./package.json').version")
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::tag $GITHUB_REF_NAME, package.json version $version"; exit 1; }
+      - name: release channel
+        working-directory: Hyperscape
+        run: |
+          node -e "require('./package.json').upgrade || console.log('::warning::no upgrade channel in package.json, so this build never updates')"
+      - name: siblings (install; types are not needed to build)
+        run: |
+          for dir in hypergraph swarmwire HyperMD hyperDNS SwarmFS; do
+            (cd "$dir" && if [ -f package-lock.json ]; then npm ci; else npm install; fi)
+          done
+      # Electron's binary is wanted here (the build packs the one in node_modules): no ELECTRON_SKIP_BINARY_DOWNLOAD
+      - run: npm ci
+        working-directory: Hyperscape
+      # router/prebuilds is not in git: the addon is built by the router workflow (vcpkg, ~1 h), whose newest
+      # successful run on main has it as an artifact. Fetching beats rebuilding it on every release. If the
+      # artifact expired (90 days) or never ran, run the router workflow by hand and re-run this job.
+      - name: router addon (from the router workflow)
+        working-directory: Hyperscape
+        run: |
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow router.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          [ -n "$run" ] || { echo "::error::no successful router workflow run on main: run it first"; exit 1; }
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "router-${{ matrix.host }}" --dir router/prebuilds
+          test -f "router/prebuilds/${{ matrix.host }}/i2pd.node"
+      # npm run build throws without swarmwire's native prebuild (committed in swarmwire) and only warns for the router
+      - name: build
+        working-directory: Hyperscape
+        run: npm run build
+      # Run it needs FUSE 2 and a display; opening it as a squashfs needs neither, so this checks what the build packed
+      - name: check the AppImage
+        if: runner.os == 'Linux'
+        working-directory: Hyperscape/out/dist
+        run: |
+          chmod +x Hyperscape.AppImage
+          ./Hyperscape.AppImage --appimage-extract > /dev/null
+          test -f squashfs-root/resources/app/router/prebuilds/linux-x64/i2pd.node
+          find squashfs-root -path '*/linux-x64/swarmwire-native.node' | grep -q .
+      - name: check the zip
+        if: runner.os == 'Windows'
+        working-directory: Hyperscape/out/dist
+        # Windows' own tar reads zips; the bash one on the runner (GNU) does not
+        run: |
+          "$SYSTEMROOT/System32/tar.exe" -tf Hyperscape.zip > list.txt
+          grep -q 'Hyperscape/Hyperscape.exe' list.txt
+          grep -q 'router/prebuilds/win32-x64/i2pd.node' list.txt
+          grep -q 'win32-x64/swarmwire-native.node' list.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: Hyperscape/out/dist/${{ matrix.name }}
+          if-no-files-found: error
+
+  release:
+    name: draft release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - run: |
+          ls -l files
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Hyperscape ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" files/* --repo "$GITHUB_REPOSITORY" --clobber
