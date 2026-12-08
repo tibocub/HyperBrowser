@@ -77,6 +77,7 @@ import { createMock } from './mock.js'
  * @property {(space: string, days: number) => Promise<true>} setKeepVersions owner and admins
  * @property {(space: string, o: { role: Role, uses: number, expires: number }) => Promise<string>} invite
  * @property {(space: string, code: string) => Promise<void>} revokeInvite
+ * @property {(code: string) => Promise<{ link: string, svg: string }>} qr the invite as a hyperscape:// link and its QR code; rejects when the person turned QR codes off
  * @property {() => Promise<Chat[]>} chats the conversations an invite can be sent into: friends' and groups (needs the person's yes to contacts)
  * @property {(chat: string, code: string) => Promise<true>} sendInvite writes the invite into that conversation as a card to accept or decline
  * @property {(space: string, identity: string, role: Role) => Promise<void>} setRole
@@ -107,5 +108,5 @@ export function connect ({ mock } = {}) {
   const real = /** @type {any} */ (globalThis).hyper?.files
   // the invite's delivery is Chat's: hyper.contacts, not hyper.files
   const contacts = /** @type {any} */ (globalThis).hyper?.contacts
-  return real ? { ...real, chats: () => contacts.chats(), sendInvite: (/** @type {string} */ chat, /** @type {string} */ code) => contacts.inviteToSpace(chat, code) } : createMock(mock)
+  return real ? { ...real, qr: (/** @type {string} */ code) => /** @type {any} */ (globalThis).hyper.qr('invite', code), chats: () => contacts.chats(), sendInvite: (/** @type {string} */ chat, /** @type {string} */ code) => contacts.inviteToSpace(chat, code) } : createMock(mock)
 }

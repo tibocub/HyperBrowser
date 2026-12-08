@@ -1,6 +1,8 @@
 // The shell names the site for every call, never the page: a site reaches only its own space and its app's instances.
 import fs from 'fs'
 import path from 'path'
+import b4a from 'b4a'
+import crypto from 'hypercore-crypto'
 import { SwarmFS } from 'swarmfs'
 import { connect, VERSION } from './protocol.js'
 import { parseManifest, readManifest, isDynamic, sitePath } from './manifest.js'
@@ -14,6 +16,7 @@ import { files } from './files.js'
 import * as rooms from './live.js'
 import hyperdns from 'hyperdns'
 import phrase from 'hypergraph/lib/phrase.js'
+import { unwrap, qrSvg, buildLink, parseLink, QR_TTL } from './links.js'
 
 /** @typedef {{ id: string, apps: Array<{ key: string, id?: string }> }} Bundle The apps the build bundled (bundle.json). */
 
@@ -31,6 +34,8 @@ const CONTACTS = new Set(['contacts.me', 'contacts.setMe', 'contacts.list', 'con
   'contacts.decline', 'contacts.remove', 'contacts.rename', 'contacts.link', 'contacts.add', 'contacts.circles', 'contacts.inviteToCircle', 'contacts.chats', 'contacts.inviteToSpace', 'contacts.joinSpaceInvite'])
 const NOTIFY = new Set(['notifications.unread', 'notifications.follow', 'notifications.unfollow', 'notifications.follows'])
 const SINCE_MAX = 1000
+const CODE_TTL = 10 * 60 * 1000 // a typed device code
+const CONFIRM_MS = 60 * 1000 // the first device's answer: no answer is a no
 const PERMITS = 'hyperscape/permissions'
 const APP_PREFIX = 'hyperscape/app/'
 const INSTANCES_MAX = 1000
@@ -168,6 +173,7 @@ export function start (ipc) {
         notes.setChat(p.chat || null)
         return true
       case 'contacts.me': return people.call('me', [])
+      case 'contacts.add': return people.call('add', [p.link])
       case 'contacts.setMe': return people.call('setMe', [{ name: p.name, findable: p.findable }])
       case 'contacts.get': return people.call('get', [p.identity])
       case 'contacts.request': return people.call('request', [p.identity, p.name])
@@ -183,7 +189,11 @@ export function start (ipc) {
       case 'hosting': return { sites: sfs.hg.spaces().filter((s) => !s.parent).length, handles: [...sites.values()].reduce((/** @type {number} */ n, s) => n + s.instances.size, 0) }
       case 'site.installed': return installed()
       case 'devices.list': return devices()
-      case 'devices.add': return { code: (await sfs.hg.addDevice(secret(p))).code }
+      case 'devices.add': return addDevice(p)
+      case 'devices.answer': return answerDevice(p)
+      case 'links.parse': return parseLink(p.text)
+      case 'links.make': return { link: buildLink(/** @type {any} */ (p.kind), /** @type {string} */ (p.payload), { expires: p.qr ? Date.now() + QR_TTL : undefined }) }
+      case 'links.qr': return { svg: qrSvg(p.text) }
       case 'devices.remove':
         if (typeof p.publicKey !== 'string') throw error('INVALID_PARAMS', 'devices.remove needs { publicKey }')
         await sfs.hg.removeDevice(p.publicKey, secret(p))
@@ -208,7 +218,7 @@ export function start (ipc) {
     // minFree: bytes SwarmFS leaves free when fetching (its default: max(5 GB, 5 % of the disk)); tests set 0
     // transport: 'dual' for a regular identity, 'i2p' for an anonymous one (the shell's); open() waits for I2P then
     anonymous = transport === 'i2p'
-    starting = SwarmFS.open(dir, { bootstrap, appStorageMax, minFree, joinCode, joinTimeout, mnemonic, deviceName, transport, sam, ontransport: (/** @type {object} */ e) => rpc.emit('transport', e) }) // also later: the router stopped, came back
+    starting = SwarmFS.open(dir, { bootstrap, appStorageMax, minFree, joinCode: joinCode === undefined ? joinCode : deviceCodeOf(joinCode), joinTimeout, onJoining: (/** @type {object} */ e) => rpc.emit('devices.joining', e), mnemonic, deviceName, transport, sam, ontransport: (/** @type {object} */ e) => rpc.emit('transport', e) }) // also later: the router stopped, came back
     starting.catch(() => { starting = null }) // a failed init may be sent again
     if (g !== undefined) grace = g
     if (i !== undefined) idle = i
@@ -550,8 +560,9 @@ export function start (ipc) {
     return leaveInstance(app, a)
   }
 
-  /** @param {string} app @param {unknown} link @returns {Promise<Site>} */
-  async function joinInstance (app, link) {
+  /** @param {string} app @param {unknown} pasted @returns {Promise<Site>} */
+  async function joinInstance (app, pasted) {
+    const link = unwrap(pasted, ['invite'])
     if (typeof link !== 'string' || !link.startsWith('hg:')) throw error('INVALID_PARAMS', "join takes an instance's link (hg:...)")
     const before = new Set(sfs.hg.spaces().map((x) => x.key))
     /** @type {Site | null} */
@@ -618,6 +629,11 @@ export function start (ipc) {
   async function call ({ key, sub, instance, method, args = [], chain }) {
     const project = typeof method === 'string' && method.startsWith('projects.')
     const filing = typeof method === 'string' && method.startsWith('files.')
+    if (method === 'qr') { // any page: it draws a link of a text it already holds
+      if (args[0] !== 'invite' && args[0] !== 'contact' && args[0] !== 'open') throw error('INVALID_PARAMS', 'qr is for an invite, a contact or an open link')
+      const link = buildLink(args[0], /** @type {string} */ (args[1]), { expires: Date.now() + QR_TTL })
+      return { link, svg: qrSvg(link) }
+    }
     if (method !== 'info' && !project && !filing && !MINE.has(method) && !INSTANCES.has(method) && !CONTACTS.has(method) && !NOTIFY.has(method) && !ROOMS.has(method) && !CALLS.has(method)) throw error('UNKNOWN_METHOD', `a site may not call ${method}`)
     if (!Array.isArray(args)) throw error('INVALID_PARAMS', 'args is a list')
     if (project) {
@@ -981,6 +997,54 @@ export function start (ipc) {
 
   /** @param {Params} p */
   const secret = ({ password, recoveryPhrase }) => ({ password, recoveryPhrase })
+
+  // The one device code on show, and the answer the person owes it: a device that connects is asked about, never let in.
+  /** @type {{ id: string, ask: ((yes: boolean) => void) | null, timer: ReturnType<typeof setTimeout> | null } | null} */
+  let adding = null
+
+  /** @param {unknown} code a device code, or a link holding one */
+  function deviceCodeOf (code) {
+    return /** @type {string} */ (unwrap(typeof code === 'string' ? code.trim() : code, ['device']))
+  }
+
+  /** @param {Params} p */
+  async function addDevice (p) {
+    adding?.ask?.(false)
+    const id = b4a.toString(crypto.randomBytes(8), 'hex')
+    /** @type {NonNullable<typeof adding>} */
+    const mine = adding = { id, ask: null, timer: null }
+    const ttl = p.qr === true ? QR_TTL : CODE_TTL
+    const { code, added } = await sfs.hg.addDevice({
+      ...secret(p),
+      timeout: ttl,
+      confirm: (d) => new Promise((resolve) => {
+        const end = (/** @type {boolean} */ yes) => {
+          if (mine.timer) clearTimeout(mine.timer)
+          mine.ask = null
+          resolve(yes)
+          if (!yes) rpc.emit('devices.paired', { id, result: 'refused' })
+        }
+        mine.ask = end
+        mine.timer = setTimeout(end, CONFIRM_MS, false)
+        rpc.emit('devices.pair', { id, name: d.name, short: d.short })
+      })
+    })
+    const expires = Date.now() + ttl
+    added.then((device) => {
+      if (adding === mine) adding = null
+      if (device) rpc.emit('devices.paired', { id, result: 'added', name: device.name })
+      else if (!mine.timer) rpc.emit('devices.paired', { id, result: 'expired' })
+    }, () => {})
+    return { id, code, link: buildLink('device', code, { expires }), expires }
+  }
+
+  /** @param {Params} p */
+  function answerDevice (p) {
+    if (typeof p.id !== 'string' || typeof p.allow !== 'boolean') throw error('INVALID_PARAMS', 'devices.answer needs { id, allow }')
+    if (!adding || adding.id !== p.id || !adding.ask) throw error('NOT_FOUND', 'no device is waiting for an answer')
+    adding.ask(p.allow)
+    return true
+  }
 
   async function devices () {
     const list = await sfs.hg.devices()

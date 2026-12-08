@@ -1,5 +1,5 @@
 import test from 'brittle'
-import { engine, siteFolder, siteApi, codeOf, eventually, sleep, bootstrap, tmpDir } from './helpers.js'
+import { engine, siteFolder, siteApi, codeOf, eventually, sleep, bootstrap, tmpDir, allowDevices } from './helpers.js'
 import { parseManifest } from '../engine/manifest.js'
 import { notifications } from '../engine/notifications.js'
 
@@ -248,6 +248,7 @@ test('a friend request notifies, under Contacts; answered, it goes', async (t) =
 test('two devices of one person: reading on one clears the other; a block follows', async (t) => {
   t.timeout(300000)
   const { key, people: [ann, pc] } = await setup(t, CHAT, ['Ann', 'Bob'])
+  allowDevices(pc.e)
   const { code } = await pc.e.rpc.request('devices.add')
   const e = await engine(t, { init: false })
   await e.rpc.request('init', { dir: e.dir, bootstrap: await bootstrap(t), joinCode: code, deviceName: 'laptop', joinTimeout: 60000, notifyTurn: 3000 })

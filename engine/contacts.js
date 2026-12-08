@@ -5,6 +5,7 @@ import b4a from 'b4a'
 import z32 from 'z32'
 import invites from 'hypergraph/lib/invites.js'
 import { parseManifest } from './manifest.js'
+import { unwrap } from './links.js'
 
 const CONTACTS = 'hyperscape/contacts'
 const LINKS = 'hyperscape/contact-links'
@@ -320,8 +321,9 @@ export function contacts ({ sfs, bootstrap, sam = null, joinInstance, listInstan
     return true
   }
 
-  /** @param {string} link */
-  async function add (link) {
+  /** @param {unknown} pasted */
+  async function add (pasted) {
+    const link = /** @type {string} */ (unwrap(pasted, ['contact', 'invite']))
     needChat() // chat is set from here on
     let inv
     try { inv = invites.decodeLink(link) } catch { throw error('INVALID_PARAMS', 'not a contact link') }

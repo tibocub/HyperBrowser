@@ -700,6 +700,7 @@ Made-up text for the demo.
       return code
     },
     async chats () { await tick(); return [{ key: 'chat-ada', name: 'Ada', identity: 'ada' }, { key: 'chat-ben', name: 'Ben', identity: 'ben' }, { key: 'chat-climbing', name: 'Climbing group', identity: null }] },
+    async qr () { return { link: 'hyperscape://invite/', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>' } },
     async sendInvite (chat, code) {
       await tick()
       if (!sps.some((s) => s.invites.has(code))) throw new ApiError('NOT_FOUND', 'not one of your invites')

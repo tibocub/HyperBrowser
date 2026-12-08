@@ -4,7 +4,7 @@ import path from 'path'
 import b4a from 'b4a'
 import process from 'process'
 import { spawnSync } from 'child_process'
-import { engine, siteApi, siteFolder, tmpDir, eventually, codeOf, bootstrap, text } from './helpers.js'
+import { engine, siteApi, siteFolder, tmpDir, eventually, codeOf, bootstrap, text, allowDevices } from './helpers.js'
 import { linkOrCopy } from '../engine/projects.js'
 
 const IDE = { title: 'IDE', permissions: ['space', 'projects'] }
@@ -257,6 +257,7 @@ test('two devices: edits follow, .git and node_modules stay; one file edited on 
   const pc = await ide(t, { deviceName: 'pc' })
   const { key: project, folder: pcFolder } = await pc.p('create', 'Shared')
   await pc.p('write', project, 'a.txt', 'one')
+  allowDevices(pc)
   const { code } = await pc.rpc.request('devices.add')
   const laptop = await engine(t, { init: false })
   await laptop.rpc.request('init', { dir: laptop.dir, bootstrap: await bootstrap(t), joinCode: code, deviceName: 'laptop', joinTimeout: 60000, projects: tmpDir(t, 'laptop-projects') })

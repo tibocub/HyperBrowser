@@ -68,8 +68,11 @@ New apps appear in Apps as they are published: no need to update Hyperscape. Any
 
 Your PC and your laptop can be **one identity**: the same you everywhere, the same forums and roles, the same installed sites.
 
-1. On the computer you already use: **Hyperscape ▾** → **Devices…** → **Add a device**. Copy the code and send it to yourself.
-2. On the other computer: **Hyperscape ▾** → **Devices…** → **Join with a code**, paste it, **Join**.
+1. On the computer you already use: **Hyperscape ▾** → **Devices…** → **Add a device**. It shows a QR code (scan it with your phone's Hyperscape app, once it exists) and a link: **Copy link** and send it to yourself. It works once, for 2 minutes.
+2. On the other computer: **Hyperscape ▾** → **Devices…** → **Join with a code**, paste the link (or the code), **Join**. It shows six digits.
+3. Back on the first computer, a question appears with the other computer's name and six digits. **Allow** only if the digits are the same and you started this; **Refuse** shares nothing.
+
+In **Configuration** you can turn **QR codes** off: a link is a secret while it lives. Any invite, contact link or forum link can be shown as a QR code next to **Copy**, and you can paste any `hyperscape://` link in the address bar.
 
 The second computer's own identity is set aside (kept, not deleted). Lost a computer? **Remove** it from the Devices window of another one. Write down your **recovery phrase** (Devices → Recovery phrase): it is your identity.
 

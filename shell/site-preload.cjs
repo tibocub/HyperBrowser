@@ -94,6 +94,8 @@ function api (sub, instance = null) {
     }
   }
   if (sub === null && instance === null) {
+    // The QR code (an SVG) of an invite, a contact link or something to open: the shell refuses it when the person turned QR codes off.
+    o.qr = (/** @type {unknown} */ kind, /** @type {unknown} */ payload) => invoke({ op: 'call', ...at, method: 'qr', args: [kind, payload] })
     o.instances = {
       list: () => invoke({ op: 'call', ...at, method: 'instances.list', args: [] }),
       create: (/** @type {unknown} */ name, /** @type {unknown} */ opts) => invoke({ op: 'call', ...at, method: 'instances.create', args: [name, opts ?? {}] }),

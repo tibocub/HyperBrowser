@@ -29,6 +29,8 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark'
   accent: string
   tray: boolean
+  /** Show QR codes for links and device codes. */
+  qr: boolean
   trayNoticed: boolean
   circleNoticed: boolean
   /** The site's share of the width when a preview is docked beside it. */
@@ -103,6 +105,9 @@ export interface Devices {
   owns: Array<{ key: string, name: string }>
 }
 
+/** The pairing of a device, as the engine tells it (devices.pair, devices.joining, devices.paired) or the address bar hands it (join). */
+export interface PairEvent { event: 'pair' | 'joining' | 'paired' | 'join', id?: string, name?: string, short?: string, result?: 'added' | 'refused' | 'expired', code?: string }
+
 /** What this computer holds for its circles (holding.get). */
 export interface Holding { on: boolean, bytes: number, used: number, free: number }
 
@@ -111,6 +116,7 @@ export interface FrameApi {
   onState (fn: (state: FrameState) => void): void
   onFocusAddress (fn: () => void): void
   onDevices (fn: () => void): void
+  onPair (fn: (d: PairEvent) => void): void
   onCircles (fn: (d: { open?: boolean, note?: string } | undefined) => void): void
 }
 

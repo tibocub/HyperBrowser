@@ -173,9 +173,14 @@ A circle is not a group chat: only a holding group.
 
 "Hyperscape ▾" → **Configuration…** → **Your devices…**: this computer and your other devices, one identity.
 
-- **Add a device** (on the computer already set up): a code (about 100 letters), valid once, for 10 minutes.
-  **Copy** it and send it to yourself (mail, a chat), or type it.
-- **Join with a code** (on the other computer): paste it, **Join**. This computer becomes a device of that
+- **Add a device** (on the computer already set up): a code (about 100 letters), valid once. With QR codes on
+  (Configuration → QR codes, the default) the window shows a QR code of the device link and a countdown: 2 minutes.
+  With them off it shows the code, valid 10 minutes. **Copy** or **Copy link** sends it to yourself.
+- **Confirm** (on the same computer): when the other device uses the code, a prompt shows its name and a
+  six-digit code that the other device shows too. **Allow** only if they match; **Refuse**, or no answer in a
+  minute, shares nothing and spends the code. This also holds for a typed code.
+- **Join with a code or link** (on the other computer): paste it, **Join**; it shows the six-digit code to compare. A
+  `hyperscape://device/…` link typed in the address bar opens this form filled in. This computer becomes a device of that
   identity, without a restart: the key in the menu changes, open tabs close, then within a minute the forums
   you joined, your roles there, your answers to "use your identity?", sites' own data and your installed
   sites arrive (installed sites appear on the desktop and are kept on this computer too).
@@ -186,7 +191,7 @@ A circle is not a group chat: only a holding group.
   The window warns first, and lists the sites that identity owns: nobody updates them from here any more.
   **To switch back**: quit Hyperscape (tray → Quit), rename `engine` to anything, rename the
   `engine-before-join-…` folder to `engine`, start Hyperscape.
-- A failed join (bad or expired code, the other computer offline): the old folder is put back, nothing changes.
+- A failed join (bad or expired code, refused, the other computer offline): the old folder is put back, nothing changes.
 - **Remove** (next to another device): for a lost or given-away computer. What it does from then on counts for
   nobody; that computer's Devices window says it was removed.
 - **Recovery phrase**: 24 words that are your identity; adding or removing a device needs them. Show them,

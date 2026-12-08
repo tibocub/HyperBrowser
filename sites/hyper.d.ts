@@ -332,6 +332,8 @@ declare namespace Hyper {
   interface Site extends Place {
     /** An instance of this app (a forum, a conversation), by its key. */
     instance (key: Key): Place
+    /** The QR code of a link, as an SVG, with the hyperscape:// link it holds; rejects with QR_OFF when the person turned QR codes off. */
+    qr (kind: 'invite' | 'contact' | 'open', payload: string): Promise<{ link: string, svg: string }>
     instances: {
       list (): Promise<Array<{ key: Key, name: string | null, role: string | null, public: boolean }>>
       /** A new instance; public: anyone with its link gets in; private: only people given a role read it. */

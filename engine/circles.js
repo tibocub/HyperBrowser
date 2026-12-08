@@ -1,6 +1,7 @@
 // Shell-only calls: no page reaches circles.* or holding.*.
 import fs from 'fs'
 import path from 'path'
+import { unwrap } from './links.js'
 
 export const GB = 1e9 // hypergraph's 1 GB share is 1e9 bytes
 const LIST = 'hyperscape/circles' // { [circle key]: true }: hg.spaces() can't tell which spaces are circles until they are open
@@ -218,7 +219,8 @@ export function circles ({ sfs, dir, notes, emit }) {
   }
 
   /** @param {Params} p */
-  async function join ({ link }) {
+  async function join ({ link: pasted }) {
+    const link = unwrap(pasted, ['invite'])
     if (typeof link !== 'string' || !link.startsWith('hg:')) throw error('INVALID_PARAMS', 'an invite link (hg:...)')
     const before = new Set(hg.spaces().map((x) => x.key))
     const s = await hg.redeemInvite(link)

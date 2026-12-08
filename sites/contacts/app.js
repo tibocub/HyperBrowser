@@ -11,6 +11,7 @@ let person = new URLSearchParams(location.search).get('person')
 let notice = ''
 /** @type {string | null} */
 let link = null
+let qr = ''
 /** @type {string | null} the friend whose "…" menu is open */
 let menu = null
 
@@ -80,8 +81,10 @@ function home () {
       h('p', {}, h('label', {}, h('input', { type: 'checkbox', checked: me.findable ? '' : null, onchange: (e) => act(() => hyper.contacts.setMe({ findable: e.target.checked })) }),
         ' People can find me by my key'), h('br'),
       h('span', { class: 'small' }, 'On: a friend request by your key reaches you while you are both online. Off: nothing about you is announced; use contact links.')),
-      h('p', {}, h('button', { onclick: () => act(async () => { link = (await hyper.contacts.link()).link }) }, 'Make a contact link'),
-        link ? [' ', h('code', { style: 'word-break:break-all' }, link), ' ', h('button', { onclick: () => navigator.clipboard.writeText(/** @type {string} */ (link)) }, 'Copy')] : null),
+      h('p', {}, h('button', { onclick: () => act(async () => { qr = ''; link = (await hyper.contacts.link()).link }) }, 'Make a contact link'),
+        link ? [' ', h('code', { style: 'word-break:break-all' }, link), ' ', h('button', { onclick: () => navigator.clipboard.writeText(/** @type {string} */ (link)) }, 'Copy'),
+          ' ', h('button', { onclick: () => act(async () => { qr = (await hyper.qr('contact', /** @type {string} */ (link))).svg }) }, 'Show QR'),
+          qr ? h('img', { src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr), alt: 'QR code of the contact link', width: 220, height: 220 }) : null] : null),
       link ? h('p', { class: 'small' }, 'Send it by any channel: whoever opens it first becomes your friend. One use.') : null),
     h('section', {}, h('h2', {}, 'Add a friend'),
       h('form', { onsubmit: add }, h('input', { name: 'what', placeholder: 'Their key, or a contact link (hg:…)', style: 'width:70%', required: '' }), ' ', h('button', {}, 'Add'))),

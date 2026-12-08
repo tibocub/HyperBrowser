@@ -47,3 +47,23 @@ with the scanned payload, the checklist limits what arrives, refuse shares nothi
 1. QR library [`uqr`, like swarmwire-cli; no new dependency].
 2. The identities already on both devices [skipped silently, listed as "already here"].
 3. Several phones paired from one screen [one at a time].
+
+## Notes (what was built and decided)
+
+- **Open points**: 1. `uqr` (now a dependency; SVG output, black on white). 2. Not reached: see "Not built". 3. One device
+  code at a time: a new one replaces the previous.
+- **Format**: `hyperscape://<kind>/<percent-encoded payload>[?exp=<unix s>]`, in `engine/links.js`; `docs/links.md`.
+  Existing features take a link or their plain text (`unwrap`), so nothing pasted before breaks.
+- **Confirmation needs hypergraph and SwarmFS** (sibling repos, edited in place, uncommitted or committed locally, not pushed):
+  `addDevice({ confirm })` (false refuses and spends the code), `Hypergraph.open({ onJoining })`, SwarmFS passes `onJoining`.
+  The six-digit code is derived from the new device's key and the code, so both sides compute the same. The confirm
+  applies to typed codes too (always asked). No answer in 60 s is a no.
+- **QR lifetime**: with QR on, `devices.add` gives a code that lives 2 minutes (the typed code is the same code); with QR off, 10.
+- **Setting**: Configuration → QR codes, `settings.qr` in `shell.json`; per computer, default on.
+- **Sites**: `hyper.qr(kind, payload)` for forum invites, Files invites and contact links ("Show QR" next to Copy);
+  circles' invite has it in the Circles window.
+- **Not built**: the identities checklist (FR-002) and bringing several identities in one action: each identity is its own
+  engine folder and only one engine runs, so another identity's code needs a second engine on that folder. The window
+  adds the current identity only; this needs its own design (a temporary engine per ticked identity, or carrying their
+  codes through the personal space after the first Allow). The open point 2 follows from it. Also not built: the scanner
+  (Android shell), and a "Show QR" for open links of sites (no UI offers an open link yet).

@@ -1,5 +1,5 @@
 import test from 'brittle'
-import { engine, siteFolder, eventually, bootstrap } from './helpers.js'
+import { engine, siteFolder, eventually, bootstrap, allowDevices } from './helpers.js'
 
 const dynamic = { title: 'Mine', permissions: ['space'] }
 
@@ -21,11 +21,14 @@ test('pair two engines: one identity, settings and installs follow, remove one',
   t.alike(before.owns, [{ key: own, name: 'Mine' }], 'owns: the site it published (the join warning)')
   t.is(before.removed, false)
 
-  const { code } = await pc.rpc.request('devices.add')
+  const { code, id } = await pc.rpc.request('devices.add')
   t.ok(typeof code === 'string' && code.length > 20, 'a code: ' + code.length + ' characters')
   const started = Date.now()
   const laptop = await engine(t, { init: false })
-  const r = await laptop.rpc.request('init', { dir: laptop.dir, bootstrap: await bootstrap(t), joinCode: code, deviceName: 'laptop', joinTimeout: 60000 })
+  const joining = laptop.rpc.request('init', { dir: laptop.dir, bootstrap: await bootstrap(t), joinCode: code, deviceName: 'laptop', joinTimeout: 60000 })
+  t.ok(await eventually(() => pc.events.some((e) => e.event === 'devices.pair'), 60000), 'the PC is asked before anything is shared')
+  await pc.rpc.request('devices.answer', { id, allow: true })
+  const r = await joining
   t.comment(`joined in ${Date.now() - started} ms`)
   t.is(r.identity, (await pc.rpc.request('devices.list')).identity, 'the laptop is the PC\'s identity')
 
@@ -83,6 +86,7 @@ test('the recovery phrase: shown, protected, then asked for', async (t) => {
 test('a joined folder opens again (the next start)', async (t) => {
   t.timeout(120000)
   const pc = await engine(t, { deviceName: 'pc' })
+  allowDevices(pc)
   const { code } = await pc.rpc.request('devices.add')
   const first = await engine(t, { init: false })
   const { identity } = await first.rpc.request('init', { dir: first.dir, bootstrap: await bootstrap(t), joinCode: code, deviceName: 'laptop' })
