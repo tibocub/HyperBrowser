@@ -72,8 +72,9 @@ jobs:
           for dir in hypergraph swarmwire HyperMD hyperDNS SwarmFS; do
             (cd "$dir" && if [ -f package-lock.json ]; then npm ci; else npm install; fi)
           done
-      # Electron's binary is wanted here (the build packs the one in node_modules): no ELECTRON_SKIP_BINARY_DOWNLOAD
-      - run: npm ci
+      # Electron's binary is wanted here (the build packs the one in node_modules): no ELECTRON_SKIP_BINARY_DOWNLOAD.
+      # Electron has no install script any more, it downloads on first run: install.js does it now.
+      - run: npm ci && node node_modules/electron/install.js
         working-directory: Hyperscape
       # router/prebuilds is not in git: the addon is built by the router workflow (vcpkg, ~1 h), whose newest
       # run has it as an artifact. Fetching beats rebuilding it on every release. If the
