@@ -2,6 +2,7 @@ import { forum, watch, people, LIMITS, MODERATORS, ADMINS, copiesLine, CHANGE_KE
 import { summarize, sortThreads, tally, score, voteOf, nextVote, tree, visible, ago, boardTree, SORTS, addNew, pruneUnread, without } from './lib/view.js'
 import { render as renderText, toStored, toDraft, plain, shortKey } from './lib/text.js'
 import * as icon from './lib/icon.js'
+import { accessOf, defaults, standing, queue, judge, shown as seen, inTime, MODES, MODE_TEXT, MODE_SHORT } from './lib/access.js'
 
 /**
  * @typedef {Hyper.Record} R
@@ -13,7 +14,9 @@ import * as icon from './lib/icon.js'
  * @typedef {import('./lib/view.js').Row} Row
  * @typedef {Awaited<ReturnType<Hyper.Site['instances']['list']>>[number]} Forum One of this app's instances.
  * @typedef {Hyper.Follow & { id: string, popup: boolean }} Follow
- * @typedef {{ name: string, public: boolean, link: string, error: string, busy: boolean }} JoinForm
+ * @typedef {import('./lib/access.js').Mode} Mode
+ * @typedef {import('./lib/access.js').Access} Access
+ * @typedef {{ name: string, mode: Mode, link: string, error: string, busy: boolean }} JoinForm
  * @typedef {object} Draft What is being typed in a form, kept across redraws.
  * @property {string} text
  * @property {string} title
@@ -22,6 +25,7 @@ import * as icon from './lib/icon.js'
  * @property {string} [draft]
  * @property {string} [parent]
  * @property {string} [order]
+ * @property {string} [slow]
  * @property {boolean} [touched]
  * @typedef {{ on: string, count: number, reports: Array<{ id: string, by: string, reason: string, stamp: number }>, record?: R | null }} Report
  */
@@ -40,7 +44,15 @@ let me = /** @type {Awaited<ReturnType<ReturnType<typeof forum>['me']>>} */ (/**
 /** @type {{ sort?: string, cursor?: News['cursor'], unread?: News['unread'], mentions?: number, panel?: string, [name: string]: unknown }} */
 let mine = {}
 /** @type {State} */
-let data = { complete: {}, boards: [], threads: [], comments: [], votes: [], profiles: [], avatars: [] }
+const empty = { complete: {}, boards: [], threads: [], comments: [], votes: [], profiles: [], avatars: [], access: [], applications: [], verdicts: [], releases: [] }
+/** @type {State} everything the forum holds */
+let raw = empty
+/** @type {State} what the forum shows this person: without what its access rules keep out */
+let data = empty
+/** @type {Map<string, import('./lib/access.js').Refusal>} */
+let refused = new Map()
+/** @type {Hyper.Info | null} */
+let info = null
 /** @type {Map<string, Person>} */
 let names = new Map()
 let peers = 0
@@ -55,9 +67,9 @@ const drafts = {}
  * @type {{ folded: Set<string>, replyTo: string | null, editing: string | null, confirm: string | null,
  *   invite: { link: string, uses: number } | null, members: Hyper.Member[] | null, reports: Report[] | null, hidden: R[] | null,
  *   iconDraft: Uint8Array | null, joining: JoinForm | null, leaveWarning: string | null, forget: boolean, trimN: number,
- *   trimUnit: string, suggest: string | null, suggested: Set<string | null>, menu?: string | null }}
+ *   trimUnit: string, suggest: string | null, suggested: Set<string | null>, menu?: string | null, settings: Access | null }}
  */
-const ui = { folded: new Set(), replyTo: null, editing: null, confirm: null, invite: null, members: null, reports: null, hidden: null, iconDraft: null, joining: null, leaveWarning: null, forget: false, trimN: 6, trimUnit: 'months', suggest: null, suggested: new Set() }
+const ui = { folded: new Set(), replyTo: null, editing: null, confirm: null, invite: null, members: null, reports: null, hidden: null, iconDraft: null, joining: null, leaveWarning: null, forget: false, trimN: 6, trimUnit: 'months', suggest: null, suggested: new Set(), settings: null }
 /** @type {Record<string, Set<string>>} the unread comments of each thread, when it was opened */
 const opened = {}
 /** @type {News} */
@@ -88,22 +100,25 @@ async function start () {
     return
   }
   if (!hyper) return startPage()
-  f = forum(hyper)
+  f = forum(hyper, ctx)
   me = await f.me()
   if (me.moved && !me.movedTo) { // secured without this person (removed or banned): no new address
     app.replaceChildren(windowBox(me.name || 'Forum', h('p', { class: 'pad' }, 'You no longer have access to this forum: it was secured, and you were not taken along.')))
     return
   }
   if (me.key !== at) history.replaceState(null, '', '?instance=' + me.key + location.hash)
-  title = (await hyper.info()).name || title
+  info = await hyper.info()
+  title = info.name || title
   document.title = title
   mine = await f.mine()
   news = { cursor: mine.cursor ?? null, unread: mine.unread || {} }
   const stamps = Object.keys(mine).filter((n) => n.startsWith('read/')) // an older format's read stamps, replaced by since(): dropped
   if (stamps.length) f.forget(stamps).catch(() => {})
   let pruned = false
+  loadMembers()
   watch(hyper, (state, name) => {
-    data = state
+    raw = state
+    rebuild()
     names = people(state.profiles, state.avatars)
     if (!pruned && state.complete.threads) { // once per visit: unread only for the threads shown
       pruned = true
@@ -115,7 +130,7 @@ async function start () {
   catchUpSoon()
   panel().catch(() => {})
   hyper.query('mention').where({ who: me.identity }).live(({ items, complete }) => { mentionView.items = items; mentionView.complete = complete; schedule() }, { limit: 200 })
-  hyper.on('members', () => { refreshRole(); if (route().page === 'members') loadMembers() })
+  hyper.on('members', () => { refreshRole(); loadMembers() })
   hyper.on('peers', (list) => { peers = Array.isArray(list) ? list.length : peers; schedule() })
   hyper.peers().then((list) => { peers = list.length; schedule() }, () => {})
   window.addEventListener('hashchange', () => { ui.replyTo = ui.editing = ui.confirm = ui.joining = null; enter(); schedule() })
@@ -195,7 +210,7 @@ function forumsColumn () {
   return h('nav', { class: slim ? 'forums collapsed' : 'forums', 'aria-label': 'Your forums' },
     h('div', { class: 'col-head' }, slim ? null : h('span', { class: 'grow' }, 'Forums'), toggle),
     h('ul', {}, ...forums.map(row)),
-    h('button', { class: 'link add', 'aria-label': 'Join or make a forum', onclick: () => { ui.joining = { name: '', public: false, link: '', error: '', busy: false }; schedule() } }, slim ? '+' : '+ Join or make'))
+    h('button', { class: 'link add', 'aria-label': 'Join or make a forum', onclick: () => { ui.joining = { name: '', mode: 'private', link: '', error: '', busy: false }; schedule() } }, slim ? '+' : '+ Join or make'))
 }
 
 /** @param {Forum} i */
@@ -341,13 +356,19 @@ function joinForms (s, run, open) {
   return [s.error ? h('p', { class: 'notice', role: 'alert' }, s.error) : null,
     h('h3', {}, 'Make a forum'),
     h('p', { class: 'small' }, 'It is yours: you make its boards, its invites and its moderators. It lives on its members\' computers.'),
-    h('form', { class: 'row-end start', onsubmit: (e) => { e.preventDefault(); run(async () => open((await root.instances.create(s.name, { public: s.public })).key)) } },
+    h('form', { class: 'row-end start', onsubmit: (e) => { e.preventDefault(); run(async () => {
+      const made = await root.instances.create(s.name, { public: s.mode !== 'private' })
+      if (s.mode === 'apply') await forum(root.instance(made.key)).setAccess({ ...defaults(true), mode: 'apply' })
+      open(made.key)
+    }) } },
       h('input', { 'aria-label': 'Name of the forum', placeholder: 'Name', maxlength: 200, value: s.name, oninput: (e) => { s.name = e.target.value } }),
-      h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: s.public ? '' : null, onchange: (e) => { s.public = e.target.checked } }), ' Public (anyone with its key; for good)'),
+      h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Who can join' }, ...MODES.map((m) => h('label', { class: 'small' },
+        h('input', { type: 'radio', name: 'mode', checked: s.mode === m ? '' : null, onchange: () => { s.mode = m } }), ' ' + MODE_TEXT[m]))),
+      s.mode === 'private' ? null : h('p', { class: 'small', role: 'note' }, 'A public forum stays public for good. You set the limits for new people later, in Members.'),
       h('button', { class: 'btn', disabled: s.busy ? '' : null }, 'Make forum')),
     h('h3', {}, 'Join a forum'),
     h('form', { class: 'row-end start', onsubmit: (e) => { e.preventDefault(); run(async () => open((await root.instances.join(s.link.trim())).key)) } },
-      h('input', { class: 'wide', 'aria-label': 'Invite link', placeholder: 'hg:…', value: s.link, oninput: (e) => { s.link = e.target.value } }),
+      h('input', { class: 'wide', 'aria-label': 'Link of the forum', placeholder: 'hg:… an invite, or the link of a public forum', value: s.link, oninput: (e) => { s.link = e.target.value } }),
       h('button', { class: 'btn', disabled: s.busy ? '' : null }, 'Join'))]
 }
 
@@ -435,7 +456,29 @@ async function toThread (id) {
 
 async function loadMembers () {
   ui.members = await hyper.members().catch((/** @type {Hyper.Failure} */ err) => { say(err); return [] })
+  rebuild()
+}
+
+/** @returns {import('./lib/access.js').Ctx} what the access rules read */
+function ctx () {
+  const staff = new Set((ui.members || []).filter((m) => MODERATORS.has(m.role) && !m.banned).map((m) => m.identity))
+  if (MODERATORS.has(me.role)) staff.add(me.identity)
+  return { access: accessOf(raw.access, !!info?.public), threads: raw.threads, comments: raw.comments, boards: raw.boards, applications: raw.applications, verdicts: raw.verdicts, releases: raw.releases, staff }
+}
+
+function rebuild () {
+  refused = judge(ctx())
+  const mod = MODERATORS.has(me.role)
+  data = { ...raw, threads: seen(refused, raw.threads, me.identity, mod), comments: seen(refused, raw.comments, me.identity, mod) }
   schedule()
+}
+
+const access = () => ctx().access
+const mayPost = () => !raw.complete.verdicts || standing(ctx(), me.identity).state === 'accepted' // not judged before the verdicts are here
+
+/** What stands where a person who may not post yet would write. */
+function applyHint () {
+  return h('p', { class: 'pad-x small', role: 'note' }, 'You can read this forum. To post, ', h('a', { href: '#/members' }, 'apply to write'), '.')
 }
 
 async function loadModeration () {
@@ -467,7 +510,7 @@ function draw () {
   const pane = r.page === 'forums' || r.page === 'boards' ? r.page : 'desk'
   const page = /** @type {Record<string, (id: string) => HTMLElement>} */ ({ b: frontPage, t: threadPage, new: newThreadPage, mentions: mentionsPage, you: youPage, members: membersPage, mod: moderationPage, board: boardPage })[r.page] || frontPage
   app.replaceChildren(h('div', { class: 'layout at-' + pane }, forumsColumn(), boardsColumn(r),
-    h('div', { class: 'desk' }, bar(), notice ? h('p', { class: 'notice', role: 'alert' }, notice, ' ', h('button', { class: 'link', onclick: () => { notice = ''; schedule() } }, 'Dismiss')) : null, suggestion(), nameBanner(),
+    h('div', { class: 'desk' }, bar(), notice ? h('p', { class: 'notice', role: 'alert' }, notice, ' ', h('button', { class: 'link', onclick: () => { notice = ''; schedule() } }, 'Dismiss')) : null, suggestion(), nameBanner(), mayPost() ? null : h('p', { class: 'notice', role: 'note' }, 'You can read this forum. To post, ', h('a', { href: '#/members' }, 'apply to write'), '.'),
       ui.joining ? joinBox() : null, page(/** @type {string} */ (r.id)))))
   if (active) {
     const el = /** @type {HTMLInputElement | null} */ (app.querySelector(`[data-k="${active}"]`))
@@ -545,7 +588,7 @@ function frontPage (boardId) {
             h('h2', {}, current.name),
             followBoard(current),
             ADMINS.has(me.role) ? h('a', { href: '#/board/' + current.id, class: 'small' }, 'Edit board') : null,
-            h('a', { class: 'btn', href: '#/new/' + current.id }, 'New thread')),
+            mayPost() ? h('a', { class: 'btn', href: '#/new/' + current.id }, 'New thread') : h('a', { class: 'btn', href: '#/members' }, 'Apply to write')),
           current.about ? h('p', { class: 'about' }, current.about) : null,
           h('div', { class: 'sorts', role: 'group', 'aria-label': 'Sort threads' }, h('span', {}, 'Sort:'),
             ...SORTS.map((s) => h('button', { class: 'seg', 'aria-pressed': String(s === sort), onclick: () => { mine.sort = s; schedule(); act(() => f.setSort(s)) } }, SORT_LABELS[s]))),
@@ -608,11 +651,12 @@ function threadPage (id) {
   }
   const board = data.boards.find((b) => b.id === t.board)
   const tallied = tally(data.votes)
-  const rows = tree(threadView.items, id)
+  const items = seen(refused, threadView.items, me.identity, MODERATORS.has(me.role))
+  const rows = tree(items, id)
   /** @param {R} c */
   const fresh = (c) => !!opened[id]?.has(c.id)
   const shown = visible(rows, ui.folded)
-  const newCount = threadView.items.filter(fresh).length
+  const newCount = items.filter(fresh).length
 
   return windowBox(board?.name || 'Thread',
     h('div', { class: 'thread' },
@@ -620,12 +664,12 @@ function threadPage (id) {
       h('article', { class: 'op' },
         ui.editing === t.id ? editForm(t, true) : [
           h('h2', { class: 'big' }, t.title),
-          h('div', { class: 'meta' }, byline(t.author), h('span', {}, ago(t.stamp)), t.edited ? h('span', {}, '(edited)') : null, h('span', {}, `${threadView.items.length} replies`)),
+          h('div', { class: 'meta' }, byline(t.author), h('span', {}, ago(t.stamp)), t.edited ? h('span', {}, '(edited)') : null, h('span', {}, `${items.length} replies`)),
           postText(t.text)],
         actions(t, tallied))),
     h('div', { class: 'rule pad-x', 'aria-hidden': 'true' }, `── Replies · ${rows.filter((r) => r.comment).length} ` + '─'.repeat(200)),
     h('ol', { class: 'tree', 'aria-label': 'Replies' }, ...shown.map((r) => replyRow(r, tallied, fresh))),
-    ui.replyTo === null || ui.replyTo === id ? composer(id, id, 'Reply to the thread') : h('p', { class: 'pad-x' }, h('button', { class: 'link', onclick: () => { ui.replyTo = null; schedule() } }, 'Reply to the thread')),
+    !mayPost() ? applyHint() : ui.replyTo === null || ui.replyTo === id ? composer(id, id, 'Reply to the thread') : h('p', { class: 'pad-x' }, h('button', { class: 'link', onclick: () => { ui.replyTo = null; schedule() } }, 'Reply to the thread')),
     status(`${shown.filter((r) => r.comment).length} of ${rows.filter((r) => r.comment).length} replies shown · ${newCount} new`, threadView.complete ? 'complete: every reply is here' : 'loading replies…'))
 }
 
@@ -759,6 +803,7 @@ function markThreadRead (id) {
 
 /** @param {string} boardId */
 function newThreadPage (boardId) {
+  if (!mayPost()) return windowBox('New thread', applyHint())
   const board = data.boards.find((b) => b.id === boardId)
   const k = 'n' + boardId
   const d = draft(k)
@@ -784,14 +829,15 @@ function boardPage (id) {
   if (!ADMINS.has(me.role)) return windowBox('Boards', h('p', { class: 'pad' }, 'Only admins make and edit boards.'))
   const board = id === 'new' ? null : data.boards.find((b) => b.id === id)
   const k = 'b' + id
-  const d = drafts[k] || Object.assign(draft(k), board ? { title: board.name, text: board.about || '', parent: board.parent || '', order: String(board.order || 0) } : { parent: '', order: '0' })
+  const d = drafts[k] || Object.assign(draft(k), board ? { title: board.name, text: board.about || '', parent: board.parent || '', order: String(board.order || 0), slow: String(board.slow || 0) } : { parent: '', order: '0', slow: '0' })
   const tops = data.boards.filter((b) => !b.parent && b.id !== id)
   return windowBox(board ? 'Edit board' : 'New board',
     h('form', { class: 'thread', onsubmit: (e) => {
       e.preventDefault()
       act(async () => {
         const fields = { name: d.title, about: d.text, order: Number(d.order) || 0, parent: d.parent || null }
-        const b = board ? await f.editBoard(board.id, { name: fields.name, about: fields.about, order: fields.order }) : await f.makeBoard(fields)
+        const slow = Math.max(0, Math.floor(Number(d.slow)) || 0)
+        const b = board ? await f.editBoard(board.id, { name: fields.name, about: fields.about, order: fields.order, slow }) : await f.makeBoard({ ...fields, slow })
         delete drafts[k]
         location.hash = '#/b/' + (board ? board.id : b.id)
       })
@@ -805,6 +851,8 @@ function boardPage (id) {
       h('select', { id: k + 'p', onchange: (e) => { d.parent = e.target.value } }, h('option', { value: '' }, '(a board of its own)'), ...tops.map((b) => h('option', { value: b.id, selected: d.parent === b.id ? '' : null }, b.name)))],
     h('label', { for: k + 'o', class: 'label' }, 'Order (lower first)'),
     h('input', { id: k + 'o', 'data-k': k + 'o', type: 'number', value: d.order, oninput: (e) => { d.order = e.target.value } }),
+    h('label', { for: k + 's', class: 'label' }, 'Slow mode: seconds one person waits between posts here (0: off)'),
+    h('input', { id: k + 's', 'data-k': k + 's', type: 'number', min: 0, value: d.slow, oninput: (e) => { d.slow = e.target.value } }),
     h('div', { class: 'row-end' }, board ? confirmButton('rmb' + board.id, 'Remove board', () => act(async () => { await f.removeBoard(board.id); location.hash = '#/' })) : null, h('button', { class: 'btn' }, board ? 'Save' : 'Make board'))))
 }
 
@@ -896,6 +944,10 @@ function membersPage () {
   const inv = ui.invite
   return windowBox('Members',
     h('div', { class: 'thread' },
+      applyBox(), queueBox(), admin ? settingsBox() : null,
+      info?.link ? h('div', { class: 'invite' }, h('h3', {}, 'Link of this forum'),
+        h('p', { class: 'small' }, 'It is public: anyone who pastes this link into Hyperscape\'s address field joins, with no invite.'),
+        h('input', { id: 'public-link', class: 'wide', readonly: '', 'aria-label': 'Link of this forum', value: info.link, onfocus: (e) => e.target.select() })) : null,
       admin ? h('div', { class: 'invite' },
         h('h3', {}, 'Invite someone'),
         h('p', { class: 'small' }, 'They paste the link into Hyperscape\'s address field. Someone with the right to let people in must be online then.'),
@@ -922,10 +974,73 @@ function membersPage () {
     status(`${list.length} members`, online()))
 }
 
+/** What the person who can't post yet sees and does. */
+function applyBox () {
+  const c = ctx()
+  if (c.access.mode !== 'apply' || !raw.complete.verdicts) return null
+  const s = standing(c, me.identity)
+  if (s.state === 'accepted') return null
+  const d = draft('apply')
+  return h('div', { class: 'invite' }, h('h3', {}, 'Apply to write'),
+    s.state === 'pending' ? h('p', { role: 'status' }, 'You applied ' + ago(/** @type {number} */ (s.since)) + '. A moderator will answer; you can read meanwhile.')
+      : [s.state === 'refused' ? h('p', { role: 'status' }, 'Your application was refused' + (s.reason ? ': ' + s.reason : '') + '. You can apply again ' + inTime(/** @type {number} */ (s.until) - Date.now()) + '.')
+        : h('p', { class: 'small' }, 'Anyone can read here. To post, tell the moderators in a few words why you want to.'),
+      s.state === 'refused' ? null : h('form', { onsubmit: (e) => { e.preventDefault(); act(async () => { await f.apply(d.text); delete drafts.apply; say('Sent. A moderator will answer.') }) } },
+        h('label', { for: 'apply-text', class: 'label' }, 'Your message'),
+        h('textarea', { id: 'apply-text', 'data-k': 'apply-text', rows: 3, maxlength: 1000, class: 'text', oninput: (e) => { d.text = e.target.value } }, d.text),
+        h('div', { class: 'row-end' }, h('button', { class: 'btn' }, 'Apply to write')))])
+}
+
+/** The applications for moderators to answer. */
+function queueBox () {
+  const c = ctx()
+  if (c.access.mode !== 'apply' || !MODERATORS.has(me.role)) return null
+  const list = queue(c)
+  return h('div', { class: 'invite' }, h('h3', {}, 'Applications (' + list.length + ')'),
+    list.length ? h('ul', { class: 'list' }, ...list.map((a) => {
+      const d = draft('q' + a.who)
+      return h('li', { class: 'row apply' },
+        h('div', { class: 'grow' }, byline(a.who), h('span', { class: 'small' }, ' ' + ago(a.stamp)), h('p', { class: 'snippet' }, a.text || '(no message)'),
+          h('input', { class: 'wide', 'data-k': 'q' + a.who, 'aria-label': 'Reason (optional) for ' + nameOf(a.who), placeholder: 'A reason, if you like', maxlength: 500, value: d.text, oninput: (e) => { d.text = e.target.value } })),
+        h('button', { class: 'btn', onclick: () => act(async () => { await f.decide(a.who, true, d.text); delete drafts['q' + a.who] }) }, 'Approve'),
+        h('button', { class: 'link', onclick: () => act(async () => { await f.decide(a.who, false, d.text); delete drafts['q' + a.who] }) }, 'Refuse'))
+    })) : h('p', { class: 'small' }, 'Nobody is waiting.'))
+}
+
+/** Who can join and post, and the limits for new people: for admins. */
+function settingsBox () {
+  const now = access()
+  const s = ui.settings || (ui.settings = { ...now })
+  const open = !!info?.public
+  /** @param {string} k @param {string} label @param {keyof Access} field @param {number} min */
+  const num = (k, label, field, min) => h('label', { class: 'small' }, label + ' ',
+    h('input', { type: 'number', min, 'data-k': k, 'aria-label': label, style: 'width:5em', value: s[field], oninput: (e) => { Object.assign(s, { [field]: Math.max(min, Math.floor(Number(e.target.value)) || 0) }) } }))
+  const save = () => act(async () => {
+    if (s.mode !== 'private' && !open) { await f.makePublic(); info = await hyper.info() }
+    await f.setAccess(s, now.mode)
+    ui.settings = null
+    say('Saved.')
+  })
+  return h('div', { class: 'invite' }, h('h3', {}, 'Who can join and post'),
+    h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Access to this forum' }, ...MODES.map((m) => h('label', { class: 'small' },
+      h('input', { type: 'radio', name: 'access-mode', disabled: m === 'private' && open ? '' : null, checked: s.mode === m ? '' : null, onchange: () => { s.mode = m; schedule() } }), ' ' + MODE_TEXT[m]))),
+    open ? h('p', { class: 'small' }, 'A public forum stays open to read for good: it can be set to apply, but not made private again.') : null,
+    s.mode === 'private' ? h('p', { class: 'small' }, 'Only people with an invite join. No limits on posting.') : [
+      h('p', {}, num('acc-rate', 'A new person may post', 'rate', 0), ' ', num('acc-window', 'times in', 'windowMin', 1), ' minutes (0 times: no limit).'),
+      h('p', {}, num('acc-new', 'Someone counts as new for', 'newDays', 0), ' days after their first post.'),
+      h('p', {}, h('label', { class: 'small' }, h('input', { type: 'checkbox', checked: s.holdLinks ? '' : null, onchange: (e) => { s.holdLinks = e.target.checked } }), ' Posts with a link from a new person wait for a moderator')),
+      s.mode === 'apply' ? h('p', {}, num('acc-delay', 'A refused person can apply again after', 'applyDelayH', 0), ' hours.') : null,
+      h('p', { class: 'small' }, 'Slow mode is set for each board, in its Edit board page.'),
+      h('p', { class: 'small', role: 'note' }, 'These limits are checked by every copy of the forum app: a modified app can still send a post, but nobody\'s forum app shows it.')],
+    h('div', { class: 'row-end' }, s.mode !== 'private' && !open
+      ? confirmButton('go-public', 'Make public for good and save', save)
+      : h('button', { class: 'btn', onclick: save }, 'Save')))
+}
+
 async function startPage () {
   const root = site
-  /** @type {JoinForm & { forums: Forum[] | null, official: string | null }} */
-  const s = { forums: null, official: null, name: '', public: false, link: '', error: '', busy: false }
+  /** @type {JoinForm & { forums: Forum[] | null, official: string | null, modes: { [key: string]: Mode } }} */
+  const s = { forums: null, official: null, modes: {}, name: '', mode: 'private', link: '', error: '', busy: false }
   /** @param {string} key */
   const open = (key) => { location.search = '?instance=' + key }
   /** @param {() => Promise<unknown>} fn */
@@ -940,7 +1055,7 @@ async function startPage () {
   /** @param {Forum} i */
   const forumRow = (i) => h('li', { class: 'row' },
     h('a', { href: '?instance=' + i.key, class: 'grow' }, i.name || shortKey(i.key)),
-    h('span', { class: 'small' }, (i.role || 'not a member yet') + (i.public ? ' · public' : '')))
+    h('span', { class: 'small' }, (i.role || 'not a member yet') + ' · ' + MODE_SHORT[s.modes[i.key] || (i.public ? 'public' : 'private')]))
   function paint () {
     const official = s.official && !(s.forums || []).some((i) => i.key === s.official) ? s.official : null
     app.replaceChildren(h('div', { class: 'desk' }, windowBox('Forums',
@@ -953,8 +1068,18 @@ async function startPage () {
   }
   paint()
   s.forums = await root.instances.list()
+  paint()
+  for (const i of s.forums) {
+    const r = await root.instance(i.key).query('access').latest(LIMITS.access).catch(() => ({ items: [] }))
+    s.modes[i.key] = accessOf(r.items, i.public).mode
+  }
   s.official = (await root.query('official').latest(1).catch(() => ({ items: [] }))).items[0]?.instance || null
   paint()
+}
+
+/** @returns {R[]} */
+function held () {
+  return [...raw.threads, ...raw.comments].filter((r) => refused.get(r.id)?.why === 'held' && r.stamp).sort((a, b) => b.stamp - a.stamp)
 }
 
 function moderationPage () {
@@ -975,6 +1100,12 @@ function moderationPage () {
           h('div', { class: 'meta' }, h('span', {}, `${it.count} ${it.count === 1 ? 'report' : 'reports'}`), ...it.reports.map((r) => h('span', {}, nameOf(r.by) + ': ' + (r.reason || '…'))))),
         it.record ? h('button', { class: 'link', onclick: () => act(async () => { await f.hide(it.on, 'after a report'); await loadModeration() }) }, 'Hide') : null,
         h('button', { class: 'link', onclick: () => act(async () => { for (const r of it.reports) await f.dismiss(r); await loadModeration() }) }, 'Dismiss')))) : h('p', {}, 'No report.'),
+      held().length ? [h('h3', {}, 'Waiting for a look'),
+        h('p', { class: 'small' }, 'New people\'s posts with a link wait here: only you and the author see them until you let them through.'),
+        h('ul', { class: 'list' }, ...held().map((rec) => h('li', { class: 'row' },
+          h('div', { class: 'grow' }, h('span', {}, titleOf(rec)), h('div', { class: 'meta' }, byline(rec.author), h('span', {}, ago(rec.stamp)))),
+          h('button', { class: 'link', onclick: () => act(() => f.release(rec.id)) }, 'Let through'),
+          confirmButton('hold' + rec.id, 'Hide', () => act(() => f.hide(rec.id, 'held link'))))))] : null,
       h('h3', {}, 'Hidden'),
       hidden === null ? h('p', {}, 'Loading…') : hidden.length ? h('ul', { class: 'list' }, ...hidden.map((rec) => h('li', { class: 'row' },
         h('div', { class: 'grow' }, h('span', {}, titleOf(rec)), h('div', { class: 'meta' }, byline(rec.author), h('span', {}, ago(rec.stamp)))),

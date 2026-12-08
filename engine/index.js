@@ -23,7 +23,7 @@ const KEY = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/
 const CALLS = new Set(['put', 'get', 'edit', 'del', 'query', 'since', 'linked', 'count', 'sum', 'members', 'decisions', 'tags',
   'relate', 'unrelate', 'edges', 'tag', 'untag', 'getByTag', 'getRole', 'setRole', 'removeRole', 'defineRole', 'roles',
   'moderateAction', 'report', 'reports', 'createInvite', 'revokeInvite', 'createSubspace', 'subspaces', 'redemptions',
-  'peers', 'status', 'isComplete', 'completeFrom', 'types', 'copies', 'rotateKey', 'secure', 'trimHistory', 'setHistory', 'setDisappearing'])
+  'peers', 'status', 'isComplete', 'completeFrom', 'types', 'copies', 'rotateKey', 'secure', 'trimHistory', 'setHistory', 'setDisappearing', 'makePublic'])
 const MINE = new Set(['mine.all', 'mine.set'])
 const ROOMS = new Set(['room.send'])
 const INSTANCES = new Set(['instances.list', 'instances.create', 'instances.join', 'instances.leave'])
@@ -649,6 +649,9 @@ export function start (ipc) {
       const out = { identity: t.identity.publicKey }
       for (const name of INFO) out[name] = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (t))[name] ?? null
       out.app = instance ? key : null
+      const space = sfs.hg.space(t.key)
+      out.public = !!space.isPublic
+      out.link = space.isPublic ? space.publicLink() : null
       return plain(out)
     }
     if (method === 'query') {
@@ -665,6 +668,7 @@ export function start (ipc) {
       if (args[0] !== 'visible' && args[0] !== 'hidden') throw error('INVALID_PARAMS', "setHistory('visible' | 'hidden')")
       return plain(await sfs.hg.space(t.key).setHistory(args[0]))
     }
+    if (method === 'makePublic') return plain(await sfs.hg.space(t.key).makePublic()) // for good; who may decide: checked by hypergraph
     if (method === 'setDisappearing') {
       const ms = args[0] ?? null
       if (ms !== null && (!Number.isSafeInteger(ms) || ms < 60000)) throw error('INVALID_PARAMS', 'setDisappearing(ms): at least 60000, or null: off')

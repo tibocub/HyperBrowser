@@ -5,7 +5,7 @@ const METHODS = ['put', 'get', 'edit', 'del', 'since', 'linked', 'count', 'sum',
   'unrelate', 'edges', 'tag', 'untag', 'getByTag', 'getRole', 'setRole', 'removeRole', 'defineRole', 'roles',
   'moderateAction', 'report', 'reports', 'createInvite', 'revokeInvite', 'createSubspace', 'subspaces',
   'redemptions', 'peers', 'status', 'isComplete', 'completeFrom', 'types', 'info', 'copies', 'rotateKey', 'secure', 'trimHistory',
-  'setHistory', 'setDisappearing']
+  'setHistory', 'setDisappearing', 'makePublic']
 const FILTERS = ['by', 'on', 'where', 'tag', 'since', 'until', 'moderated', 'fromDevice']
 
 /** @typedef {{ sub: string | null, instance: string | null }} At The space a call is for. */

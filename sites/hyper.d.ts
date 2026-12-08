@@ -169,6 +169,10 @@ declare namespace Hyper {
     /** That new space, if this person was taken along. */
     movedTo: Key | null
     renewal: { from: Key, waiting: boolean } | null
+    /** Anyone may join with its link (for good). */
+    public: boolean
+    /** The link anyone joins a public space with; null if it is not public. */
+    link: string | null
     /** For an instance: its app's key. */
     app: Key | null
   }
@@ -259,6 +263,8 @@ declare namespace Hyper {
     info (): Promise<Info>
     /** How many devices keep this space, or one of its sub-spaces or the app's instances (by key). */
     copies (key?: Key | null): Promise<Copies>
+    /** Opens the space to anyone with its link, for good (owners and admins). */
+    makePublic (): Promise<null>
     /** A new key for a private space (owners and admins). */
     rotateKey (): Promise<null>
     /** Moves the space to a new key without the people removed or banned; `forget`: also leave its history behind. */

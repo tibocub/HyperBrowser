@@ -40,6 +40,25 @@ author. When the app gets better, every forum gets the new version.
 
 **You** (top right): your name and your 16×16 icon. Draw it pixel by pixel, or keep the one made from your key.
 
+## Who can join and write
+
+The owner of a forum picks one of three, and can change it later (Members → *Who can join and post*):
+
+- **Private**: only people with an invite. This is how a new forum starts.
+- **Public to read, apply to write**: anyone with the forum's link joins and reads, no invite needed. To write, you
+  **apply** in *Members* with a short message. Admins and moderators say yes or no; if no, you can apply again after
+  a wait the forum sets. One application at a time.
+- **Public**: anyone reads and writes.
+
+A public forum's link is in *Members*. Paste it into Hyperscape's address field, or into **Join** on the forum
+list, and you are in. A public forum stays open to read for good: it can be set to *apply*, but not made private again.
+
+In the two public modes the admins set the limits for **new people**: how many posts an hour (10 to start), how long
+someone counts as new, whether a new person's posts with a link wait for a moderator, and, for each board, a slow mode
+(a wait between one person's posts). If you hit a limit the forum says when you can post again. Moderators and admins
+are never limited. These rules are checked by the forum app of everyone in the forum; a modified app can send a post
+past them, but nobody sees it, and a moderator can ban its author.
+
 ## Moderation
 
 - Anyone can **Report** a post: only moderators see what and why.
