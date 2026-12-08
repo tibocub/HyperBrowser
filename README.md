@@ -10,6 +10,8 @@ built as ordinary sites: a forum, Chat, Contacts, an app store and an IDE for ma
 
 <!-- TODO: screenshot of the desktop and a site open in a tab (docs/screenshot.png) -->
 
+-----------------------------------------------
+
 ## Notable features
 
 - Create and host your sites and apps without spending a single dollar
@@ -17,6 +19,7 @@ built as ordinary sites: a forum, Chat, Contacts, an app store and an IDE for ma
 - Create as many identities as you want to compartimentalize your online exposition
 - An identity can be created as "anonymous" and will obfuscate your IP address to all peers (force ALL the traffic through I2P) at the cost of making connections much slower.
 
+-----------------------------------------------
 
 ### Our official apps and sites
 
@@ -73,6 +76,7 @@ Based on UZDoom, a modern and full-featured Doom engine, compatible with most mo
 - Host public, friends-only or invites-only games
 - Play with [sm64coopdx's mods](https://mods.sm64coopdx.com/mods/)
 
+-----------------------------------------------
 
 ## TODOs
 
@@ -91,6 +95,7 @@ code, basically like a visual markdown editor + code-less configurable widgets s
 - make the IDE accept and work properly with a project folder where 'site' is a subdirectory instead of only working on 'site' directly
 - make an HyperDNS app for the hyperbrowser to manage instances and records in a visual interface
 
+-----------------------------------------------
 
 ## Quick start
 
@@ -129,6 +134,8 @@ Hyperscape is plain JavaScript typed with JSDoc and checked by TypeScript in str
 `window.hyper`, is typed in [sites/hyper.d.ts](sites/hyper.d.ts): a site's own editor reads it too
 ([docs/site-api.md](docs/site-api.md), "Types for your site").
 
+-----------------------------------------------
+
 ## How it is built
 
 ```
@@ -161,11 +168,17 @@ Hyperscape is plain JavaScript typed with JSDoc and checked by TypeScript in str
   `chat`, `contacts`, `apps`, `ide`.
 - **SwarmFS** stores and syncs a site's files; **hypergraph** gives spaces, identities, roles and records.
 
+-----------------------------------------------
+
 ## Where next
 
 - [docs/](docs/README.md): how each part works, for developers.
 - [docs/site-api.md](docs/site-api.md): writing a site.
 - [CONTRIBUTING.md](CONTRIBUTING.md): setting up, testing and sending a change.
 - `specs/`: the design history of each feature.
+
+-----------------------------------------------
+
+## LICENSE
 
 License: MIT.
