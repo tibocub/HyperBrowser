@@ -76,13 +76,14 @@ jobs:
       - run: npm ci
         working-directory: Hyperscape
       # router/prebuilds is not in git: the addon is built by the router workflow (vcpkg, ~1 h), whose newest
-      # successful run on main has it as an artifact. Fetching beats rebuilding it on every release. If the
+      # run has it as an artifact. Fetching beats rebuilding it on every release. If the
       # artifact expired (90 days) or never ran, run the router workflow by hand and re-run this job.
       - name: router addon (from the router workflow)
         working-directory: Hyperscape
         run: |
-          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow router.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-          [ -n "$run" ] || { echo "::error::no successful router workflow run on main: run it first"; exit 1; }
+          # by artifact, not by run: a run whose macOS job failed is "failed" but still holds the good Windows and Linux ones
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=router-${{ matrix.host }}&per_page=10" --jq '[.artifacts[] | select(.expired == false)][0].workflow_run.id')
+          [ -n "$run" ] && [ "$run" != null ] || { echo "::error::no router-${{ matrix.host }} artifact: run the router workflow first"; exit 1; }
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "router-${{ matrix.host }}" --dir router/prebuilds
           test -f "router/prebuilds/${{ matrix.host }}/i2pd.node"
       # npm run build throws without swarmwire's native prebuild (committed in swarmwire) and only warns for the router

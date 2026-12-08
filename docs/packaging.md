@@ -54,7 +54,7 @@ What the CI build is, and is not:
 
 - **No preset apps.** `--apps-from` needs the owner's engine folder, which only exists on the PC, so CI builds without it and a fresh install opens the apps only from peers. The Pear release (built on the PC with `--apps-from`) has them, and replaces the download at the first update.
 - **No update channel unless `package.json` has `"upgrade"`**: do the "Once" step above before the first tag. The workflow warns when it is missing.
-- **The I2P router addon** is not in git. The build downloads it from the newest successful `router` workflow run on `main` (artifact `router-win32-x64` or `router-linux-x64`), and fails if there is none. Artifacts expire after 90 days: run the `router` workflow by hand (Actions → router → Run workflow), then re-run the release job.
+- **The I2P router addon** is not in git. The build downloads it from the newest unexpired artifact of the `router` workflow (artifact `router-win32-x64` or `router-linux-x64`), and fails if there is none. Artifacts expire after 90 days: run the `router` workflow by hand (Actions → router → Run workflow), then re-run the release job.
 - **swarmwire's native hasher** comes from swarmwire's committed prebuilds, so nothing is fetched.
 - **The AppImage is not started in CI**: that would need FUSE 2 and a display. The job opens it with `--appimage-extract` (no FUSE) and checks the router addon and the native hasher are inside; the zip's listing gets the same check.
 
