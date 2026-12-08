@@ -684,7 +684,7 @@ export function start (ipc) {
       if (args[0] !== 'visible' && args[0] !== 'hidden') throw error('INVALID_PARAMS', "setHistory('visible' | 'hidden')")
       return plain(await sfs.hg.space(t.key).setHistory(args[0]))
     }
-    if (method === 'makePublic') return plain(await sfs.hg.space(t.key).makePublic()) // for good; who may decide: checked by hypergraph
+    if (method === 'makePublic') return plain(await (await sfs.site(t.key)).makePublic()) // for good, the pages too (a joiner gets none otherwise); who may decide: checked by hypergraph
     if (method === 'setDisappearing') {
       const ms = args[0] ?? null
       if (ms !== null && (!Number.isSafeInteger(ms) || ms < 60000)) throw error('INVALID_PARAMS', 'setDisappearing(ms): at least 60000, or null: off')

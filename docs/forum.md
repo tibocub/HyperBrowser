@@ -2,8 +2,8 @@
 
 `sites/forum` is Hyperscape's forum **app**, a dynamic site on the site API ([site-api.md](site-api.md)).
 Anyone makes forums with it: each forum is an **instance**, a space of its own owned by whoever made it; the
-app's author has no say in it. The **official forum** is the "Hyperscape" instance, invite-only while
-testing. What members see and do: `sites/home/forum.hmd`. Design: `specs/006-forum/` (the forum) and
+app's author has no say in it. The **official forum** is the "Hyperscape" instance: public to read, apply to
+write (`--access apply`, see below). What members see and do: `sites/home/forum.hmd`. Design: `specs/006-forum/` (the forum) and
 `specs/009-federated-apps/` (instances).
 
 ## Publishing it
@@ -17,6 +17,11 @@ same one after), names it the app's official forum, and prints the app's key, th
 a one-use admin invite to the forum. It stays online: it owns the app and the forum, so keep its engine folder
 (`~/.hyperscape` by default, `--dir` to choose). Paste the invite into your Hyperscape's address bar: the app
 opens on the forum with you as an admin, and you make the boards and the next invites from its Members page.
+
+`--access apply|public` (the script and `npm run apps:publish` give `apply`) makes the forum public, for good, and
+writes its first access settings (the defaults of `sites/forum/lib/access.js`), when it is still private; on a
+forum already public it does nothing, so the owner's later changes stay. Anyone then joins by the forum's link,
+reads, and posts once an admin approves their application.
 
 Publishing again (same folder, same engine folder) sends the edited pages to **every** forum made with the app,
 and adds new record types (each forum gets them when its owner or an admin opens it).
