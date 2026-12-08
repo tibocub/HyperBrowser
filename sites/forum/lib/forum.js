@@ -1,9 +1,10 @@
 import { mentioned, KEY } from './text.js'
 import { valid } from './icon.js'
 import { addNew } from './view.js'
+import { check, standing, inTime, MODES } from './access.js'
 
 // shortcut: live views hold at most this many records of each type; past it, use count()/sum() per shown thread
-export const LIMITS = { boards: 200, threads: 500, comments: 2000, votes: 5000, people: 1000, thread: 1000 }
+export const LIMITS = { access: 20, applications: 500, verdicts: 1000, releases: 500, boards: 200, threads: 500, comments: 2000, votes: 5000, people: 1000, thread: 1000 }
 /** @type {Set<string | null | undefined>} */
 export const MODERATORS = new Set(['owner', 'admin', 'moderator'])
 /** @type {Set<string | null | undefined>} */
@@ -14,7 +15,9 @@ const SINCE = 1000 // records a since() call returns at most (the engine's cap)
  * @typedef {{ [thread: string]: string[] }} Unread Per thread, its unread comments' ids ([] for a new thread).
  * @typedef {{ cursor: { [log: string]: number } | null, unread: Unread }} News
  * @typedef {{ complete: { [view: string]: boolean }, boards: Hyper.Record[], threads: Hyper.Record[], comments: Hyper.Record[],
- *   votes: Hyper.Record[], profiles: Hyper.Record[], avatars: Hyper.Record[] }} State The forum's live views.
+ *   votes: Hyper.Record[], profiles: Hyper.Record[], avatars: Hyper.Record[], access: Hyper.Record[], applications: Hyper.Record[],
+ *   verdicts: Hyper.Record[], releases: Hyper.Record[] }} State The forum's live views.
+ * @typedef {import('./access.js').Ctx} Ctx
  * @typedef {{ name?: string, icon?: Uint8Array }} Person
  */
 
@@ -54,8 +57,18 @@ export function renewError (err, nameOf = () => null) {
   return err.message
 }
 
-/** @param {Hyper.Place} hyper a forum: an instance of the app */
-export function forum (hyper) {
+/**
+ * @param {Hyper.Place} hyper a forum: an instance of the app
+ * @param {() => Ctx} [gate] what the forum holds now, for the access rules (the page's; without it nothing is checked)
+ */
+export function forum (hyper, gate) {
+  /** @param {Parameters<typeof check>[2]} post */
+  async function allowed (post) {
+    if (!gate) return
+    const r = check(gate(), (await hyper.info()).identity, post)
+    if (!r.ok) throw Object.assign(new Error(r.message), { code: 'LIMITED', retryAt: r.retryAt })
+  }
+
   /**
    * also: the author of what a reply answers (a reply notifies them), unless it is oneself
    * @param {string} on
@@ -76,11 +89,11 @@ export function forum (hyper) {
       return { ...info, role: await hyper.getRole(info.identity) }
     },
 
-    /** @param {{ name: string, about?: string, parent?: string | null, order?: number }} board */
-    async makeBoard ({ name, about = '', parent = null, order = 0 }) {
+    /** @param {{ name: string, about?: string, parent?: string | null, order?: number, slow?: number }} board */
+    async makeBoard ({ name, about = '', parent = null, order = 0, slow = 0 }) {
       need(clean(name), 'a board needs a name')
       /** @type {Hyper.Fields} */
-      const fields = { name: clean(name), about: clean(about), order }
+      const fields = { name: clean(name), about: clean(about), order, slow: Math.max(0, Math.floor(Number(slow)) || 0) }
       if (parent) fields.parent = parent
       return hyper.put('board', fields)
     },
@@ -93,6 +106,7 @@ export function forum (hyper) {
     async post (board, { title, text }) {
       need(clean(title), 'a thread needs a title')
       need(clean(title).length <= 300, 'a title is at most 300 characters')
+      await allowed({ type: 'thread', board, title: clean(title), text: String(text || '') })
       const t = await hyper.put('thread', { title: clean(title), text: String(text || ''), board })
       await writeMentions(t.id, t.text)
       return t
@@ -100,6 +114,7 @@ export function forum (hyper) {
     /** @param {string} thread @param {string | null} on the comment it answers; the thread when null @param {string} text */
     async reply (thread, on, text) {
       need(clean(text), 'a reply needs some text')
+      await allowed({ type: 'comment', thread, text: String(text) })
       const c = await hyper.put('comment', { text: String(text), on: on || thread, thread })
       const parent = (await hyper.get(on || thread).catch(() => null))?.record
       await writeMentions(c.id, c.text, parent?.author)
@@ -130,6 +145,35 @@ export function forum (hyper) {
       need(valid(bytes), 'an icon is 16×16 bits (32 bytes)')
       return hyper.put('avatar', { icon: bytes })
     },
+
+    /** @param {import('./access.js').Access} a @param {string} [was] the mode before: a forum turning to "apply" keeps those who are in */
+    async setAccess (a, was) {
+      need(MODES.includes(a.mode), 'a mode is private, apply or public')
+      const r = await hyper.put('access', { mode: a.mode, rate: a.rate, windowMin: a.windowMin, newDays: a.newDays, holdLinks: a.holdLinks ? 1 : 0, applyDelayH: a.applyDelayH })
+      if (a.mode === 'apply' && was !== 'apply') {
+        for (const m of await hyper.members()) if (m.role && !m.banned) await hyper.put('verdict', { who: m.identity, approve: 1, reason: 'was already a member' })
+      }
+      return r
+    },
+    makePublic: () => hyper.makePublic(),
+    /** @param {string} text why they want to write here */
+    async apply (text) {
+      need(clean(text).length <= 1000, 'a message is at most 1000 characters')
+      if (gate) {
+        const s = standing(gate(), (await hyper.info()).identity)
+        need(s.state !== 'pending', 'You already applied: a moderator will answer.')
+        need(s.state !== 'accepted', 'You can already post here.')
+        need(s.state !== 'refused', 'Your application was refused. You can apply again ' + inTime((s.until || 0) - Date.now()) + '.')
+      }
+      return hyper.put('application', { text: clean(text) })
+    },
+    /** @param {string} who @param {boolean} approve @param {string} [reason] */
+    async decide (who, approve, reason = '') {
+      need(KEY.test(who), 'not a member key')
+      return hyper.put('verdict', { who, approve: approve ? 1 : 0, reason: clean(reason).slice(0, 500) })
+    },
+    /** @param {string} id a held post: shown to everyone from now on */
+    release: (id) => hyper.put('release', { on: id }),
 
     /** @param {string} id */
     report: (id, reason = '') => hyper.report(id, { reason: clean(reason).slice(0, 1000) }),
@@ -197,7 +241,11 @@ export function watch (hyper, onchange) {
     ['comments', 'comment', LIMITS.comments],
     ['votes', 'vote', LIMITS.votes],
     ['profiles', 'profile', LIMITS.people],
-    ['avatars', 'avatar', LIMITS.people]
+    ['avatars', 'avatar', LIMITS.people],
+    ['access', 'access', LIMITS.access],
+    ['applications', 'application', LIMITS.applications],
+    ['verdicts', 'verdict', LIMITS.verdicts],
+    ['releases', 'release', LIMITS.releases]
   ]
   const stops = views.map(([name, type, limit]) => {
     state[name] = []

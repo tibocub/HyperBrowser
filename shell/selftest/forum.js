@@ -77,4 +77,25 @@ export async function checkForum ({ root, tmp, win, views, out, rpc, openSite, w
   await wait(300)
   await go('#/b/' + ids[0], 'forums,boards,desk')
   pass('1100px: forums, boards and threads side by side, no Back link', await run("!document.querySelector('.back') || getComputedStyle(document.querySelector('.back')).display === 'none'"))
+
+  // access modes: a public forum, its settings in Members, set to apply, at each size
+  const open = await run("window.hyper.instances.create('Open forum', { public: true }).then((i) => i.key, (e) => 'ERR ' + e.message)")
+  await run(`setTimeout(() => { location.href = '?instance=${open}#/members' }); 0`)
+  await waitFor(() => run("!!document.querySelector('[aria-label=\"Access to this forum\"]')"), 30000)
+  pass('a public forum shows its link and cannot go back to private', await run(`(() => document.querySelector('#public-link')?.value.startsWith('hg:') && document.querySelector('input[name=access-mode]').disabled)()`))
+  await run("document.querySelectorAll('input[name=access-mode]')[1].click()")
+  await run("document.querySelector('[aria-label=\"Access to this forum\"]').parentElement.querySelector('button.btn').click()")
+  pass('set to "apply": the queue appears for its owner', await waitFor(() => run("document.body.textContent.includes('Applications (0)')"), 10000))
+  for (const [width, height] of SIZES) {
+    v.view.setBounds({ x: 0, y: 0, width, height })
+    await wait(300)
+    const m = await run(`(() => { const d = document.documentElement
+      const small = [...document.querySelectorAll('.invite input, .invite button, .invite select')].filter((x) => x.getBoundingClientRect().height < 43.5).length
+      return { noSide: d.scrollWidth <= innerWidth, small } })()`)
+    pass(`${width}x${height}: the access settings fit, nothing scrolls sideways, taps are 44 px (${m.small} small)`, m.noSide && !m.small)
+  }
+  v.view.setBounds({ x: 0, y: 0, width: 1100, height: 800 })
+  await run("setTimeout(() => { location.href = location.pathname }); 0")
+  await waitFor(() => run("document.body.textContent.includes('public to read, apply to write')"), 15000)
+  pass('the start page says the mode of each forum', await run("document.body.textContent.includes('public to read, apply to write') && document.body.textContent.includes('owner · private')"))
 }

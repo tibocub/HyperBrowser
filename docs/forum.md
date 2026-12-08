@@ -31,11 +31,12 @@ or link opens the app on it.
 - One page (`index.html`, `app.js`) with hash routes (`#/b/<board>`, `#/t/<thread>`, `#/mentions`, `#/you`,
   `#/members`, `#/mod`, `#/new/<board>`, `#/board/<id>`), redrawn from live views of each record type.
 - `lib/forum.js`: every write (boards, threads, replies with their mentions, votes, names, icons, moderation,
-  invites, the person's read state).
+  invites, applications and verdicts, access settings, the person's read state).
+- `lib/access.js`: the access modes' rules: settings, application states, which posts a forum shows (pure).
 - `lib/view.js`: sorting, the reply tree, folding, unread, scores (pure).
 - `lib/text.js`: the post text subset, escape-first, and mentions (`@` plus the member's key in the stored text).
 - `lib/icon.js`: 16×16 1-bit icons (32 bytes), made from a key or drawn.
-- Record types in `site.json`: `board`, `thread`, `comment`, `vote`, `mention`, `avatar` (names use SwarmFS's
+- Record types in `site.json`: `board`, `thread`, `comment`, `vote`, `mention`, `avatar`, `access`, `application`, `verdict`, `release` (names use SwarmFS's
   `profile`); see `specs/006-forum/data-model.md`. Only additions between versions.
 - Moderation and roles are hypergraph's (`moderateAction`, `report`, `reports`, `setRole`).
 - Long words (an `hg:` link) wrap anywhere in posts, titles and names (`overflow-wrap: anywhere`); code blocks
@@ -49,6 +50,46 @@ dot (new posts since you last opened it), from `hyper.notifications.unread()` an
 page's two forms. Each forum's "…" menu has Leave (confirmed; the owner is warned that without an admin nobody can
 make boards or moderators any more). Switching forums is a page load (0.1 to 0.35 s with 500 threads), so the
 forum left behind is released and closes later. Below: the open forum's boards, with dots.
+
+### Who may join and post (access modes)
+
+Each forum has a **mode**, chosen by its owner (admins change it) in Members, "Who can join and post", and kept in
+the forum as an `access` record (the newest counts; `put` is for who may `decide`, so hypergraph refuses anyone else's):
+
+- **Private**: only people with an invite (the space is not public). No limits. The default of a new forum.
+- **Public to read, apply to write** (`apply`): the space is public, anyone joins with its link and reads. To post,
+  a person applies (Members: one pending application, a short message). Admins and moderators approve or refuse
+  with an optional reason; a refused person applies again after the forum's delay (24 hours by default).
+- **Public**: anyone reads and posts.
+
+The settings for the two public modes (all admin-set, none hardcoded; defaults when the forum has no record: 10 posts
+per 60 minutes for someone new, new for 7 days, links not held, 24 hours): posts a new person may make in a window
+(0: no limit), how long someone counts as new (from their first post), hold links from new people, the re-apply
+delay. Slow mode is a board's `slow` field (seconds between one person's posts there), edited with the board.
+Moderators and admins are never limited.
+
+**Where it is enforced.** Hypergraph's public space is one decision-free door for everyone, its write limit is one
+number per space (not "new people", not per board) and its `rules` are code the app opens the engine with, not
+something a site declares; so a site can't have hypergraph refuse a newcomer's 11th post. The forum app enforces it
+itself, the way hypergraph's rules work: `lib/access.js` (pure) reads the forum's own records (settings, applications,
+verdicts, releases, posts) and every page reaches the same verdict, which records to show. What a hypergraph rule
+does cover: who may write the settings (`decide`), who may approve, refuse or let a post through (`moderate`;
+`verdict` and `release` records), and bans. Two limits, said plainly:
+
+- A modified page can still write a post past the limit; nobody's forum app shows it. A moderator bans such a person.
+- Before writing, the page checks the same rules (`forum(hyper, gate)` in `lib/forum.js` takes the page's view of the
+  forum) and refuses with a plain message and the time to retry (`LIMITED`).
+
+Other facts: a public space can't be made private again (hypergraph), so a public forum can go from Public to Apply
+and back but not to Private; making a private forum public asks first and is for good (`hyper.makePublic()`).
+Changing to Apply writes an approval for everyone already in. A moderator can't give hypergraph roles, so an
+approval is the forum's own record (`verdict`), and the member role in hypergraph is not changed. A new
+person's post with a link, when the forum holds those, is shown only to its author and the moderators (Moderation,
+"Waiting for a look": Let through or Hide). Counting uses the records a page holds (the newest 500 threads and
+2000 replies), so on a very busy forum a person whose first post is older than that counts as new for a while.
+
+A public forum's link (`hyper.info().link`) is shown in Members; pasting it in the address bar or the forum app's
+"Join" opens the forum with no invite. The start page says each forum's mode; "Make a forum" has the three modes.
 
 ### On a phone
 
@@ -114,7 +155,8 @@ no copies line of their own.
 `test/forum.test.js` runs `lib/` on a forum made with the app, through the site API of engines on a local DHT
 (`siteApi(e, app).instance(forum)` in `test/helpers.js` stands for the page's `window.hyper.instance(...)`):
 invite-only, boards, threads, the tree, votes, edit and delete, moderation, sorting, unread across a restart,
-mentions, names and icons, and the text subset. On Node and Bare.
+mentions, names and icons, and the text subset. On Node and Bare. `test/forum-access.test.js`: the access rules
+(pure) and, on two engines, a public forum joined by its link (apply, approve, refuse, the 11th post).
 
 ## Limits
 

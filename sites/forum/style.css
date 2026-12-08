@@ -191,3 +191,9 @@ input, select { padding: 4px 8px; border: 1px solid var(--ink); background: var(
 ::-webkit-scrollbar-thumb { background: var(--paper); border: 1px solid var(--ink); }
 ::-webkit-scrollbar-thumb:active { background: var(--ink); }
 ::-webkit-scrollbar-corner { background: var(--paper); border: solid var(--ink); border-width: 1px 0 0 1px; }
+
+/* access: the modes as a column, an application with its answer buttons wrapping on a phone */
+.modes { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.modes label { display: flex; align-items: center; gap: 6px; }
+.row.apply { flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.row.apply .grow { min-width: 200px; }

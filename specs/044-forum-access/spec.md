@@ -47,3 +47,37 @@ stranger, apply to write then approve, public accepts, the limit refuses the 11t
    moderator tooling: the worker decides after reading hypergraph and reports].
 2. Application proof of work or captcha [none in v1; the rate limit and approval are the defence].
 3. The official forum's mode [Public to read, apply to write].
+
+## Notes (decisions, after building)
+
+1. **Enforcement location: forum-app checks plus moderator tooling.** Read in hypergraph: a public space lets anyone
+   in with no decision and counts them as `member`; its write limit is one `{ records, periodMs }` per space for every
+   device (not "new people", not per board) and no site API reaches it; `rules` are code given to the engine at open,
+   not declared by a site; folder rules would need every approved person listed in one decision. So the forum
+   declares nothing hypergraph could check for "10 an hour for new people". What hypergraph does enforce: who writes
+   the settings (`put` `decide`), who writes verdicts and releases (`moderate`), bans. The rest is `lib/access.js`,
+   pure, run by every page on the same records (the way a hypergraph rule is), plus a check before writing. A modified
+   page can still write past a limit; no page shows it; moderators ban. If hypergraph later lets a site declare rules
+   that see a record's author history, move `judge` there.
+   **Hypergraph lacks** (for the owner to decide): a public space that can close or whose joiners start as `guest`;
+   a write limit per role or per board; site-declared rules.
+2. **Application proof of work or captcha: none**, as recommended.
+3. **The official forum's mode: Public to read, apply to write**, once the forum is made public. It is invite-only
+   while testing and `forum:publish` still makes it that way; making it public is for good, so it is the owner's
+   call, then Members → mode "apply".
+4. **FR-002 and hypergraph.** Public → private is impossible (hypergraph: for good). Offered: Private → Public or
+   Apply (asks first), Apply ⇄ Public. The Private option is greyed in a public forum, with the reason.
+5. **"Approval gives the member role."** A moderator cannot set a hypergraph role, so an approval is a `verdict`
+   record, which the forum treats as the right to write; hypergraph's own role is untouched. Switching to Apply
+   approves everyone already in.
+6. **New** means: less than "new for" days since the person's first post the page holds. Rate counts only posts that
+   were accepted; a held or refused post does not count. Slow mode applies to everyone but moderators, to threads and
+   replies of the board.
+7. Settings default when the forum has no record: public forum, 10 per 60 minutes, new for 7 days, links not held,
+   24 hours; private: no limit. Links are held only when the forum asks.
+8. **Not done**: a "Ban" button on a post (Members has Ban; Moderation has Hide); unread marks (`since()`) still count
+   posts a page does not show; the start page's mode of a forum you have not opened is read from its `access` record
+   (a forum that never set one shows its default).
+9. **Selftest limit**: the app window has one identity, so the selftest checks the screens (a public forum's link and
+   locked Private option, switching to Apply, the queue, phone sizes, the start page's mode). Stranger refused, apply,
+   approve and the 11th post run on two real engines in `test/forum-access.test.js`.
