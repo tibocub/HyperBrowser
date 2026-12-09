@@ -3,8 +3,8 @@
 Hyperscape installs without an installer or admin rights, and updates itself over P2P through Pear, the
 way Keet does:
 
-- **Windows**: a `Hyperscape` folder, downloaded as `Hyperscape.zip`. Run `Hyperscape.exe` inside it.
-- **Linux**: `Hyperscape.AppImage`, one file.
+- **Windows**: a `Hyperscape` folder, downloaded as `Hyperscape-Windows.zip`. Run `Hyperscape.exe` inside it.
+- **Linux**: `Hyperscape-Linux.AppImage`, one file (`npm run build` makes `Hyperscape.AppImage`; the release workflow renames it).
 
 The maintainer releases each new version on the **release channel**, a pear link. Installed copies download it while they
 run. On Linux it replaces the AppImage at once; on Windows it replaces the folder as soon as Hyperscape
@@ -47,7 +47,7 @@ Commit that line: it is public, like a site key. Every build made from now on fo
 
 1. Raise `"version"` in `package.json`, commit, push. The tag must be `v<version>`: the workflow fails otherwise.
 2. `git tag v0.0.2 && git push origin v0.0.2`. The workflow also runs by hand (Actions → release → Run workflow): on a branch it builds and keeps the two files as workflow artifacts and makes no release.
-3. It builds `Hyperscape.zip` on `windows-latest` and `Hyperscape.AppImage` on `ubuntu-24.04` with `npm run build`, then makes a **draft** release of the tag with both attached. Review the draft, then publish it. Nothing is signed (see "Install it") and CI never touches Pear.
+3. It builds `Hyperscape-Windows.zip` on `windows-latest` and `Hyperscape-Linux.AppImage` on `ubuntu-24.04` with `npm run build`, then makes a **draft** release of the tag with both attached. Review the draft, then publish it. Nothing is signed (see "Install it") and CI never touches Pear.
 4. Make the Pear release by hand, from the PC, as in "Each release" below. It is what installed copies update from, and it is the one that carries the preset apps.
 
 What the CI build is, and is not:
@@ -121,10 +121,10 @@ Releasing is done from the PC that ran `pear touch`, because only that PC can wr
 ## Install it (the first time)
 
 On every machine. The first copy comes from a plain download; after that, updates come over P2P.
-The release workflow puts `Hyperscape.zip` and `Hyperscape.AppImage` on the GitHub release of the tag (a draft until you publish it). The official site's start page links to `https://github.com/tibocub/Hyperscape/releases/latest`.
+The release workflow puts `Hyperscape-Windows.zip` and `Hyperscape-Linux.AppImage` on the GitHub release of the tag (a draft until you publish it). The official site's start page links to `https://github.com/tibocub/Hyperscape/releases/latest`.
 
 - **Windows**:
-  1. Right-click `Hyperscape.zip`, choose **Extract All…**, and pick where it will stay: `Documents` for example, or any folder you can write to. That gives `Documents\Hyperscape\` (about 430 MB).
+  1. Right-click `Hyperscape-Windows.zip`, choose **Extract All…**, and pick where it will stay: `Documents` for example, or any folder you can write to. That gives `Documents\Hyperscape\` (about 430 MB).
   2. Double-click `Hyperscape.exe` in it.
   3. For a shortcut: right-click `Hyperscape.exe`, then **Send to → Desktop (create shortcut)**.
 
@@ -134,14 +134,14 @@ The release workflow puts `Hyperscape.zip` and `Hyperscape.AppImage` on the GitH
   - The first launch of each new version is slow (20–40 s, then about 7 s), most likely Windows Defender scanning the new files once.
   - An update downloads into `Hyperscape.update\` beside the folder. When Hyperscape quits (or "restart"), the folders are swapped and the old version is deleted.
   - Leave the folder's name and place as they are while Hyperscape runs.
-- **Linux**: put `Hyperscape.AppImage` where it will stay (`~/Applications/` for example).
+- **Linux**: put `Hyperscape-Linux.AppImage` where it will stay (`~/Applications/` for example).
 
   ```bash
-  chmod +x ~/Applications/Hyperscape.AppImage
+  chmod +x ~/Applications/Hyperscape-Linux.AppImage
   ```
 
   ```bash
-  ~/Applications/Hyperscape.AppImage
+  ~/Applications/Hyperscape-Linux.AppImage
   ```
 
   - AppImages need FUSE 2. On Ubuntu 22.04 and newer: `sudo apt install libfuse2` (24.04: `libfuse2t64`). Without it, run with `--appimage-extract-and-run`.

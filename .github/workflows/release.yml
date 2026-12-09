@@ -1,4 +1,4 @@
-# Release binaries: Hyperscape.zip (Windows folder) and Hyperscape.AppImage (Linux), built with the repo's own
+# Release binaries: Hyperscape-Windows.zip (the Windows folder) and Hyperscape-Linux.AppImage, built with the repo's own
 # `npm run build` and attached to a DRAFT GitHub release of the tag for the maintainer to review. Nothing here
 # signs, and nothing here touches Pear: the update channel is staged and seeded by hand (docs/packaging.md).
 # A run from workflow_dispatch on a branch builds and keeps the files as workflow artifacts, no release.
@@ -23,8 +23,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, name: Hyperscape.zip, host: win32-x64 }
-          - { os: ubuntu-24.04, name: Hyperscape.AppImage, host: linux-x64 } # same image as the router addon build
+          - { os: windows-latest, name: Hyperscape-Windows.zip, built: Hyperscape.zip, host: win32-x64 }
+          - { os: ubuntu-24.04, name: Hyperscape-Linux.AppImage, built: Hyperscape.AppImage, host: linux-x64 } # same image as the router addon build
     env:
       GH_TOKEN: ${{ github.token }}
     defaults:
@@ -109,6 +109,10 @@ jobs:
           grep -q 'Hyperscape/Hyperscape.exe' list.txt
           grep -q 'router/prebuilds/win32-x64/i2pd.node' list.txt
           grep -q 'win32-x64/swarmwire-native.node' list.txt
+      # the name people see on the release: the platform in it, for someone who only wants "the Windows one"
+      - name: name it
+        working-directory: Hyperscape/out/dist
+        run: mv "${{ matrix.built }}" "${{ matrix.name }}"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
