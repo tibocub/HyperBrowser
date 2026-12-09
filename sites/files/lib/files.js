@@ -540,10 +540,20 @@ export function createFiles (ctx) {
     else return
     ev.preventDefault()
   })
+  // Clicking anywhere that is not a row, a control or a menu lets go of the selection (the list's own void included)
+  document.addEventListener('click', (ev) => {
+    if (!sel.size || !el.isConnected || !(ev.target instanceof Element) || ev.ctrlKey || ev.shiftKey || ev.metaKey) return
+    if (ev.target.closest('[data-id], button, a, input, select, textarea, label, .footnote, .hb-menu, .hb-dialog, .hb-sheet, dialog') || !ev.target.isConnected) return
+    sel.clear(); paint(true)
+  })
+  // The menu key has no pointer, so it opens the menu of the cursor's row; a right click on empty space never does
+  let viaKey = false
+  scroller.addEventListener('keydown', () => { viaKey = true }, true)
+  scroller.addEventListener('pointerdown', () => { viaKey = false }, true)
   onContextMenu(scroller, (x, y, target) => {
     if (held) return
     const row = /** @type {HTMLElement | null} */ (target.closest('[data-id]'))
-    const e = row ? shown[Number(row.dataset.i)] : (cursor ? shown[index.get(cursor) ?? 0] : undefined)
+    const e = row ? shown[Number(row.dataset.i)] : (viaKey && cursor ? shown[index.get(cursor) ?? 0] : undefined)
     if (!e) { popMenu(newItems(), { x, y, label: 'New' }); return }
     if (!sel.has(e.id)) selectOnly(e.id)
     entryMenu(x, y, e)
