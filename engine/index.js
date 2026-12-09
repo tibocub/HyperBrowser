@@ -211,14 +211,15 @@ export function start (ipc) {
   }
 
   /** @param {Params} p */
-  async function init ({ dir, bootstrap, heartbeat, appStorageMax, minFree, grace: g, joinCode, joinTimeout, mnemonic, deviceName, bundle, notifyTurn, idle: i, projects: root, transport, sam }) {
+  async function init ({ dir, bootstrap, heartbeat, appStorageMax, minFree, grace: g, joinCode, joinTimeout, mnemonic, deviceName, bundle, notifyTurn, idle: i, projects: root, transport, sam, waitOnline }) {
     if (sfs || starting) throw error('ALREADY', 'already initialised')
     if (typeof dir !== 'string' || !dir) throw error('INVALID_PARAMS', 'init needs { dir }')
     if (minFree !== undefined && (typeof minFree !== 'number' || !(minFree >= 0))) throw error('INVALID_PARAMS', 'minFree is a number of bytes')
     // minFree: bytes SwarmFS leaves free when fetching (its default: max(5 GB, 5 % of the disk)); tests set 0
+    // waitOnline: false answers init before the swarm is joined (a phone: the join takes tens of seconds)
     // transport: 'dual' for a regular identity, 'i2p' for an anonymous one (the shell's); open() waits for I2P then
     anonymous = transport === 'i2p'
-    starting = SwarmFS.open(dir, { bootstrap, appStorageMax, minFree, joinCode: joinCode === undefined ? joinCode : deviceCodeOf(joinCode), joinTimeout, onJoining: (/** @type {object} */ e) => rpc.emit('devices.joining', e), mnemonic, deviceName, transport, sam, ontransport: (/** @type {object} */ e) => rpc.emit('transport', e) }) // also later: the router stopped, came back
+    starting = SwarmFS.open(dir, { bootstrap, appStorageMax, minFree, joinCode: joinCode === undefined ? joinCode : deviceCodeOf(joinCode), joinTimeout, onJoining: (/** @type {object} */ e) => rpc.emit('devices.joining', e), mnemonic, deviceName, transport, sam, waitOnline, ontransport: (/** @type {object} */ e) => rpc.emit('transport', e) }) // also later: the router stopped, came back
     starting.catch(() => { starting = null }) // a failed init may be sent again
     if (g !== undefined) grace = g
     if (i !== undefined) idle = i
