@@ -5,6 +5,11 @@ permission questions, notifications) runs as JS in a Bare worklet next to the en
 for `shell/main.js` and `shell/frame.js`. Kotlin only does what needs Android: WebViews, dialogs, installing, the
 foreground service that keeps the engine running.
 
+What a page's calls do (the engine's answers, the permission questions, subscriptions, marking a conversation read) is
+`shell/bridge.js`, the same module desktop's `shell/main.js` uses: a fix there fixes both. Each platform passes in what
+differs, in `host.js` the question dialog, how an event reaches a tab and what a folder or file picker answers (nothing yet).
+What is still `host.js`'s own copy of desktop's logic: the tabs and the desktop (`frame.js`), the notification list.
+
 ## Build and run
 
 You need Node, a JDK 17+, the Android SDK (platform 36, build-tools 36.0.0) and NDK 26.1, with the siblings checked out as

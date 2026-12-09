@@ -5,7 +5,8 @@ the shell talks to the engine ([engine.md](engine.md)), and it names the site fr
 
 | File | What it does |
 |---|---|
-| `main.js` | starts the engine worker, serves `hyper://`, bridges site calls to the engine, the self-test and frame check |
+| `main.js` | starts the engine worker, serves `hyper://`, the Electron side of site calls (dialogs, folder pickers, the preview dock), the self-test and frame check |
+| `bridge.js` | what a site's `hyper.*` calls do, the same on every platform: routing to the engine and back, the questions they raise (identity, contacts, files, projects, notifications), live subscriptions, "the page shows this conversation" marking it read. The phone's shell uses it too; each platform passes in what differs (tested in `test/bridge.test.js`) |
 | `frame.js` | the window: bars, tabs, site views, the docked preview |
 | `views.js` | the sandboxed site views: own session, `hyper://<key>/` only ([what a site can reach](#what-a-site-can-reach)), no pop-ups, no permissions |
 | `site-preload.cjs` | `window.hyper` in a site's page (typed in `sites/hyper.d.ts`) |
@@ -395,7 +396,7 @@ Building, releasing, installing: [packaging.md](packaging.md).
 
 ## Files calls
 
-`shell/files-bridge.js` handles a page's `hyper.files` calls beside the engine's (`bridge` in `main.js` asks for the `files`
+`shell/files-bridge.js` handles a page's `hyper.files` calls beside the engine's (`shell/bridge.js` asks for the `files`
 permission like the others). The dialogs and the system's file manager are the shell's: `addFiles` and `addFolder` show the
 open dialogs, `link` the folder dialog (the permission is asked first); what the page sent in those places is dropped.
 `drop` gets paths from the preload (`webUtils.getPathForFile` of each dropped `File`; any other value throws).

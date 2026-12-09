@@ -6,7 +6,7 @@ import path from 'path'
 import { start } from '../../engine/index.js'
 import { connect, pair, toWire, fromWire } from '../../engine/protocol.js'
 import { parseAddress, upsert, remove, move, shortKey, nameError } from '../../shell/model.js'
-import { filesCall } from '../../shell/files-bridge.js'
+import { createBridge } from '../../shell/bridge.js'
 
 const [filesDir, cacheDir, version, deviceName, bootstrap] = Bare.argv
 const preset = JSON.parse(Bare.argv[5])
@@ -89,8 +89,7 @@ function snapshot () {
 // what the current tab's page says it shows is read (the engine checks the app owns the place)
 async function looked () {
   const t = tabOf(current)
-  if (!t?.viewed || !t.key) return
-  if (await rpc.request('notify.read', { place: t.viewed, app: t.key }).then(() => true, () => false)) return refresh()
+  if (t?.key && await core.readViewed(t, t.key)) return refresh()
 }
 
 async function refresh () {
@@ -113,7 +112,7 @@ function closeTab (id) {
   if (i < 1) return
   const [t] = tabs.splice(i, 1)
   if (t.view) out({ t: 'view', cmd: 'close', tab: t.id })
-  stopAll(t.id)
+  core.stopAll(t)
   if (t.key && !tabs.some((x) => x.key === t.key)) {
     rpc.request('site.close', { key: t.key }).catch(() => {})
     sites.delete(t.key)
@@ -141,7 +140,7 @@ async function openKey (key, query = '', name = null) {
     if (!tabOf(tab.id)) return rpc.request('site.close', { key: site.key }).catch(() => {})
     Object.assign(tab, { key: site.key, title: site.manifest.title, status: 'ready', view: true })
     sites.set(site.key, site)
-    if (site.notify === 'ask') ask(site.key, 'notifications')
+    if (site.notify === 'ask') core.askNotify(site.key)
     if (site.manifest.icon) {
       rpc.request('site.read', { key: site.key, path: site.manifest.icon }).then((r) => {
         tab.icon = 'data:' + typeOf(r.path) + ';base64,' + r.bytes.toString('base64')
@@ -223,35 +222,9 @@ async function ui (op, a) {
   throw LATER()
 }
 
-// ---- site calls (shell/main.js's bridge)
-const subscribers = new Map() // engine subscription id -> tab
-const early = new Map()
-const pages = new Map() // tab -> how many pages it has loaded
-const asking = new Map()
+// ---- site calls: shell/bridge.js, shared with desktop
 const questions = new Map()
 let nextQuestion = 1
-
-function onEvent (event, d) {
-  if (event === 'notify') return looked().then(refresh) // what is on screen is read before it is counted
-  if (event === 'engine.error') return log('engine error ' + d.code + ' ' + d.method + ': ' + d.message)
-  if (event !== 'live' && event !== 'event') return
-  const tab = subscribers.get(d.id)
-  const payload = event === 'live' ? { items: d.items, complete: d.complete } : d.data
-  if (tab === undefined) early.set(d.id, [...(early.get(d.id) || []), payload])
-  else out({ t: 'event', tab, id: d.id, data: toWire(payload) })
-}
-
-async function unsubscribe (id) {
-  subscribers.delete(id)
-  await rpc.request('site.off', { id }).catch(() => {})
-  early.delete(id)
-  return true
-}
-
-function stopAll (tab) {
-  for (const [id, x] of subscribers) if (x === tab) unsubscribe(id)
-  return true
-}
 
 function dialog (title, detail, yes = 'Allow', no = 'Refuse') {
   const id = nextQuestion++
@@ -259,84 +232,41 @@ function dialog (title, detail, yes = 'Allow', no = 'Refuse') {
   return new Promise((resolve) => questions.set(id, resolve))
 }
 
-const QUESTIONS = {
-  identity: ['use your identity', 'It will read and write in its own space as you.'],
-  contacts: ['see and manage your contacts', 'It will list your friends and requests, accept or remove them, and send requests.'],
-  files: ['see and change the files of your spaces', 'It will list your files spaces, open files and manage who is in them.'],
-  notifications: ['notify you', 'Hyperscape watches what it says (new messages, mentions) and counts it next to the address bar.'],
-  projects: ['edit and publish your projects', 'It will read and change the files of your projects and publish their sites.']
+const core = createBridge({
+  rpc: () => rpc,
+  manifestOf: (key) => sites.get(key).manifest,
+  confirm: (message, detail) => dialog(message, detail),
+  deliver: (tab, id, data) => out({ t: 'event', tab: tab.id, id, data: toWire(data) }),
+  gone: (tab) => !tabs.includes(tab),
+  onViewing: () => looked()
+})
+
+function onEvent (event, d) {
+  if (event === 'notify') return looked().then(refresh) // what is on screen is read before it is counted
+  if (event === 'engine.error') return log('engine error ' + d.code + ' ' + d.method + ': ' + d.message)
+  core.route(event, d)
 }
 
-const declares = (m) => m.permissions.includes('notifications') && !!m.notifications?.length
-
-function ask (key, permission) {
-  const id = key + ' ' + permission
-  if (!asking.has(id)) {
-    const [what, detail] = QUESTIONS[permission]
-    asking.set(id, dialog(`Let "${sites.get(key).manifest.title}" ${what}?`, detail)
-      .then(async (allow) => {
-        if (permission !== 'identity') return rpc.request('site.permit', { key, permission, allow })
-        await rpc.request('site.consent', { key, allow })
-        if (allow && declares(sites.get(key).manifest)) ask(key, 'notifications')
-      })
-      .finally(() => asking.delete(id)))
+const HOOKS = {
+  before: async (m) => {
+    const name = String(m.method || '')
+    if (name === 'projects.openFolder' || name === 'files.drop') throw LATER('Folders')
+    if (name === 'projects.closePreview') return { value: false }
+  },
+  files: {
+    pickFiles: () => Promise.reject(LATER('Adding files')),
+    pickFolder: () => Promise.reject(LATER('Folders')),
+    openPath: async () => 'not on Android yet',
+    showItemInFolder: () => {},
+    grantStream: () => null,
+    grant: () => null
   }
-  return asking.get(id)
-}
-
-async function bridge (tab, key, msg) {
-  if (msg.op === 'page') {
-    pages.set(tab, (pages.get(tab) || 0) + 1)
-    return stopAll(tab)
-  }
-  const page = pages.get(tab)
-  if (msg.op === 'viewing') { const t = tabOf(tab); if (t) t.viewed = msg.instance ?? null; looked(); return true }
-  if (msg.op === 'off') return subscribers.get(msg.id) === tab ? unsubscribe(msg.id) : false
-  const method = { call: 'site.call', live: 'site.live', on: 'site.on' }[msg.op]
-  if (!method) throw Object.assign(new Error('unknown call'), { code: 'UNKNOWN_METHOD' })
-  const params = { key, sub: msg.sub ?? null, instance: msg.instance ?? null, method: msg.method, args: msg.args, chain: msg.chain, opts: msg.opts, event: msg.event }
-  const name = String(msg.method || '')
-  if (name === 'projects.openFolder' || name === 'files.drop') throw LATER('Folders')
-  if (name === 'projects.closePreview') return false
-  const filing = name.startsWith('files.')
-  const permission = name.startsWith('projects.') || msg.event === 'projects' ? 'projects' : filing || String(msg.event || '').startsWith('files:') ? 'files' : 'contacts'
-  const send = async (p) => {
-    for (let tries = 0; ; tries++) {
-      try {
-        return await rpc.request(method, p)
-      } catch (err) {
-        // the identity first, then the contacts, projects or files
-        if (tries === 2 || (err.code !== 'NEEDS_CONSENT' && err.code !== 'NEEDS_PERMISSION')) throw err
-        await ask(key, err.code === 'NEEDS_CONSENT' ? 'identity' : permission)
-      }
-    }
-  }
-  const result = msg.op === 'call' && filing
-    // the same guard as desktop: a path never comes from the page
-    ? await filesCall(name.slice('files.'.length), msg.args, {
-      call: (m, args) => send({ ...params, method: 'files.' + m, args }),
-      ask: () => send({ ...params, method: 'files.cancel', args: [''] }),
-      pickFiles: () => Promise.reject(LATER('Adding files')),
-      pickFolder: () => Promise.reject(LATER('Folders')),
-      openPath: async () => 'not on Android yet',
-      showItemInFolder: () => {},
-      grantStream: () => null,
-      grant: () => null
-    })
-    : await send(params)
-  if (msg.op === 'live' || msg.op === 'on') {
-    if (!tabOf(tab) || pages.get(tab) !== page) { unsubscribe(result.id); return result }
-    subscribers.set(result.id, tab)
-    for (const d of early.get(result.id) || []) out({ t: 'event', tab, id: result.id, data: toWire(d) })
-    early.delete(result.id)
-  }
-  return result
 }
 
 async function siteCall (tabId, channel, msg) {
   const tab = tabOf(tabId)
   if (!tab?.view) throw Object.assign(new Error('not a site'), { code: 'NOT_ALLOWED' })
-  if (channel === 'site') return bridge(tab.id, tab.key, msg)
+  if (channel === 'site') return core.call(tab, { key: tab.key, sub: msg.sub ?? null, instance: msg.instance ?? null }, msg, HOOKS)
   if (channel === 'apps' && msg.op === 'installed') return iconOf(msg.key)?.kind === 'installed'
   if (channel === 'apps' && msg.op === 'open') {
     if (!msg.activated || !KEY.test(msg.key)) return false

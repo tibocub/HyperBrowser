@@ -10,7 +10,7 @@ import { connect, pair } from '../engine/protocol.js'
 import { folders } from './folders.js'
 import { createSiteView, resolveNoNames } from './views.js'
 import { startFrame } from './frame.js'
-import { filesCall } from './files-bridge.js'
+import { createBridge } from './bridge.js'
 import { VIEW, createGrants } from './media.js'
 import { HYPER } from './scheme.js'
 import { identities } from './identities.js'
@@ -112,25 +112,11 @@ let stopping = null
 const sites = new Map()
 /** @type {Map<number, string>} webContents id -> its site's key */
 const viewOf = new Map()
-/** @type {Map<number, WebContents>} */
-const subscribers = new Map()
-/** @type {Map<number, unknown[]>} */
-const early = new Map()
-/** @type {WeakMap<WebContents, number>} */
-const pages = new WeakMap()
-/** @type {Map<string, Promise<void>>} */
-const asking = new Map()
 /** @type {string[]} */
 const asked = []
-/** @type {Map<string, Promise<unknown>>} */
-const permits = new Map()
-/** @type {Map<string, Promise<unknown>>} */
-const notifyAsks = new Map()
 /** @type {Map<string, Promise<boolean>>} the answer holds until Hyperscape quits: a refused page can't nag */
 const fullscreenAsks = new Map()
 let framecheckFullscreen = false // the frame check's answer to "go full screen?"
-/** @type {WeakMap<WebContents, string | null>} */
-const viewed = new WeakMap()
 /** @type {string[]} */
 const marked = []
 /** @type {string[]} */
@@ -176,48 +162,7 @@ function onEvent (event, data) {
   }
   if (event !== 'live' && event !== 'event') return
   if (SELFTEST) heard.push(data.id)
-  const wc = subscribers.get(data.id)
-  const out = event === 'live' ? { items: data.items, complete: data.complete } : data.data
-  if (!wc) early.set(data.id, [...(early.get(data.id) || []), out])
-  else if (!wc.isDestroyed()) wc.send('hyper-event', { id: data.id, data: out })
-}
-
-/** @param {string} key */
-function ask (key) {
-  if (!asking.has(key)) {
-    asked.push(key)
-    const title = /** @type {Opened} */ (sites.get(key)).manifest.title
-    const answer = SELFTEST
-      ? Promise.resolve(true)
-      : dialog.showMessageBox({ type: 'question', buttons: ['Allow', 'Refuse'], defaultId: 1, cancelId: 1, message: `Let "${title}" use your identity?`, detail: 'It will read and write in its own space as you. You can change this later.' }).then((r) => r.response === 0)
-    const engine = rpc // answered after a switch: the closed engine refuses it, the new one never hears it
-    asking.set(key, answer.then(async (allow) => {
-      await engine.request('site.consent', { key, allow })
-      if (allow && declares(/** @type {Opened} */ (sites.get(key)).manifest)) askNotify(key)
-    }).finally(() => asking.delete(key)))
-  }
-  return asking.get(key)
-}
-
-/** @type {Record<string, [string, string]>} */
-const QUESTIONS = {
-  contacts: ['see and manage your contacts', 'It will list your friends and requests, accept or remove them, and send requests. Only Hyperscape\'s Contacts and Chat need this.'],
-  files: ['see and change the files of your spaces', 'It will list your files spaces, open and add files (copies of what you pick), manage who is in them and which folders sync, and choose what this device keeps for others. Only an app like the Files app needs this.'],
-  projects: ['edit and publish your projects', 'It will read and change the files of your projects, publish their sites, preview them and invite co-authors. Nothing outside your projects. Only an editor like Hyperscape\'s IDE needs this.']
-}
-/** @param {string} key */
-function askPermit (key, permission = 'contacts') {
-  const id = key + ' ' + permission
-  if (!permits.has(id)) {
-    const title = /** @type {Opened} */ (sites.get(key)).manifest.title
-    const [what, detail] = QUESTIONS[permission]
-    const answer = SELFTEST
-      ? Promise.resolve(true)
-      : dialog.showMessageBox({ type: 'question', buttons: ['Allow', 'Refuse'], defaultId: 1, cancelId: 1, message: `Let "${title}" ${what}?`, detail }).then((r) => r.response === 0)
-    const engine = rpc
-    permits.set(id, answer.then((allow) => engine.request('site.permit', { key, permission, allow })).finally(() => permits.delete(id)))
-  }
-  return permits.get(id)
+  core.route(event, data)
 }
 
 /** @param {string} key the site's @returns {Promise<boolean>} */
@@ -260,117 +205,54 @@ function siteFolders (key) {
   }
 }
 
-/** @param {string} key */
-function askNotify (key) {
-  if (!notifyAsks.has(key)) {
-    const title = /** @type {Opened} */ (sites.get(key)).manifest.title
-    const answer = SELFTEST
-      ? Promise.resolve(true)
-      : dialog.showMessageBox({ type: 'question', buttons: ['Allow', 'Refuse'], defaultId: 0, cancelId: 1, message: `Let "${title}" notify you?`, detail: 'Hyperscape watches what it says (new messages, mentions), even while it is closed, and tells you. You can change this in Configuration.' }).then((r) => r.response === 0)
-    const engine = rpc
-    notifyAsks.set(key, answer.then((allow) => engine.request('site.permit', { key, permission: 'notifications', allow })).catch(() => {}).finally(() => notifyAsks.delete(key)))
-  }
-  return notifyAsks.get(key)
-}
-/** @param {Manifest} manifest */
-const declares = (manifest) => manifest.permissions.includes('notifications') && !!manifest.notifications?.length
-
-// Marked read for the page's own app only (the engine checks); the frame calls it only for the current, focused tab.
-/** @param {WebContents} wc */
-async function readViewed (wc) {
-  const place = viewed.get(wc)
-  const key = viewOf.get(wc.id)
-  if (!place || !key) return null
-  const ok = await rpc.request('notify.read', GUARDS ? { place, app: key } : { place }).then(() => true, () => false)
-  if (ok && SELFTEST) marked.push(place)
-  return ok ? place : null
-}
-
-// Events on their way land in `early` meanwhile; the engine's answer comes after them.
-/** @param {number} id */
-async function unsubscribe (id) {
-  subscribers.delete(id)
-  await rpc?.request('site.off', { id }).catch(() => {})
-  early.delete(id)
-  return true
-}
+/** Hyperscape's site calls and the questions they raise: shell/bridge.js, shared with the phone. */
+const core = createBridge({
+  rpc: () => rpc,
+  manifestOf: (key) => /** @type {Opened} */ (sites.get(key)).manifest,
+  confirm: (message, detail, { allowByDefault }) => SELFTEST
+    ? Promise.resolve(true)
+    : dialog.showMessageBox({ type: 'question', buttons: ['Allow', 'Refuse'], defaultId: allowByDefault ? 0 : 1, cancelId: 1, message, detail }).then((r) => r.response === 0),
+  deliver: (/** @type {WebContents} */ wc, id, data) => wc.send('hyper-event', { id, data }),
+  gone: (/** @type {WebContents} */ wc) => wc.isDestroyed(),
+  onViewing: () => ui?.looked(),
+  texts: {
+    identity: ['use your identity', 'It will read and write in its own space as you. You can change this later.'],
+    notifications: ['notify you', 'Hyperscape watches what it says (new messages, mentions), even while it is closed, and tells you. You can change this in Configuration.']
+  },
+  tap: SELFTEST ? { asked: (key) => asked.push(key), marked: (place) => marked.push(place) } : {}
+})
+const { subscribers, early } = core
 
 /** @param {WebContents} wc */
-function stopAll (wc) {
-  for (const [id, x] of subscribers) if (x === wc) unsubscribe(id)
-  return true
-}
+const readViewed = (wc) => core.readViewed(wc, viewOf.get(wc.id), GUARDS)
 
 /** @param {WebContents} wc @param {any} msg the page's: each field checked by the engine */
 async function bridge (wc, msg) {
-  if (msg.op === 'page') { // a real load: a hash change runs no preload, a cancelled navigation doesn't get here
-    pages.set(wc, (pages.get(wc) || 0) + 1)
-    return stopAll(wc)
-  }
-  const page = pages.get(wc)
   let key = /** @type {string} */ (viewOf.get(wc.id)) // the ipc handler checked it is a site's view
   let sub = msg.sub ?? null
   let instance = msg.instance ?? null // one of the app's instances: the engine checks it is
   if (!GUARDS && sites.has(sub)) { key = sub; sub = null } // control run: trusts a key from the page
   if (!GUARDS && sites.has(instance)) { key = instance; instance = null }
   if (!GUARDS && sites.has(msg.site)) key = msg.site // another app's instance, named with its app
-  if (msg.op === 'viewing') {
-    if (msg.instance !== null && typeof msg.instance !== 'string') throw Object.assign(new Error('an instance key or null'), { code: 'INVALID_PARAMS' })
-    viewed.set(wc, msg.instance)
-    ui?.looked()
-    return true
-  }
-  if (msg.op === 'off') return !GUARDS || subscribers.get(msg.id) === wc ? unsubscribe(msg.id) : false // only this page's own
+  if (!GUARDS && msg.op === 'off') return core.unsubscribe(msg.id)
   if (msg.op === 'call' && msg.method === 'qr' && ui && !ui.inspect().settings.qr) throw Object.assign(new Error('QR codes are turned off (Configuration → QR codes).'), { code: 'QR_OFF' })
-  const method = /** @type {Record<string, string | undefined>} */ ({ call: 'site.call', live: 'site.live', on: 'site.on' })[msg.op]
-  if (!method) throw Object.assign(new Error('unknown call'), { code: 'UNKNOWN_METHOD' })
-  // only the fields of that call; the key is the view's
-  const params = { key, sub, instance, method: msg.method, args: msg.args, chain: msg.chain, opts: msg.opts, event: msg.event }
-  const filing = typeof msg.method === 'string' && msg.method.startsWith('files.')
-  const permission = (typeof msg.method === 'string' && msg.method.startsWith('projects.')) || msg.event === 'projects' ? 'projects' : filing || (typeof msg.event === 'string' && msg.event.startsWith('files:')) ? 'files' : 'contacts'
-  if (msg.op === 'call' && msg.method === 'projects.openFolder') params.args = [await pickFolder()] // never a page's path
-  if (msg.op === 'call' && msg.method === 'projects.closePreview') return !!ui?.undock(wc) // the shell's alone
-  /** @param {object} p */
-  const send = async (p) => {
-    try {
-      return await rpc.request(method, p)
-    } catch (e) {
-      const err = /** @type {Thrown} */ (e)
-      if (err.code !== 'NEEDS_CONSENT' && err.code !== 'NEEDS_PERMISSION') throw err
-      await (err.code === 'NEEDS_CONSENT' ? ask(key) : askPermit(key, permission))
-      return rpc.request(method, p).catch(async (/** @type {Thrown} */ err) => { // the identity first, then the contacts, projects or files
-        if (err.code !== 'NEEDS_PERMISSION') throw err
-        await askPermit(key, permission)
-        return rpc.request(method, p)
-      })
-    }
-  }
-  let result
-  if (msg.op === 'call' && filing) {
-    result = await filesCall(msg.method.slice('files.'.length), msg.args, {
-      call: (m, args) => send({ ...params, method: 'files.' + m, args }),
-      ask: () => send({ ...params, method: 'files.cancel', args: [''] }), // a no-op that asks for the permission first
+  return core.call(wc, { key, sub, instance }, msg, {
+    before: async (m, params) => {
+      if (m.op === 'call' && m.method === 'projects.openFolder') params.args = [await pickFolder()] // never a page's path
+      if (m.op === 'call' && m.method === 'projects.closePreview') return { value: !!ui?.undock(wc) } // the shell's alone
+    },
+    after: (m, result) => {
+      if (m.op === 'call' && (m.method === 'projects.preview' || m.method === 'projects.resetPreview') && result?.key) ui?.dock(wc, result.key)
+    },
+    files: {
       pickFiles: () => pick('Add files', ['openFile', 'multiSelections']),
       pickFolder: () => pickFolder('Choose a folder'),
       openPath: (f) => shell.openPath(f),
       showItemInFolder: (f) => shell.showItemInFolder(f),
       grantStream: (token, name, size) => { const g = grantsOf(key).grantSource({ size, read: (offset, length) => rpc.request('site.call', { key, sub: null, instance: null, method: 'files.readStream', args: [token, offset, length] }) }, name); return g && { url: 'hyper://' + key + VIEW + g.token, type: g.type } },
       grant: (f, name) => { const g = grantsOf(key).grant(f, name); return g && { url: 'hyper://' + key + VIEW + g.token, type: g.type } }
-    })
-  } else {
-    result = await send(params)
-  }
-  if (msg.op === 'call' && (msg.method === 'projects.preview' || msg.method === 'projects.resetPreview') && result?.key) ui?.dock(wc, result.key)
-  if (msg.op === 'live' || msg.op === 'on') {
-    if (wc.isDestroyed() || pages.get(wc) !== page) { // its page left while the engine answered: nobody else would stop it
-      unsubscribe(result.id)
-      return result
     }
-    subscribers.set(result.id, wc)
-    for (const data of early.get(result.id) || []) wc.send('hyper-event', { id: result.id, data })
-    early.delete(result.id)
-  }
-  return result
+  })
 }
 
 /** @param {string} title @param {import('electron').OpenDialogOptions['properties']} properties @returns {Promise<string[]>} */
@@ -490,11 +372,11 @@ async function openSite (key, query = '') {
   const { manifest, dynamic, key: real, instance = null, ...rest } = await rpc.request('site.open', { key })
   sites.set(real, { manifest, dynamic })
   if (instance) query = '?instance=' + instance + (query.startsWith('#') ? query : '')
-  if (rest.notify === 'ask') askNotify(real)
+  if (rest.notify === 'ask') core.askNotify(real)
   const v = createSiteView(real, { dynamic, serve, media: grantsOf(real), guards: GUARDS, persist: !SELFTEST, query, prefix: ids.current().prefix, allowFullscreen: () => askFullscreen(real), folders: siteFolders(real) })
   viewOf.set(v.webContents.id, real)
   v.webContents.on('destroyed', () => {
-    stopAll(v.webContents)
+    core.stopAll(v.webContents)
     rpc?.request('site.close', { key: real }).catch(() => {})
   })
   return { key: real, instance, manifest, ...v }
