@@ -1,10 +1,12 @@
 package org.hyperscape.app
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
@@ -263,6 +265,9 @@ class MainActivity : Activity() {
   }
 
   // Shortcut for the prototype: nothing is served while the app is away (a foreground service would).
-  override fun onStart() { super.onStart(); if (::host.isInitialized) { host.resume(); updater?.resume() } }
-  override fun onStop() { super.onStop(); if (::host.isInitialized) { host.suspend(); updater?.suspend() } }
+  override fun onStart() {
+    super.onStart()
+    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+    startForegroundService(Intent(this, KeepAlive::class.java)) // the engine runs on in the background: no suspend
+  }
 }

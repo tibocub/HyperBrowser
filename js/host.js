@@ -85,7 +85,13 @@ function snapshot () {
     maximized: false
   }
 }
-// shortcut: nothing marks a conversation read just for being on screen (desktop does); opening it from the bell does
+// what the current tab's page says it shows is read (the engine checks the app owns the place)
+async function looked () {
+  const t = tabOf(current)
+  if (!t?.viewed || !t.key) return
+  if (await rpc.request('notify.read', { place: t.viewed, app: t.key }).then(() => true, () => false)) return refresh()
+}
+
 async function refresh () {
   const s = await rpc.request('notify.state').catch(() => null)
   if (s) { notes = s; push() }
@@ -98,6 +104,7 @@ function select (id) {
   current = id
   layout()
   push()
+  looked()
 }
 
 function closeTab (id) {
@@ -142,6 +149,7 @@ async function openKey (key, query = '', name = null) {
         push()
       }, () => {})
     }
+    if (site.instance) query = '?instance=' + site.instance + (query.startsWith('#') ? query : '') // a conversation, not the app's list
     out({ t: 'view', cmd: 'create', tab: tab.id, key: site.key, dynamic: site.dynamic, query })
     layout()
   } catch (err) {
@@ -168,7 +176,7 @@ async function ui (op, a) {
   switch (op) {
     case 'hello': return snapshot()
     case 'bars': bars = a.height; return layout()
-    case 'cover': cover = !!a.full; return layout()
+    case 'cover': cover = !!a.full; layout(); return push() // the bell's list is drawn from a state, only while open
     case 'open': return openAddress(a.input)
     case 'select': return select(a.id)
     case 'close': return closeTab(a.id)
@@ -223,7 +231,7 @@ const questions = new Map()
 let nextQuestion = 1
 
 function onEvent (event, d) {
-  if (event === 'notify') return refresh()
+  if (event === 'notify') return looked().then(refresh) // what is on screen is read before it is counted
   if (event === 'engine.error') return log('engine error ' + d.code + ' ' + d.method + ': ' + d.message)
   if (event !== 'live' && event !== 'event') return
   const tab = subscribers.get(d.id)
@@ -281,7 +289,7 @@ async function bridge (tab, key, msg) {
     return stopAll(tab)
   }
   const page = pages.get(tab)
-  if (msg.op === 'viewing') return true
+  if (msg.op === 'viewing') { const t = tabOf(tab); if (t) t.viewed = msg.instance ?? null; looked(); return true }
   if (msg.op === 'off') return subscribers.get(msg.id) === tab ? unsubscribe(msg.id) : false
   const method = { call: 'site.call', live: 'site.live', on: 'site.on' }[msg.op]
   if (!method) throw Object.assign(new Error('unknown call'), { code: 'UNKNOWN_METHOD' })
