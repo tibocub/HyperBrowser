@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node prepare.js, then ./gradlew assembleDebug. Needs the Hyperscape repo beside this one (or HYPERSCAPE=path).
+// node android/prepare.js, then ./gradlew assembleDebug in android/.
 // Makes what Gradle packs: the two worklet bundles, their native addons, the shell's page.
 // bare-kit itself comes from JitPack (app/build.gradle).
 import { execFileSync } from 'child_process'
@@ -9,8 +9,7 @@ import path from 'path'
 import { fileURLToPath } from 'url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-// the official Hyperscape checkout: $HYPERSCAPE, else the sibling folder
-const ROOT = path.resolve(process.env.HYPERSCAPE || path.join(HERE, '..', 'Hyperscape'))
+const ROOT = path.dirname(HERE)
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8'))
 const main = path.join(HERE, 'app', 'src', 'main')
 const assets = path.join(main, 'assets')

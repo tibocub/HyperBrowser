@@ -1,17 +1,14 @@
-# Hyperscape-android
+# Hyperscape for Android
 
-The android build of [Hyperscape](https://github.com/tibocub/Hyperscape).
+A Kotlin shell (WebViews, dialogs, installing) around the same engine and UI as the desktop app. The shell's logic
+runs as JS in a Bare worklet next to the engine (`js/host.js`); the pages in `shell/ui` and `sites/` are the
+desktop's, unchanged.
 
+```bash
+cd android
+node prepare.js          # bundles the worklets and their native addons from this repo and its sibling repos
+./gradlew assembleDebug  # app/build/outputs/apk/debug/app-debug.apk
+```
 
-## TODOS
-
-- make tabs "x" close button much smaller
-- embed a QR code scanner
-- unify the look and feel with the desktop version
-- make virtual controller to allow hyperscape games (doom, sm64...) to be played on smartphones
-- fix the files app's UI on mobile
-
-
-## LICENSE
-
-License: MIT.
+Releases are signed from `KEYSTORE_FILE` (see `app/build.gradle`) and updated over Pear like the desktop builds.
+The to-do list is in the root [README](../README.md#android).

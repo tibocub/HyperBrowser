@@ -1,6 +1,6 @@
 # Hyperscape
 
-> Status: early. Windows and Linux (macOS builds but is untested), next is Android. iOS support planned but not
+> Status: early. Windows and Linux (macOS builds but is untested), Android is in progress (`android/`). iOS support planned but not
 a priority (if you have an Apple developper account and want an iOS Hyperscape app, contribution would be greatly
 appreciated)
 
@@ -94,6 +94,13 @@ shortcut, its name, etc.
 code, basically like a visual markdown editor + code-less configurable widgets such as navbars, comment section, etc.
 - make the IDE accept and work properly with a project folder where 'site' is a subdirectory instead of only working on 'site' directly
 - make an HyperDNS app for the hyperbrowser to manage instances and records in a visual interface
+
+### Android
+
+- make the tabs' "x" close button much smaller
+- embed a QR code scanner
+- unify the look and feel with the desktop version
+- make a virtual controller so Hyperscape's games (Doom, SM64...) can be played on a smartphone
 
 -----------------------------------------------
 

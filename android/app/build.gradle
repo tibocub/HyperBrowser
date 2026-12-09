@@ -5,7 +5,7 @@ plugins {
 
 // The version and the release channel live in the repo's package.json, as for desktop.
 // -Pversion and -Pupgrade override them (update tests).
-def pkg = new groovy.json.JsonSlurper().parse(file("${System.getenv('HYPERSCAPE') ?: '../../Hyperscape'}/package.json"))
+def pkg = new groovy.json.JsonSlurper().parse(file("../../package.json"))
 def appVersion = project.version != "unspecified" ? project.version.toString() : pkg.version
 def (major, minor, patch) = appVersion.tokenize(".").collect { it.toInteger() }
 
