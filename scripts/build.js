@@ -7,6 +7,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { bundleApps } from './bundle.js'
+import { findIscc, makeInstaller } from './installer.js'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf-8'))
@@ -125,5 +126,9 @@ if (process.platform === 'win32') { // the zip people download: one Hyperscape f
     fs.renameSync(path.join(dist, pkg.productName), path.join(dist, 'win-unpacked'))
   }
 }
-const made = fs.readdirSync(path.join(out, 'dist')).filter((f) => /^(Hyperscape(-mac)?\.(AppImage|zip)|win-unpacked)$/.test(f))
+if (process.platform === 'win32') { // the installer people are given: where to install, which shortcuts (scripts/installer.iss)
+  if (findIscc()) makeInstaller(out, version)
+  else console.warn('no Inno Setup 6: no Hyperscape-Windows.exe (winget install JRSoftware.InnoSetup)')
+}
+const made = fs.readdirSync(path.join(out, 'dist')).filter((f) => /^(Hyperscape(-Windows|-mac)?\.(AppImage|zip|exe)|win-unpacked)$/.test(f))
 console.log('\nbuilt ' + version + (upgrade ? ' (channel ' + upgrade + ')' : ' (no channel)') + ':\n' + made.map((f) => '  ' + path.join(out, 'dist', f)).join('\n'))

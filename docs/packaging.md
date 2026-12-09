@@ -3,7 +3,8 @@
 Hyperscape installs without an installer or admin rights, and updates itself over P2P through Pear, the
 way Keet does:
 
-- **Windows**: a `Hyperscape` folder, downloaded as `Hyperscape-Windows.zip`. Run `Hyperscape.exe` inside it.
+- **Windows**: an installer, `Hyperscape-Windows.exe` (where to install, a desktop and a Start menu shortcut, each optional), or the same
+  `Hyperscape` folder as `Hyperscape-Windows-portable.zip`, with nothing to install: run `Hyperscape.exe` inside it.
 - **Linux**: `Hyperscape-Linux.AppImage`, one file (`npm run build` makes `Hyperscape.AppImage`; the release workflow renames it).
 
 The maintainer releases each new version on the **release channel**, a pear link. Installed copies download it while they
@@ -47,7 +48,7 @@ Commit that line: it is public, like a site key. Every build made from now on fo
 
 1. Raise `"version"` in `package.json`, commit, push. The tag must be `v<version>`: the workflow fails otherwise.
 2. `git tag v0.0.2 && git push origin v0.0.2`. The workflow also runs by hand (Actions → release → Run workflow): on a branch it builds and keeps the two files as workflow artifacts and makes no release.
-3. It builds `Hyperscape-Windows.zip` on `windows-latest` and `Hyperscape-Linux.AppImage` on `ubuntu-24.04` with `npm run build`, then makes a **draft** release of the tag with both attached. Review the draft, then publish it. Nothing is signed (see "Install it") and CI never touches Pear.
+3. It builds `Hyperscape-Windows.exe` and `Hyperscape-Windows-portable.zip` on `windows-latest` and `Hyperscape-Linux.AppImage` on `ubuntu-24.04` with `npm run build`, then makes a **draft** release of the tag with both attached. Review the draft, then publish it. Nothing is signed (see "Install it") and CI never touches Pear.
 4. Make the Pear release by hand, from the PC, as in "Each release" below. It is what installed copies update from, and it is the one that carries the preset apps.
 
 What the CI build is, and is not:
@@ -121,10 +122,11 @@ Releasing is done from the PC that ran `pear touch`, because only that PC can wr
 ## Install it (the first time)
 
 On every machine. The first copy comes from a plain download; after that, updates come over P2P.
-The release workflow puts `Hyperscape-Windows.zip` and `Hyperscape-Linux.AppImage` on the GitHub release of the tag (a draft until you publish it). The official site's start page links to `https://github.com/tibocub/Hyperscape/releases/latest`.
+The release workflow puts `Hyperscape-Windows.exe`, `Hyperscape-Windows-portable.zip` and `Hyperscape-Linux.AppImage` on the GitHub release of the tag (a draft until you publish it). The official site's start page links to `https://github.com/tibocub/Hyperscape/releases/latest`.
 
-- **Windows**:
-  1. Right-click `Hyperscape-Windows.zip`, choose **Extract All…**, and pick where it will stay: `Documents` for example, or any folder you can write to. That gives `Documents\Hyperscape\` (about 430 MB).
+- **Windows**: run `Hyperscape-Windows.exe`, pick the folder (by default `%LOCALAPPDATA%ProgramsHyperscape`) and the shortcuts, and finish.
+  Or, without installing:
+  1. Right-click `Hyperscape-Windows-portable.zip`, choose **Extract All…**, and pick where it will stay: `Documents` for example, or any folder you can write to. That gives `Documents\Hyperscape\` (about 430 MB).
   2. Double-click `Hyperscape.exe` in it.
   3. For a shortcut: right-click `Hyperscape.exe`, then **Send to → Desktop (create shortcut)**.
 
@@ -134,6 +136,16 @@ The release workflow puts `Hyperscape-Windows.zip` and `Hyperscape-Linux.AppImag
   - The first launch of each new version is slow (20–40 s, then about 7 s), most likely Windows Defender scanning the new files once.
   - An update downloads into `Hyperscape.update\` beside the folder. When Hyperscape quits (or "restart"), the folders are swapped and the old version is deleted.
   - Leave the folder's name and place as they are while Hyperscape runs.
+### The Windows installer
+
+`scripts/installer.iss` (Inno Setup 6, compiled by `scripts/installer.js`; `npm run build` runs it when `ISCC.exe` is there, `npm run installer`
+after a build otherwise) copies `out/dist/win-unpacked` into the chosen folder. It installs **for the current user** (no admin): an update
+swaps the whole folder, which needs one the person can write, so Program Files is not offered a default. The **uninstaller is outside that
+folder** (`%LOCALAPPDATA%Hyperscape-Setup`): the swapped-in version has none, and would delete it. Uninstalling removes the folder, an
+update's leftover `Hyperscape.update` beside it and the shortcuts, and asks whether to delete the data in `%APPDATA%Hyperscape` too (No by
+default; a silent uninstall keeps it). The release workflow installs it silently into a temp folder, checks the exe and both shortcuts, then
+uninstalls silently and checks nothing is left. The setup program has Inno's default icon (the shortcuts and the folder's `Hyperscape.exe` have ours).
+
 - **Linux**: put `Hyperscape-Linux.AppImage` where it will stay (`~/Applications/` for example).
 
   ```bash
