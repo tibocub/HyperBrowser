@@ -1,4 +1,5 @@
-# Release binaries: Hyperscape-Windows.zip (the Windows folder) and Hyperscape-Linux.AppImage, built with the repo's own
+# Release binaries: Hyperscape-Windows.exe (the installer) with Hyperscape-Windows-portable.zip (the same folder, no install) and
+# Hyperscape-Linux.AppImage, built with the repo's own
 # `npm run build` and attached to a DRAFT GitHub release of the tag for the maintainer to review. Nothing here
 # signs, and nothing here touches Pear: the update channel is staged and seeded by hand (docs/packaging.md).
 # A run from workflow_dispatch on a branch builds and keeps the files as workflow artifacts, no release.
@@ -23,8 +24,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, name: Hyperscape-Windows.zip, built: Hyperscape.zip, host: win32-x64 }
-          - { os: ubuntu-24.04, name: Hyperscape-Linux.AppImage, built: Hyperscape.AppImage, host: linux-x64 } # same image as the router addon build
+          - { os: windows-latest, name: Hyperscape-Windows, rename: Hyperscape.zip=Hyperscape-Windows-portable.zip, host: win32-x64 }
+          - { os: ubuntu-24.04, name: Hyperscape-Linux, rename: Hyperscape.AppImage=Hyperscape-Linux.AppImage, host: linux-x64 } # same image as the router addon build
     env:
       GH_TOKEN: ${{ github.token }}
     defaults:
@@ -87,6 +88,10 @@ jobs:
           [ -n "$run" ] && [ "$run" != null ] || { echo "::error::no router-${{ matrix.host }} artifact: run the router workflow first"; exit 1; }
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "router-${{ matrix.host }}" --dir router/prebuilds
           test -f "router/prebuilds/${{ matrix.host }}/i2pd.node"
+      # the Windows installer's compiler: on some runner images already, not all
+      - name: Inno Setup
+        if: runner.os == 'Windows'
+        run: '[ -f "$PROGRAMFILES (x86)/Inno Setup 6/ISCC.exe" ] || choco install innosetup -y --no-progress'
       # npm run build throws without swarmwire's native prebuild (committed in swarmwire) and only warns for the router
       - name: build
         working-directory: Hyperscape
@@ -109,14 +114,33 @@ jobs:
           grep -q 'Hyperscape/Hyperscape.exe' list.txt
           grep -q 'router/prebuilds/win32-x64/i2pd.node' list.txt
           grep -q 'win32-x64/swarmwire-native.node' list.txt
-      # the name people see on the release: the platform in it, for someone who only wants "the Windows one"
+      - name: check the installer
+        if: runner.os == 'Windows'
+        working-directory: Hyperscape/out/dist
+        shell: pwsh
+        # a silent install into a folder with both shortcuts, then a silent uninstall: the wizard's work, minus the wizard
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'hs-install'
+          $p = Start-Process -Wait -PassThru -FilePath .\Hyperscape-Windows.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$dir", '/TASKS=desktopicon,startmenuicon'
+          if ($p.ExitCode -ne 0) { throw "installer exit $($p.ExitCode)" }
+          $lnk = @("$([Environment]::GetFolderPath('Desktop'))\Hyperscape.lnk", "$([Environment]::GetFolderPath('Programs'))\Hyperscape.lnk")
+          foreach ($f in @("$dir\Hyperscape.exe") + $lnk) { if (-not (Test-Path $f)) { throw "missing $f" } }
+          $un = "$env:LOCALAPPDATA\Hyperscape-Setup\unins000.exe"
+          if (-not (Test-Path $un)) { throw 'no uninstaller outside the install folder' }
+          $p = Start-Process -Wait -PassThru -FilePath $un -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          if ($p.ExitCode -ne 0) { throw "uninstaller exit $($p.ExitCode)" }
+          Start-Sleep -Seconds 3
+          foreach ($f in @($dir) + $lnk) { if (Test-Path $f) { throw "left behind: $f" } }
+      # the names people see on the release: the platform in them, for someone who only wants "the Windows one"
       - name: name it
         working-directory: Hyperscape/out/dist
-        run: mv "${{ matrix.built }}" "${{ matrix.name }}"
+        env:
+          RENAME: ${{ matrix.rename }}
+        run: mv "${RENAME%%=*}" "${RENAME#*=}"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: Hyperscape/out/dist/${{ matrix.name }}
+          path: Hyperscape/out/dist/${{ matrix.name }}* # Windows: the installer and the portable zip
           if-no-files-found: error
 
   release:
