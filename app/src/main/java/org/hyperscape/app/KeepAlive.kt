@@ -27,7 +27,7 @@ class KeepAlive : Service() {
     val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
     val quit = PendingIntent.getService(this, 1, Intent(this, KeepAlive::class.java).setAction(QUIT), PendingIntent.FLAG_IMMUTABLE)
     val notification = Notification.Builder(this, "running")
-      .setSmallIcon(R.drawable.icon).setContentTitle("Hyperscape is running").setContentText("Staying connected to receive messages")
+      .setSmallIcon(R.drawable.ic_notification).setContentTitle("Hyperscape is running").setContentText("Staying connected to receive messages")
       .setContentIntent(open).setOngoing(true)
       .addAction(Notification.Action.Builder(null, "Quit", quit).build())
       .build()

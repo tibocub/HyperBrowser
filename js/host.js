@@ -30,6 +30,7 @@ const ready = rpc.request('init', {
   dir: path.join(filesDir, 'engine'),
   projects: path.join(filesDir, 'projects'),
   deviceName,
+  waitOnline: false, // ready now: what is held here opens at once, the swarm is joined meanwhile
   bootstrap: bootstrap ? bootstrap.split(',').map((b) => { const [host, port] = b.split(':'); return { host, port: Number(port) } }) : undefined
 }).then(async (up) => {
   // friends' conversations are Chat's, as on desktop
