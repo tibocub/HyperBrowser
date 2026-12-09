@@ -188,6 +188,7 @@ export function createFiles (ctx) {
       note2(all)
     } catch (err) { if (my === token) error = err }
     if (my !== token) return
+    loading = false // it took over from a load that a sync event interrupted: that one returns without saying it is done
     derive()
     paint(true)
     pump()
