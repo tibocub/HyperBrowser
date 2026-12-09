@@ -288,8 +288,11 @@ content.addEventListener('click', () => { if (sidebar.classList.contains('is-ope
 matchMedia('(width < 1100px)').addEventListener('change', closeDrawers)
 
 // ---------------------------------------------------------------- routes
+/** @type {string | null} the space the Files view was last told to show: it starts empty and "loading" until then */
+let filesFor = null
 /** @param {string} r @param {boolean} [refresh] */
 function go (r, refresh = true) {
+  if (r === 'files' && space && filesFor !== space.key) { openSpace(space.key); return }
   route = r
   for (const name of ROUTES) views[/** @type {keyof typeof views} */ (name)].el.hidden = name !== r
   for (const b of root.querySelectorAll('[data-route]')) {
@@ -337,6 +340,7 @@ async function openSpace (key, folder, select, then = 'files') {
   drawSwitcher()
   searchInput.placeholder = 'Search in ' + s.name
   if (then === 'home') { go('home'); return }
+  filesFor = s.key
   go('files', false)
   await files.show(s, folder ?? (changed ? s.key : s.key), select)
 }

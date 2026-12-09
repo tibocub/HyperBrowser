@@ -158,6 +158,10 @@ app.whenReady().then(async () => {
         await js('history.forward(); 0')
         check(at('history: Forward shows it again'), await until(`${crumb} === 'Aurora'`))
         check(at('history: no button of its own'), await js("!document.querySelector('[aria-label^=Back], [aria-label^=Forward]')"))
+        // started on Home, the Files button must show the space's files, not wait for a folder to be opened another way
+        await open('home/studio')
+        await js("document.querySelector('[data-route=files]').click(); 0")
+        check(at('Files from Home: the files show, not "Loading files…"'), await until("document.querySelectorAll('[data-id]').length > 0"))
         // the footer holds the actions of the selection and keeps its height; the list does not move
         const box = "(() => { const f = document.querySelector('.footnote').getBoundingClientRect(), l = document.querySelector('.scroller').getBoundingClientRect(); return [f.height, f.top, l.top, l.height].join() })()"
         const before = await js(box)
