@@ -67,6 +67,11 @@ const icons = fs.readdirSync(path.join(ROOT, 'shell', 'icons')).filter((f) => f.
 const read = (f) => fs.readFileSync(f, 'utf-8')
 fs.writeFileSync(path.join(assets, 'ui-shim.js'), 'const ICONS = ' + JSON.stringify(icons) + ';\n' + read(path.join(HERE, 'js', 'ui-shim.js')))
 fs.writeFileSync(path.join(assets, 'site-preload.js'), read(path.join(HERE, 'js', 'site-shim.js')).replace('    PRELOAD\n', () => read(path.join(ROOT, 'shell', 'site-preload.cjs'))))
+// the default theme, fonts inlined as views.js does. Desktop adds it as a user stylesheet (the page's CSS always wins): a
+// cascade layer is the same for a page's unlayered CSS
+const fonts = path.join(ROOT, 'shell', 'ui', 'fonts')
+const theme = read(path.join(ROOT, 'shell', 'ui', 'theme.css')).replace(/url\(fonts\/([\w.-]+)\)/g, (m, f) => 'url(data:font/woff2;base64,' + fs.readFileSync(path.join(fonts, f)).toString('base64') + ')')
+fs.writeFileSync(path.join(assets, 'theme.js'), read(path.join(HERE, 'js', 'theme.js')).replace('THEME_CSS', () => JSON.stringify('@layer hb-theme {\n' + theme + '\n}')))
 fs.copyFileSync(path.join(HERE, 'js', 'guard.js'), path.join(assets, 'guard.js'))
 fs.copyFileSync(path.join(ROOT, 'shell', 'preset.json'), path.join(assets, 'preset.json'))
 

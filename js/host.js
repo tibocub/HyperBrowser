@@ -60,7 +60,8 @@ let bars = 0
 let cover = false
 let update = null
 let identity = null
-ready.then((up) => { identity = up?.identity || null; push() }).catch(() => {})
+let notes = { items: [], unread: { total: 0, byApp: {}, byPlace: {} }, apps: [] }
+ready.then((up) => { identity = up?.identity || null; push(); refresh() }).catch(() => {})
 
 const tabOf = (id) => tabs.find((t) => t.id === id)
 const iconOf = (key) => data.desktop.icons.find((i) => i.key === key)
@@ -71,7 +72,7 @@ function snapshot () {
     tabs: tabs.map((t) => ({ id: t.id, key: t.key, name: t.name || null, short: t.key ? shortKey(t.key) : '', title: t.title, icon: t.icon || null, status: t.status, error: t.error || null, canBack: !!t.canBack, canForward: !!t.canForward, loading: !!t.loading, state: t.state || null, held: null, kind: t.key ? iconOf(t.key)?.kind || null : null })),
     desktop: data.desktop,
     settings: data.settings,
-    notes: { items: [], unread: { total: 0, byApp: {}, byPlace: {} }, apps: [] },
+    notes,
     identity,
     identities: [{ id: 'main', name: 'Main', current: true, anonymous: false }],
     i2p: null,
@@ -83,6 +84,11 @@ function snapshot () {
     ready: !!tabOf(current)?.view,
     maximized: false
   }
+}
+// shortcut: nothing marks a conversation read just for being on screen (desktop does); opening it from the bell does
+async function refresh () {
+  const s = await rpc.request('notify.state').catch(() => null)
+  if (s) { notes = s; push() }
 }
 const push = () => out({ t: 'state', state: snapshot() })
 const layout = () => out({ t: 'layout', current, bars, cover })
@@ -127,6 +133,7 @@ async function openKey (key, query = '', name = null) {
     if (!tabOf(tab.id)) return rpc.request('site.close', { key: site.key }).catch(() => {})
     Object.assign(tab, { key: site.key, title: site.manifest.title, status: 'ready', view: true })
     sites.set(site.key, site)
+    if (site.notify === 'ask') ask(site.key, 'notifications')
     if (site.manifest.icon) {
       rpc.request('site.read', { key: site.key, path: site.manifest.icon }).then((r) => {
         tab.icon = 'data:' + typeOf(r.path) + ';base64,' + r.bytes.toString('base64')
@@ -187,6 +194,20 @@ async function ui (op, a) {
       save()
       return push()
     case 'restart': if (update) out({ t: 'install', file: update.file }); return true
+    case 'notify.open': {
+      const x = notes.items.find((i) => i.id === a.id)
+      if (!x) throw new Error('no such notification')
+      const contacts = preset.find((p) => p.id === 'preset:contacts')?.key
+      if (x.app === 'contacts') { if (contacts) openKey(contacts, '?person=' + x.author) } else {
+        openKey(x.place, x.open || '')
+        rpc.request('notify.read', { place: x.place }).then(refresh, () => {})
+      }
+      return true
+    }
+    case 'notify.set':
+      await rpc.request('notify.set', { app: a.app, allow: a.allow, hide: a.hide, place: a.place, mute: a.mute })
+      await refresh()
+      return true
     case 'folders.list': return []
     case 'i2p.settings': return null
   }
@@ -202,6 +223,7 @@ const questions = new Map()
 let nextQuestion = 1
 
 function onEvent (event, d) {
+  if (event === 'notify') return refresh()
   if (event === 'engine.error') return log('engine error ' + d.code + ' ' + d.method + ': ' + d.message)
   if (event !== 'live' && event !== 'event') return
   const tab = subscribers.get(d.id)
@@ -232,15 +254,22 @@ const QUESTIONS = {
   identity: ['use your identity', 'It will read and write in its own space as you.'],
   contacts: ['see and manage your contacts', 'It will list your friends and requests, accept or remove them, and send requests.'],
   files: ['see and change the files of your spaces', 'It will list your files spaces, open files and manage who is in them.'],
+  notifications: ['notify you', 'Hyperscape watches what it says (new messages, mentions) and counts it next to the address bar.'],
   projects: ['edit and publish your projects', 'It will read and change the files of your projects and publish their sites.']
 }
+
+const declares = (m) => m.permissions.includes('notifications') && !!m.notifications?.length
 
 function ask (key, permission) {
   const id = key + ' ' + permission
   if (!asking.has(id)) {
     const [what, detail] = QUESTIONS[permission]
     asking.set(id, dialog(`Let "${sites.get(key).manifest.title}" ${what}?`, detail)
-      .then((allow) => permission === 'identity' ? rpc.request('site.consent', { key, allow }) : rpc.request('site.permit', { key, permission, allow }))
+      .then(async (allow) => {
+        if (permission !== 'identity') return rpc.request('site.permit', { key, permission, allow })
+        await rpc.request('site.consent', { key, allow })
+        if (allow && declares(sites.get(key).manifest)) ask(key, 'notifications')
+      })
       .finally(() => asking.delete(id)))
   }
   return asking.get(id)

@@ -129,6 +129,7 @@ class MainActivity : Activity() {
     val site = Site(view)
     sites[tab] = site
     WebViewCompat.addDocumentStartJavaScript(view, text("guard.js"), setOf("*"))
+    WebViewCompat.addDocumentStartJavaScript(view, text("theme.js"), setOf(origin))
     if (dynamic) {
       WebViewCompat.addWebMessageListener(view, "__hs", setOf(origin)) { _, message, _, mainFrame, reply ->
         if (!mainFrame) return@addWebMessageListener
