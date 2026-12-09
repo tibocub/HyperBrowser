@@ -48,7 +48,7 @@ Commit that line: it is public, like a site key. Every build made from now on fo
 
 1. Raise `"version"` in `package.json`, commit, push. The tag must be `v<version>`: the workflow fails otherwise.
 2. `git tag v0.0.2 && git push origin v0.0.2`. The workflow also runs by hand (Actions → release → Run workflow): on a branch it builds and keeps the two files as workflow artifacts and makes no release.
-3. It builds `Hyperscape-Windows.exe` and `Hyperscape-Windows-portable.zip` on `windows-latest` and `Hyperscape-Linux.AppImage` on `ubuntu-24.04` with `npm run build`, then makes a **draft** release of the tag with both attached. Review the draft, then publish it. Nothing is signed (see "Install it") and CI never touches Pear.
+3. It builds `Hyperscape-Windows.exe` and `Hyperscape-Windows-portable.zip` on `windows-latest` and `Hyperscape-Linux.AppImage` on `ubuntu-24.04` with `npm run build`, and the signed `Hyperscape-Android.apk` ([android.md](android.md)), then makes a **draft** release of the tag with them attached. Review the draft, then publish it. Nothing is signed (see "Install it") and CI never touches Pear.
 4. Make the Pear release by hand, from the PC, as in "Each release" below. It is what installed copies update from, and it is the one that carries the preset apps.
 
 What the CI build is, and is not:
@@ -58,6 +58,8 @@ What the CI build is, and is not:
 - **The I2P router addon** is not in git. The build downloads it from the newest unexpired artifact of the `router` workflow (artifact `router-win32-x64` or `router-linux-x64`), and fails if there is none. Artifacts expire after 90 days: run the `router` workflow by hand (Actions → router → Run workflow), then re-run the release job.
 - **swarmwire's native hasher** comes from swarmwire's committed prebuilds, so nothing is fetched.
 - **The AppImage is not started in CI**: that would need FUSE 2 and a display. The job opens it with `--appimage-extract` (no FUSE) and checks the router addon and the native hasher are inside; the zip's listing gets the same check.
+
+- **Android** is built by its own job and needs the signing key in the repo's secrets (see [android.md](android.md)). The job failing (no key, say) does not stop the desktop draft release: the APK is just not attached.
 
 ## Each release
 
@@ -95,7 +97,7 @@ What the CI build is, and is not:
 4. **Make the release folder** (on the PC):
 
    ```bash
-   npm run release -- out/dist/win-unpacked ../Hyperscape.AppImage
+   npm run release -- out/dist/win-unpacked ../Hyperscape.AppImage ../Hyperscape-Android.apk
    ```
 
    It makes `out/release/hyperscape-<version>/` and prints the next command. A release can also carry one OS only: the other OS keeps its previous version.
@@ -167,6 +169,7 @@ From source, `npm start` uses **the same data folder** as an installed copy: `%A
 
 - The channel's **key pair** (write access) is in Pear's folder on the PC that ran `pear touch`: `%APPDATA%\pear` on Windows. It is not in the repo or in Hyperscape.
 - **Back up `%APPDATA%\pear`** (with Pear stopped). Without it, nobody can release on that channel again. You would make a new one, and installed copies would need the new build downloaded by hand once.
+- The Android **signing key** (a Java keystore, see [android.md](android.md)) is a second key to back up: an APK only updates over an installed one signed with the same key.
 - The link in `package.json` is public: anyone can download releases, only that PC can make them.
 - Later, with more people on the project: Pear's multisig (`pear provision`, `pear multisig`) makes releases need 2 of 3 signers, and the channel no longer depends on one PC.
 

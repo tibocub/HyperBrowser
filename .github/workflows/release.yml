@@ -1,5 +1,5 @@
 # Release binaries: Hyperscape-Windows.exe (the installer) with Hyperscape-Windows-portable.zip (the same folder, no install) and
-# Hyperscape-Linux.AppImage, built with the repo's own
+# Hyperscape-Linux.AppImage and Hyperscape-Android.apk (signed with the release key), built with the repo's own
 # `npm run build` and attached to a DRAFT GitHub release of the tag for the maintainer to review. Nothing here
 # signs, and nothing here touches Pear: the update channel is staged and seeded by hand (docs/packaging.md).
 # A run from workflow_dispatch on a branch builds and keeps the files as workflow artifacts, no release.
@@ -143,10 +143,109 @@ jobs:
           path: Hyperscape/out/dist/${{ matrix.name }}* # Windows: the installer and the portable zip
           if-no-files-found: error
 
+  # The signed APK: updates over Pear must carry the same signature forever, so it is signed with the maintainer's key
+  # (secrets ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, optionally ANDROID_KEY_ALIAS). Without them a tag build
+  # fails; a manual run builds an unsigned one, to see that it builds.
+  android:
+    name: Hyperscape-Android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Hyperscape
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/hypergraph
+          path: hypergraph
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/swarmwire
+          path: swarmwire
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/HyperDNS
+          path: hyperDNS
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/SwarmFS
+          path: SwarmFS
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/hypermd
+          path: HyperMD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - name: SDK platform, build tools and NDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;26.1.10909125" > /dev/null
+      - name: tag matches package.json
+        if: github.ref_type == 'tag'
+        working-directory: Hyperscape
+        run: |
+          version=$(node -p "require('./package.json').version")
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::tag $GITHUB_REF_NAME, package.json version $version"; exit 1; }
+      - name: signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hyperscape.keystore"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/hyperscape.keystore" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::no ANDROID_KEYSTORE_B64 secret: a release APK must be signed with the release key"; exit 1
+          else
+            echo "::warning::no signing key: this APK is unsigned and cannot be installed"
+          fi
+      - name: siblings (install; types are not needed to build)
+        run: |
+          for dir in hypergraph swarmwire HyperMD hyperDNS SwarmFS; do
+            (cd "$dir" && if [ -f package-lock.json ]; then npm ci; else npm install; fi)
+          done
+      - run: npm ci
+        working-directory: Hyperscape
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - name: bundle the worklets and their native addons
+        working-directory: Hyperscape/android
+        run: node prepare.js
+      - name: build
+        working-directory: Hyperscape/android
+        run: ./gradlew --no-daemon assembleRelease
+      - name: check the APK
+        working-directory: Hyperscape/android/app/build/outputs/apk/release
+        run: |
+          ls -l
+          apk=$(ls *.apk | head -1)
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libc++_shared.so'
+          unzip -l "$apk" | grep -q 'assets/host.bundle'
+          if [ -n "$KEYSTORE_FILE" ]; then "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" | head -3; fi
+      - name: name it
+        working-directory: Hyperscape/android/app/build/outputs/apk/release
+        run: mv "$(ls *.apk | head -1)" Hyperscape-Android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hyperscape-Android
+          path: Hyperscape/android/app/build/outputs/apk/release/Hyperscape-Android.apk
+          if-no-files-found: error
+
   release:
     name: draft release
-    needs: build
-    if: github.ref_type == 'tag'
+    needs: [build, android]
+    # the desktop builds don't wait on Android: a missing signing key fails the android job only, its APK just isn't attached
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref_type == 'tag' }}
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}

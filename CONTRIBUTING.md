@@ -13,6 +13,8 @@ P2P/
 Run `npm install` in each, in that order, then `npm start` in `Hyperscape`. The [README](README.md) has the
 big picture; [docs/](docs/README.md) explains each part.
 
+The Android app (`android/`) also needs a JDK 17+ and the Android SDK with an NDK: see [docs/android.md](docs/android.md).
+
 `npm run typecheck` reads the siblings' own types: run `npm run types` in each of them too (they build
 `dist/types/`, which a `file:` link doesn't make).
 

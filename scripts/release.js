@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // npm run release -- <build> [<build> ...] [--out <dir>] [--mac-arch arm64|x64]
+// A build is a Windows folder, Hyperscape.AppImage, a macOS .zip or Hyperscape.apk (the signed Android release).
 // by-arch/<platform>-<arch>/app is the layout pear-runtime's updater looks for (`pear build` makes it; done here because Windows ships a folder).
 
 import fs from 'fs'
@@ -20,13 +21,14 @@ export function releaseFolder (builds, { out = path.join(ROOT, 'out', 'release')
   fs.rmSync(dir, { recursive: true, force: true })
   for (const build of builds) {
     const folder = fs.statSync(build).isDirectory()
-    const host = folder ? 'win32-x64' : build.endsWith('.AppImage') ? 'linux-x64' : build.endsWith('.zip') ? 'darwin-' + macArch : null
+    const host = folder ? 'win32-x64' : build.endsWith('.AppImage') ? 'linux-x64' : build.endsWith('.zip') ? 'darwin-' + macArch : build.endsWith('.apk') ? 'android-arm64' : null
     if (!host) throw new Error('not a Hyperscape build: ' + build)
     if (folder && !fs.existsSync(path.join(build, pkg.productName + '.exe'))) throw new Error('no ' + pkg.productName + '.exe in ' + build)
     const app = path.join(dir, 'by-arch', host, 'app')
     fs.mkdirSync(app, { recursive: true })
     if (folder) fs.cpSync(build, path.join(app, pkg.productName), { recursive: true })
     else if (host === 'linux-x64') fs.copyFileSync(build, path.join(app, pkg.productName + '.AppImage'))
+    else if (host === 'android-arm64') fs.copyFileSync(build, path.join(app, pkg.productName + '.apk')) // android/js/updater.js looks for this name
     else execFileSync('unzip', ['-q', build, '-d', app]) // the .app, kept a folder
   }
   const { name, productName, version, upgrade } = pkg
@@ -40,7 +42,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const opt = (name) => { const i = argv.indexOf(name); return i === -1 ? undefined : argv.splice(i, 2)[1] }
   const out = opt('--out')
   const macArch = opt('--mac-arch')
-  if (!argv.length) { console.error('usage: npm run release -- <out/dist/win-unpacked | Hyperscape.AppImage | Hyperscape-mac.zip> ... [--out dir]'); process.exit(1) }
+  if (!argv.length) { console.error('usage: npm run release -- <out/dist/win-unpacked | Hyperscape.AppImage | Hyperscape-mac.zip | Hyperscape.apk> ... [--out dir]'); process.exit(1) }
   const dir = releaseFolder(argv, { out: out && path.resolve(out), macArch })
   const { upgrade } = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf-8'))
   console.log('release folder: ' + dir + '\nnext: pear stage ' + upgrade + ' "' + dir + '"')
