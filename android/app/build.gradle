@@ -1,0 +1,62 @@
+plugins {
+  id "com.android.application"
+  id "org.jetbrains.kotlin.android"
+}
+
+// The version and the release channel live in the repo's package.json, as for desktop.
+// -Pversion and -Pupgrade override them (update tests).
+def pkg = new groovy.json.JsonSlurper().parse(file("${System.getenv('HYPERSCAPE') ?: '../../Hyperscape'}/package.json"))
+def appVersion = project.version != "unspecified" ? project.version.toString() : pkg.version
+def (major, minor, patch) = appVersion.tokenize(".").collect { it.toInteger() }
+
+android {
+  namespace = "org.hyperscape.app"
+  compileSdk = 36
+
+  defaultConfig {
+    applicationId = "org.hyperscape.app"
+    minSdk = 29
+    targetSdk = 35
+    versionCode = major * 10000 + minor * 100 + patch
+    versionName = appVersion
+    buildConfigField "String", "UPGRADE", "\"${project.findProperty('upgrade') ?: pkg.upgrade ?: ''}\""
+    ndk { abiFilters "arm64-v8a" }
+  }
+
+  buildFeatures { buildConfig = true }
+
+  signingConfigs {
+    release {
+      def keystore = System.getenv("KEYSTORE_FILE")
+      if (keystore) {
+        storeFile file(keystore)
+        storePassword System.getenv("KEYSTORE_PASSWORD")
+        keyAlias System.getenv("KEY_ALIAS") ?: "hyperscape"
+        keyPassword System.getenv("KEYSTORE_PASSWORD")
+      }
+    }
+  }
+
+  // No debug-key fallback: an update must carry the same signature forever.
+  buildTypes {
+    release { signingConfig = signingConfigs.release.storeFile ? signingConfigs.release : null }
+  }
+
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+
+  // Compressed native libraries (Bare alone is large). No R8 on top: Play Protect then blocked swarmwire's APK.
+  packaging { jniLibs { useLegacyPackaging = true } }
+
+  sourceSets { main { jniLibs.srcDirs "src/main/addons" } }
+}
+
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+
+dependencies {
+  implementation "com.github.holepunchto.bare-kit-kotlin:bare-kit-kotlin:v0.2.10"
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"
+  implementation "androidx.webkit:webkit:1.12.1"
+}
