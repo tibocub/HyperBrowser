@@ -358,8 +358,9 @@ than 500 px (a phone turned sideways); wide windows are unchanged. The same quer
   "N tabs" opens the tab list as a sheet under the bar: rows of 48 px, a tap switches, a 44 px × closes. The toolbar's
   targets are 44 px; the site's state shows only when it says something bad (an error, a notice).
 - **The desktop** is `repeat(auto-fill, 96px)` in the order of the icons: the stored `col`/`row` are ignored there, not
-  rewritten. A tap opens an icon (also on any touch screen); each icon has a visible "…" button for its menu (a long
-  press does the same); moving icons is not offered.
+  rewritten. A tap opens an icon (also on any touch screen); a long press opens an icon's menu (no "…" button). The menu has
+  *Move* there only: the icon is drawn faint, the next tap says where it goes (before the icon tapped, last on an empty
+  place, Esc or a tap on itself cancels): `icon.reorder`, the list order.
 - **Menus and dialogs** (`.window`, `#menu`, `#notes`) have a `max-height` and scroll inside, from `top: 8px`, so no
   Close button or item is off the screen at 740×360 or 360×740. Buttons, menu rows and fields are 44 px on narrow
   or coarse screens.

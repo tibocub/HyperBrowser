@@ -10,7 +10,11 @@ h1, h2, h3, p { margin: 0; }
 h1 { font-size: 22px; line-height: 1.2; overflow-wrap: anywhere; }
 h2 { font-size: 15px; } h2::before { content: none; }
 h3 { font-size: 13px; }
-button, input, select, textarea { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; }
+input, select, textarea { color: inherit; }
+/* A page's `color` beats the theme's hover and selected colours (an author rule beats a user stylesheet whatever its
+   specificity), so a themed component's button must never get one: text drawn ink on an ink hover is invisible */
+button:where(:not(.hb-btn, .hb-chip, :is(.hb-menu, .hb-seg, .hb-tabs, .hb-nav) > button)) { color: inherit; }
 button { padding: 6px 18px; }
 button.primary { background: var(--ink); color: var(--paper); }
 button.linkish, .icon-btn, .navitem, .crumb, .more, .cancel, .th { border: 0; box-shadow: none; background: none; margin: 0; }

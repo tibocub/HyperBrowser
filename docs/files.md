@@ -155,7 +155,8 @@ though fetching works.
 Settings has "Keeping files for others": the device budget (`seed.setCap(null, bytes)`), and per space the mode
 (`seed.setMode`: *Only what I open or keep* = `browse`, *Also help with files few others have* = `rare`, *Keep everything* =
 `mirror`) and its budget; `rare` without a budget is refused (`NEEDS_CAP`, said in words). The entry menu has *Keep on this
-device* / *Stop keeping on this device* (`seed.pin` / `unpin`, read from `seed.status({ files: true })`). The page redraws
+device* / *Stop keeping on this device* (`seed.pin` / `unpin`, read from `seed.status({ files: true })`). A folder is pinned as a whole (what is added later is kept
+too); it counts as kept when every file under it is (the page looks at up to 2000), and stopping also frees the files under it pinned one by one. The page redraws
 on the `seed` event.
 
 ## The screens

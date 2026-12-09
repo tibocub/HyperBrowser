@@ -128,6 +128,7 @@ test('two devices: invite, join, roles, fetch with progress, bin and restore', a
   t.ok(got.some((p) => p.id === added.id && p.size === size), 'progress events')
   t.ok((await a.f('get', s.key, added.id)).holders.length >= 1, 'holders')
 
+  t.is(await b.f('cancel', ''), true, "cancel('') is the shell's no-op that asks for the permission")
   // cancel: a big file, stopped as soon as the fetch has started (the call retries until it has)
   const [huge] = await a.f('drop', s.key, s.key, [write(t, 'huge.bin', Buffer.alloc(150 * 1024 * 1024, 3))])
   await eventually(async () => (await b.f('list', s.key, s.key)).items.find((e) => e.name === 'huge.bin'), 60000, 200)

@@ -9,6 +9,7 @@ import { learn } from './permissions.js'
 import { openViewer } from './viewer.js'
 import { canManage } from './people.js'
 import { ask, confirmBox, modal, actions, popMenu, menuUnder, onContextMenu, toast, narrow, note, doButton } from './ui.js'
+const KEEP_SCAN = 2000 // files looked at to tell whether a folder is kept
 
 /** @typedef {import('./logic.js').Entry} Entry */
 /** @typedef {import('./logic.js').Filter} Filter */
@@ -564,9 +565,8 @@ export function createFiles (ctx) {
   async function entryMenu (x, y, e) {
     const list = sel.has(e.id) && sel.size > 1 ? selected() : [e]
     const many = list.length > 1
-    const files = list.filter((f) => f.kind === 'file')
-    const kept = files.length ? await pinnedIds() : new Set()
-    const unkeep = files.length > 0 && files.every((f) => kept.has(f.id))
+    const kept = await pinnedIds()
+    const unkeep = await keptAll(list, kept)
     const why = canEdit() ? undefined : noWrite()
     const here = e.holders.some((hd) => hd.path)
     popMenu([
@@ -576,7 +576,7 @@ export function createFiles (ctx) {
       { label: list.every((f) => starred.has(f.id)) ? 'Remove star' : 'Star', run: () => star(list) },
       { label: 'Show in folder', disabled: many || e.kind === 'folder' || !here, why: here || many || e.kind === 'folder' ? undefined : 'Not on this device', run: () => reveal(e) },
       { label: many ? `Download ${list.length} items` : 'Download', run: () => download(list) },
-      { label: unkeep ? 'Stop keeping on this device' : 'Keep on this device', disabled: !files.length, why: files.length ? undefined : 'Files only', run: () => keep(files, !unkeep) },
+      { label: unkeep ? 'Stop keeping on this device' : 'Keep on this device', run: () => keep(list, !unkeep, kept) },
       null,
       { label: 'Rename', disabled: many || !canEdit(), why, run: () => renameDialog(e) },
       { label: many ? `Move ${list.length} items` : 'Move', disabled: !canEdit(), why, run: () => moveDialog(list) },
@@ -594,11 +594,39 @@ export function createFiles (ctx) {
   async function pinnedIds () {
     try { return new Set((await api.seed.status({ files: true })).spaces.find((s) => s.key === space.key)?.files?.filter((f) => f.pinned).map((f) => f.id)) } catch { return new Set() }
   }
-  /** @param {Entry[]} files @param {boolean} on */
-  async function keep (files, on) {
+  /** The files under a folder, at most KEEP_SCAN of them: it only tells what the folder holds (a folder is pinned as a whole). @param {string} folder @returns {Promise<Entry[]>} */
+  async function filesUnder (folder) {
+    /** @type {Entry[]} */
+    const out = []
+    const todo = [folder]
+    for (let at = todo.shift(); at !== undefined && out.length < KEEP_SCAN; at = todo.shift()) {
+      for (let page, after; !page || page.items.length === PAGE; after = page.items[page.items.length - 1]?.id) {
+        page = await api.list(space.key, at, { after, limit: PAGE })
+        for (const e of page.items) { if (e.kind === 'folder') todo.push(e.id); else out.push(e) }
+      }
+    }
+    return out
+  }
+  /** Kept: a file pinned, a folder whose files all are (an empty one is not). @param {Entry[]} list @param {Set<string>} kept */
+  async function keptAll (list, kept) {
     try {
-      for (const f of files) await (on ? api.seed.pin(space.key, f.id) : api.seed.unpin(space.key, f.id))
-      ctx.say(on ? `Keeping ${files.length > 1 ? files.length + ' files' : files[0].name} on this device` : 'Stopped keeping')
+      for (const e of list) {
+        if (e.kind === 'file') { if (!kept.has(e.id)) return false; continue }
+        const inside = await filesUnder(e.id)
+        if (!inside.length || !inside.every((f) => kept.has(f.id))) return false
+      }
+      return list.length > 0
+    } catch { return false }
+  }
+  /** A folder is pinned as a whole (what is added later is kept too); stopping also frees the files under it pinned one by one. @param {Entry[]} list @param {boolean} on @param {Set<string>} kept */
+  async function keep (list, on, kept) {
+    try {
+      for (const e of list) {
+        if (on) { await api.seed.pin(space.key, e.id); continue }
+        await api.seed.unpin(space.key, e.id)
+        if (e.kind === 'folder') for (const f of await filesUnder(e.id)) if (kept.has(f.id)) await api.seed.unpin(space.key, f.id)
+      }
+      ctx.say(on ? `Keeping ${list.length > 1 ? list.length + ' items' : list[0].name} on this device` : 'Stopped keeping')
     } catch (err) { toast(errorText(err), { error: true }) }
   }
   /** @param {Entry} e */

@@ -85,6 +85,15 @@ export function move (icons, id, col, row) {
   })
 }
 
+/** The phone's desktop flows in list order: puts an icon before another, or last. @param {Icon[]} icons @param {string} id @param {string | null} before */
+export function reorder (icons, id, before) {
+  const me = icons.find((x) => x.id === id)
+  if (!me || before === id || (before !== null && !icons.some((x) => x.id === before))) return icons
+  const rest = icons.filter((x) => x !== me)
+  const at = before === null ? rest.length : rest.findIndex((x) => x.id === before)
+  return [...rest.slice(0, at), me, ...rest.slice(at)]
+}
+
 /** @param {Icon[]} icons @param {string} id */
 export const remove = (icons, id) => icons.filter((x) => x.id !== id)
 

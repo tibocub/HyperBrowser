@@ -113,7 +113,7 @@ export function files ({ sfs, dir, seed }) {
       case 'download': return download(a, b, c)
       case 'copy': return copyTo(a, b, c, d, false)
       case 'moveTo': return copyTo(a, b, c, d, true)
-      case 'cancel': fetching.get(id(a))?.stop.abort(); return true
+      case 'cancel': fetching.get(/** @type {string} */ (a))?.stop.abort(); return true // an unknown id is a no-op: the shell calls it with '' to have the permission asked first
       case 'cancelAll': { // everything running: imports, downloads, copies, reverts, fetches for opening
         const stops = new Set([...fetching.values()].map((f) => f.stop))
         for (const stop of stops) stop.abort()

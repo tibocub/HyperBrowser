@@ -201,17 +201,17 @@ function drawDesktop () {
       box.append(badge)
     }
     b.append(box, el('span', 'label', i.title), el('span', 'kind', i.key ? i.kind : 'not published'))
-    b.onclick = () => { if (touch.matches) send('icon.open', { id: i.id }); else { selected = i.id; drawDesktop() } }
+    if (moving === i.id) b.classList.add('moving')
+    b.onclick = () => {
+      if (moving) { dropMoving(i.id === moving ? undefined : i.id); return }
+      if (touch.matches) send('icon.open', { id: i.id }); else { selected = i.id; drawDesktop() }
+    }
     b.ondblclick = () => send('icon.open', { id: i.id })
     b.onkeydown = (e) => { if (e.key === 'Enter') send('icon.open', { id: i.id }) }
     b.oncontextmenu = (e) => { e.preventDefault(); selected = i.id; drawDesktop(); openCtx(i, e.clientX, e.clientY) }
     b.ondragstart = (e) => { /** @type {DataTransfer} */ (e.dataTransfer).setData('text/x-icon', i.id); /** @type {DataTransfer} */ (e.dataTransfer).effectAllowed = 'move'; b.classList.add('dragging') }
     b.ondragend = () => b.classList.remove('dragging')
     li.append(b)
-    const more = el('button', 'more', '…') // long press does the same; this one can be seen
-    more.setAttribute('aria-label', 'More for ' + i.title)
-    more.onclick = () => { const r = more.getBoundingClientRect(); selected = i.id; openCtx(i, r.left, r.bottom) }
-    li.append(more)
     return li
   }))
 }
@@ -225,7 +225,23 @@ $('desktop').ondrop = (e) => {
   const r = grid.getBoundingClientRect()
   send('icon.move', { id, col: Math.floor((e.clientX - r.left) / 112), row: Math.max(0, Math.floor((e.clientY - r.top) / 112)) })
 }
-$('desktop').onclick = (e) => { if (e.target === $('desktop') || e.target === grid) { selected = null; drawDesktop() } }
+$('desktop').onclick = (e) => {
+  if (e.target !== $('desktop') && e.target !== grid && /** @type {HTMLElement} */ (e.target).tagName !== 'LI') return
+  if (moving) dropMoving(null)
+  else { selected = null; drawDesktop() }
+}
+// Move, on a phone (a long press opens the menu): the icon is drawn faint, the next tap says where it goes: before
+// the icon tapped, or last on an empty place. The phone's desktop flows in list order, so a place is an order.
+/** @type {string | null} */
+let moving = null
+/** @param {string | null | undefined} before undefined: cancel */
+function dropMoving (before) {
+  const id = moving
+  moving = null
+  if (id && before !== undefined) send('icon.reorder', { id, before })
+  drawDesktop()
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && moving) dropMoving(undefined) })
 
 /** @type {HTMLElement | null} */
 let menuOpen = null
@@ -311,6 +327,8 @@ function openCtx (icon, x, y) {
   ctxIcon = icon
   const kind = /** @type {Element} */ ($('ctx').querySelector('[data-act="kind"]'))
   kind.textContent = icon.kind === 'installed' ? 'Keep as a bookmark only' : 'Install (keep and seed)'
+  const move = /** @type {HTMLElement} */ ($('ctx').querySelector('[data-act="move"]'))
+  move.hidden = !phone.matches
   showMenu($('ctx'), x, y)
 }
 $('ctx').onclick = (e) => {
@@ -321,6 +339,7 @@ $('ctx').onclick = (e) => {
   if (act === 'open') send('icon.open', { id })
   if (act === 'kind') send('icon.kind', { id, kind: ctxIcon.kind === 'installed' ? 'bookmark' : 'installed' })
   if (act === 'remove') send('icon.remove', { id })
+  if (act === 'move') { moving = id; say('Tap where it goes (Esc cancels)'); drawDesktop() }
 }
 
 /** @param {number} n */

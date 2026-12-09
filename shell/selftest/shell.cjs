@@ -60,10 +60,9 @@ app.whenReady().then(async () => {
     await click('#grid .icon')
     check(at(coarse ? 'desktop: one tap opens an icon' : 'desktop: one click only selects'), (await sent('icon.open')) === (coarse ? 1 : 0))
     if (narrow) {
-      const more = await heights('#grid', '.more')
-      check(at('desktop: each icon has a "…" of 44px'), more.length === 10 && more.every((/** @type {number} */ h) => h >= 44), more.join())
-      await click('#grid .more')
-      check(at('desktop: "…" opens the icon menu, inside the window'), inside(await box('#ctx'), width, height))
+      check(at('desktop: no "…" under the icons (a long press opens the menu)'), (await js("document.querySelectorAll('#grid .more').length")) === 0)
+      await js("document.querySelector('#grid .icon').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 20, clientY: 80 })); 0")
+      check(at('desktop: the icon menu opens inside the window, with Move'), inside(await box('#ctx'), width, height) && (await js("!document.querySelector('#ctx [data-act=move]').hidden")))
       check(at('desktop: the icon menu rows are 44px'), (await heights('#ctx', '.item')).every((/** @type {number} */ h) => h >= 44))
       await js("document.getElementById('backdrop').click(); 0")
       // the tab sheet
@@ -117,7 +116,7 @@ app.whenReady().then(async () => {
   await dbg.sendCommand('Emulation.setTouchEmulationEnabled', { enabled: false })
   w.setContentSize(1200, 700)
   await load()
-  check('wide: eight columns, tabs and window buttons, 28px tools, nothing 44px forced', await js("getComputedStyle(grid).gridTemplateColumns.split(' ').length === 8 && !!win.offsetParent && !!tabs.offsetParent && !tabs_btn().offsetParent && Math.round(back.getBoundingClientRect().height) === 28 && !document.querySelector('.more') .offsetParent; function tabs_btn () { return document.getElementById('tabs-btn') }"))
+  check('wide: eight columns, tabs and window buttons, 28px tools, nothing 44px forced', await js("getComputedStyle(grid).gridTemplateColumns.split(' ').length === 8 && !!win.offsetParent && !!tabs.offsetParent && !tabs_btn().offsetParent && Math.round(back.getBoundingClientRect().height) === 28; function tabs_btn () { return document.getElementById('tabs-btn') }"))
   await load('split.html')
   check('split handle: touch-action none, and a viewport meta on both pages', (await js("getComputedStyle(document.getElementById('h')).touchAction")) === 'none' &&
     ['index.html', 'split.html'].every((f) => fs.readFileSync(path.join(UI, f), 'utf-8').includes('<meta name="viewport" content="width=device-width, initial-scale=1">')))

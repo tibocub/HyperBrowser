@@ -58,7 +58,7 @@ button:disabled { cursor: default; opacity: .35; }
 #desktop { position: absolute; inset: 68px 0 0 0; overflow: auto; padding: 24px; box-sizing: border-box; background-color: var(--paper);
   background-image: repeating-conic-gradient(var(--ink) 0 25%, var(--paper) 0 50%);
   background-size: calc(2 * var(--px)) calc(2 * var(--px)); background-attachment: fixed; }
-#tabs-btn, .more { display: none; }
+#tabs-btn { display: none; }
 #grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(8, 112px); grid-auto-rows: 112px; }
 .icon { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 112px; padding-top: 4px; border: 0; background: transparent; }
 .icon .box { display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; background: var(--paper); border: 1px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); }
@@ -69,7 +69,7 @@ button:disabled { cursor: default; opacity: .35; }
 .icon .kind { padding: 0 6px; background: var(--paper); font-size: 12px; white-space: nowrap; }
 .icon.sel .label, .icon:focus-visible .label { background: var(--ink); color: var(--paper); }
 .icon:focus-visible { outline: none; }
-.icon.dragging { opacity: .4; }
+.icon.dragging, .icon.moving { opacity: .4; }
 
 .window { --top: 140px; position: absolute; top: var(--top); display: flex; flex-direction: column; max-height: calc(100vh - var(--top) - 8px); left: 50%; transform: translateX(-50%); width: min(520px, calc(100% - 32px)); background: var(--paper); border: 1px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); z-index: 1; }
 .window .title { flex: none; display: flex; justify-content: center; padding: 2px 8px; border-bottom: 1px solid var(--ink);
@@ -174,7 +174,6 @@ button:disabled { cursor: default; opacity: .35; }
   .icon { width: 96px; }
   .icon .label { max-width: 88px; }
   .icon:not(.unpub) .kind { display: none; }
-  .more { display: flex; flex: none; margin-top: auto; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--ink); background: var(--paper); }
   .window { --top: 100px; width: calc(100% - 16px); }
   #devices, #circles, #identities, #config { --top: 8px; }
   .window .body { padding: 12px 14px; }

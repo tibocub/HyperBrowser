@@ -119,7 +119,7 @@ Each space has a **keep** setting on your device, in *Settings → Keeping files
 - **Keep everything**: a full mirror of the space, within its budget.
 
 The **budget** is the most space your device gives. A budget on the space and one on the device both apply:
-the lower wins. **Keep on this device** (in a file's menu) keeps one file whatever the mode, and **Stop keeping**
+the lower wins. **Keep on this device** (in a file's or folder's menu) keeps it whatever the mode, and **Stop keeping**
 lets it go. The same page says how much your device holds, split into what you keep, what you opened, what you
 hold to help others and what is only cache. While a laptop is on battery it stops fetching files for others.
 

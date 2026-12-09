@@ -3,7 +3,7 @@ import { app, BaseWindow, WebContentsView, ipcMain, Menu, nativeTheme, nativeIma
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { parseAddress, nameError, shortKey, upsert, move, remove, checkShare, gb, joinError, inviteRows, invitedLine, storageText, totalText } from './model.js'
+import { parseAddress, nameError, shortKey, upsert, move, reorder, remove, checkShare, gb, joinError, inviteRows, invitedLine, storageText, totalText } from './model.js'
 import { startTray, hasTray } from './tray.js'
 import { trackPixel } from './pixel.cjs'
 
@@ -752,6 +752,7 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
         return openKey(icon.key)
       }
       case 'icon.move': setIcons(move(data.desktop.icons, a.id, a.col, a.row)); return { result: true }
+      case 'icon.reorder': setIcons(reorder(data.desktop.icons, a.id, typeof a.before === 'string' ? a.before : null)); return { result: true }
       case 'icon.kind': {
         const icon = data.desktop.icons.find((i) => i.id === a.id)
         if (!KINDS.has(a.kind) || !icon) return { error: { code: 'INVALID_PARAMS', message: 'installed or bookmark' } }

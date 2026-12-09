@@ -1,5 +1,5 @@
 import test from 'brittle'
-import { parseAddress, shortKey, place, upsert, move, remove, COLUMNS, checkShare, gb, inviteRows, invitedLine, joinError, storageText, totalText, nameError } from '../shell/model.js'
+import { parseAddress, shortKey, place, upsert, move, reorder, remove, COLUMNS, checkShare, gb, inviteRows, invitedLine, joinError, storageText, totalText, nameError } from '../shell/model.js'
 
 const KEY = 'yb'.repeat(26)
 
@@ -35,6 +35,16 @@ test('spec 022: a name that does not open says why, in plain words', (t) => {
 test('the short key: 6 first, 3 last', (t) => {
   t.is(shortKey('6x99a3' + 'y'.repeat(43) + 'cjy'), '6x99a3…cjy')
   t.is(shortKey('hg:abc'), 'hg:abc', 'not a key: as it is')
+})
+
+test('the phone desktop: an icon goes before another, or last', (t) => {
+  const icons = ['a', 'b', 'c'].map((id) => ({ id, title: id, kind: 'bookmark', col: 0, row: 0 }))
+  const order = (l) => l.map((i) => i.id).join('')
+  t.is(order(reorder(icons, 'c', 'a')), 'cab')
+  t.is(order(reorder(icons, 'a', null)), 'bca')
+  t.is(order(reorder(icons, 'a', 'c')), 'bac')
+  t.is(reorder(icons, 'a', 'a'), icons, 'onto itself: unchanged')
+  t.is(reorder(icons, 'a', 'zz'), icons, 'before nothing known: unchanged')
 })
 
 test('the desktop: first free cell, swap on move, a preset gets its key and keeps its cell', (t) => {
