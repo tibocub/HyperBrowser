@@ -257,7 +257,10 @@ async function bridge (wc, msg) {
 
 /** @param {string} title @param {import('electron').OpenDialogOptions['properties']} properties @returns {Promise<string[]>} */
 async function pick (title, properties) {
-  const r = await (ui?.win ? dialog.showOpenDialog(ui.win, { title, properties }) : dialog.showOpenDialog({ title, properties }))
+  // A native dialog can keep this process from pinging (a desktop's file chooser stalls its timers): the engine, which
+  // closes itself when pings stop, is asked to wait for as long as the dialog stays open.
+  rpc?.request('ping', { hold: 600000 }).catch(() => {})
+  const r = await (ui?.win ? dialog.showOpenDialog(ui.win, { title, properties }) : dialog.showOpenDialog({ title, properties })).finally(() => { rpc?.request('ping', { hold: 0 }).catch(() => {}) })
   if (r.canceled || !r.filePaths[0]) throw Object.assign(new Error('nothing picked'), { code: 'CANCELLED' })
   return r.filePaths
 }

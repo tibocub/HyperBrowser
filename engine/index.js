@@ -86,6 +86,7 @@ export function start (ipc) {
   /** @type {ReturnType<typeof setInterval> | null} */
   let timer = null
   let last = Date.now()
+  let holdUntil = 0 // the shell asked for patience: it can't ping while a native dialog is open
   /** @type {Promise<void> | null} */
   let closing = null
   let nextSub = 1
@@ -132,7 +133,7 @@ export function start (ipc) {
   /** @param {string} method @param {Params} p */
   async function handle (method, p) {
     if (method === 'init') return init(p)
-    if (method === 'ping') return true
+    if (method === 'ping') { holdUntil = typeof p?.hold === 'number' && p.hold > 0 ? Date.now() + Math.min(p.hold, 600000) : 0; return true }
     if (method === 'close') {
       await shutdown('close')
       return true
@@ -252,7 +253,7 @@ export function start (ipc) {
     filer = files({ sfs, dir, seed: (method, p) => seeds.call(method, p) })
     await filer.start()
     if (heartbeat) {
-      timer = setInterval(() => { if (Date.now() - last > 3 * heartbeat) shutdown('heartbeat') }, heartbeat)
+      timer = setInterval(() => { if (Date.now() > holdUntil && Date.now() - last > 3 * heartbeat) shutdown('heartbeat') }, heartbeat)
     }
     return { identity: sfs.hg.identity.publicKey, version: VERSION }
   }

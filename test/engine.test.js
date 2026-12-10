@@ -57,6 +57,15 @@ test('pings keep it running', async (t) => {
   t.is(await within(e.engine.closed, 10, 'running'), 'running')
 })
 
+test('a hold keeps it running without pings, until it is lifted', async (t) => {
+  const e = await engine(t, { heartbeat: 200 })
+  await e.rpc.request('ping', { hold: 60000 })
+  await sleep(1500) // past 3 periods
+  t.is(await within(e.engine.closed, 10, 'running'), 'running')
+  await e.rpc.request('ping', { hold: 0 })
+  t.is(await within(e.engine.closed, 5000, 'still running'), 'heartbeat')
+})
+
 test('close: replies, then the engine ends', async (t) => {
   const dir = tmpDir(t, 'hb')
   const e = await engine(t, { dir })
