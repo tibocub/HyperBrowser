@@ -12,6 +12,13 @@ import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import android.provider.Settings
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import org.json.JSONArray
 import android.graphics.Color
 import android.util.Log
 import android.view.Gravity
@@ -32,6 +39,7 @@ import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.util.concurrent.CompletableFuture
@@ -42,6 +50,7 @@ import java.util.concurrent.atomic.AtomicInteger
 private const val SHELL = "https://shell.hyperscape.invalid"
 private const val CSP = "default-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' data: blob:"
 private const val PICK = 7 // request code of the file picker
+private const val PICK_PATHS = 8 // the Files app's folder or files picker (real paths)
 
 class MainActivity : Activity() {
   private lateinit var root: FrameLayout
@@ -112,7 +121,7 @@ class MainActivity : Activity() {
   }
 
   private fun startUi() {
-    ui = lockedWebView(this, SHELL, { url ->
+    ui = lockedWebView(this, SHELL, { url, _ ->
       val path = url.path!!.removePrefix("/").ifEmpty { "index.html" }
       val type = when (path.substringAfterLast('.')) {
         "html" -> "text/html"; "js" -> "text/javascript"; "css" -> "text/css"; "png" -> "image/png"; "woff2" -> "font/woff2"
@@ -136,6 +145,7 @@ class MainActivity : Activity() {
   // A site's file input: the system picker, then what was chosen (or nothing) back to the page.
   private var chosen: ValueCallback<Array<Uri>>? = null
   override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+    if (request == PICK_PATHS) return pickedPaths(result, data)
     if (request != PICK) return super.onActivityResult(request, result, data)
     val uris = if (result != RESULT_OK || data == null) null
       else data.clipData?.let { c -> Array(c.itemCount) { c.getItemAt(it).uri } } ?: data.data?.let { arrayOf(it) }
@@ -148,9 +158,113 @@ class MainActivity : Activity() {
     startActivityForResult(intent, PICK)
   }
 
+
+  // ---- the Files app's pickers and apps. The engine works on real paths, so a picked file or folder has to be one:
+  // "all files" access lets it read and write them, and the system picker's answer is turned back into a path.
+  private var picking: Pair<Int, String>? = null
+
+  private fun nativeReply(id: Int, result: Any?, error: String? = null) {
+    val m = JSONObject().put("t", "nativeReply").put("id", id)
+    if (error != null) m.put("error", error) else m.put("result", result)
+    host.send(m)
+  }
+
+  private fun storageOpen(): Boolean =
+    if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+    else checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+  private fun askStorage() {
+    AlertDialog.Builder(this).setTitle("Allow access to files?")
+      .setMessage("To sync a folder or add files in place, Hyperscape works on your files directly, not on copies. Allow it in the next screen, then try again.")
+      .setPositiveButton("Continue") { _, _ ->
+        if (Build.VERSION.SDK_INT >= 30) startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+        else requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 2)
+      }
+      .setNegativeButton("Not now", null).show()
+  }
+
+  private fun native(m: JSONObject) {
+    val id = m.getInt("id")
+    try {
+      when (m.getString("op")) {
+        "pick" -> {
+          if (!storageOpen()) { askStorage(); return nativeReply(id, null, "Allow Hyperscape to access files, then try again.") }
+          picking?.let { nativeReply(it.first, null, "cancelled") }
+          picking = id to m.getString("kind")
+          val intent = if (m.getString("kind") == "folder") Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            else Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+          startActivityForResult(intent, PICK_PATHS)
+        }
+        "open" -> {
+          val file = File(m.getString("path"))
+          val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+          val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
+          startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), file.name))
+          nativeReply(id, true)
+        }
+        "show" -> {
+          val dir = File(m.getString("path")).parentFile
+          val root = Environment.getExternalStorageDirectory().path
+          val shown = dir != null && dir.path.startsWith(root) && try {
+            val rel = dir.path.removePrefix(root).trim('/')
+            val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
+            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+          } catch (e: Exception) { false }
+          if (!shown) Toast.makeText(this, "It is in ${dir?.path ?: m.getString("path")}", Toast.LENGTH_LONG).show()
+          nativeReply(id, true)
+        }
+        else -> nativeReply(id, null, "not supported")
+      }
+    } catch (e: Exception) {
+      nativeReply(id, null, if (e is android.content.ActivityNotFoundException) "No app on this phone opens that kind of file." else e.message ?: "failed")
+    }
+  }
+
+  private fun pickedPaths(result: Int, data: Intent?) {
+    val (id, kind) = picking ?: return
+    picking = null
+    if (result != RESULT_OK || data == null) return nativeReply(id, null, "cancelled")
+    val uris = data.clipData?.let { c -> List(c.itemCount) { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
+    Thread {
+      try {
+        val paths = JSONArray()
+        for (uri in uris) paths.put(pathOf(uri, kind == "folder") ?: if (kind == "folder") throw Exception("That folder is not in the phone's storage: choose one in Internal storage or on an SD card.") else copyOf(uri))
+        nativeReply(id, paths)
+      } catch (e: Exception) { nativeReply(id, null, e.message ?: "failed") }
+    }.start()
+  }
+
+  // The path a picker's answer stands for, when it stands for one on this phone's storage.
+  private fun pathOf(uri: Uri, tree: Boolean): String? {
+    val id = try { if (tree) DocumentsContract.getTreeDocumentId(uri) else DocumentsContract.getDocumentId(uri) } catch (e: Exception) { return null }
+    when (uri.authority) {
+      "com.android.externalstorage.documents" -> {
+        val volume = id.substringBefore(':')
+        val rel = id.substringAfter(':', "")
+        val base = if (volume == "primary") Environment.getExternalStorageDirectory().path else "/storage/$volume"
+        return if (rel.isEmpty()) base else "$base/$rel"
+      }
+      "com.android.providers.downloads.documents" -> if (id.startsWith("raw:")) return id.removePrefix("raw:")
+    }
+    if (!tree) contentResolver.query(uri, arrayOf("_data"), null, null, null)?.use { c ->
+      if (c.moveToFirst()) c.getString(0)?.let { if (File(it).isFile) return it }
+    }
+    return null
+  }
+
+  // A file from a provider with no path (a cloud drive, say): a copy in the app's own folder, added from there.
+  private fun copyOf(uri: Uri): String {
+    val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "file"
+    val dir = File(filesDir, "picked/" + System.nanoTime()).also { it.mkdirs() }
+    val file = File(dir, name.replace('/', '_'))
+    contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } ?: throw Exception("Could not read $name")
+    return file.path
+  }
+
   private fun createSite(tab: Int, key: String, dynamic: Boolean, query: String, controls: JSONObject?) {
     val origin = "https://$key.hyper"
-    val view = lockedWebView(this, origin, { url -> serveSite(key, url) }, ::choose) { loading -> nav(tab, loading) }
+    val view = lockedWebView(this, origin, { url, headers -> serveSite(key, url, headers) }, ::choose) { loading -> nav(tab, loading) }
     val site = Site(view)
     site.game = controls != null
     sites[tab] = site
@@ -175,17 +289,24 @@ class MainActivity : Activity() {
   }
 
   // On a WebView thread: ask the worklet, wait for it.
-  private fun serveSite(key: String, url: Uri): WebResourceResponse {
+  private fun serveSite(key: String, url: Uri, request: Map<String, String>): WebResourceResponse {
     val id = nextId.getAndIncrement()
     val answer = CompletableFuture<JSONObject>()
     serving[id] = answer
-    runOnUiThread { host.send(JSONObject().put("t", "serve").put("id", id).put("key", key).put("path", url.path ?: "/")) }
+    val ask = JSONObject().put("t", "serve").put("id", id).put("key", key).put("path", url.path ?: "/")
+    request.entries.firstOrNull { it.key.equals("Range", true) }?.let { ask.put("range", it.value) } // a player's seek
+    runOnUiThread { host.send(ask) }
     val m = try { answer.get(60, TimeUnit.SECONDS) } catch (e: Exception) { return refused(503) } finally { serving.remove(id) }
-    if (m.getInt("status") != 200) return refused(m.getInt("status"))
+    val status = m.getInt("status")
+    // a viewed file (a partial answer, its own headers) or a page of the site
+    val extra = HashMap<String, String>()
+    m.optJSONObject("headers")?.let { h -> h.keys().forEach { k -> extra[k] = h.getString(k) } }
+    if (!m.has("file")) return if (status == 416) response(416, "text/plain", ByteArrayInputStream(ByteArray(0)), extra) else refused(status)
+    if (status != 200 && status != 206) return refused(status)
     val file = File(m.getString("file"))
     val body = FileInputStream(file)
     file.delete() // the open stream keeps it
-    return response(200, m.getString("type"), body, mapOf(
+    return response(status, m.getString("type"), body, extra + mapOf(
       "Content-Security-Policy" to CSP,
       "Cross-Origin-Opener-Policy" to "same-origin",
       "Cross-Origin-Embedder-Policy" to "require-corp"))
@@ -283,6 +404,7 @@ class MainActivity : Activity() {
           .show()
       }
       "say" -> AlertDialog.Builder(this).setTitle(m.getString("title")).setMessage(m.getString("detail")).setPositiveButton("OK", null).show()
+      "native" -> native(m)
       "install" -> install(File(m.getString("file")))
     }
   }

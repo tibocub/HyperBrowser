@@ -17,7 +17,7 @@ import java.io.ByteArrayInputStream
 import java.io.InputStream
 
 fun response(status: Int, type: String, body: InputStream, headers: Map<String, String> = emptyMap()): WebResourceResponse {
-  val reason = mapOf(200 to "OK", 403 to "Forbidden", 404 to "Not Found", 503 to "Unavailable")[status] ?: "Error"
+  val reason = mapOf(200 to "OK", 206 to "Partial Content", 403 to "Forbidden", 404 to "Not Found", 416 to "Range Not Satisfiable", 503 to "Unavailable")[status] ?: "Error"
   val charset = if (type.startsWith("text/") || type == "application/json") "utf-8" else null
   return WebResourceResponse(type, charset, status, reason, headers + ("Cache-Control" to "no-store"), body)
 }
@@ -26,7 +26,7 @@ fun refused(status: Int = 403) = response(status, "text/plain", ByteArrayInputSt
 
 // A WebView that shows one origin only. `serve` runs on a WebView thread and may block.
 @SuppressLint("SetJavaScriptEnabled")
-fun lockedWebView(context: Context, origin: String, serve: (Uri) -> WebResourceResponse, pick: ((Intent, ValueCallback<Array<Uri>>) -> Unit)? = null, loading: (Boolean) -> Unit): WebView {
+fun lockedWebView(context: Context, origin: String, serve: (Uri, Map<String, String>) -> WebResourceResponse, pick: ((Intent, ValueCallback<Array<Uri>>) -> Unit)? = null, loading: (Boolean) -> Unit): WebView {
   val view = WebView(context)
   view.settings.apply {
     javaScriptEnabled = true
@@ -44,7 +44,7 @@ fun lockedWebView(context: Context, origin: String, serve: (Uri) -> WebResourceR
     // Everything the page asks for comes here, and nothing goes to the network.
     override fun shouldInterceptRequest(v: WebView, request: WebResourceRequest): WebResourceResponse {
       val url = request.url
-      return if ("${url.scheme}://${url.host}" == origin) serve(url) else refused()
+      return if ("${url.scheme}://${url.host}" == origin) serve(url, request.requestHeaders) else refused()
     }
     override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean =
       "${request.url.scheme}://${request.url.host}" != origin

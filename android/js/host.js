@@ -9,6 +9,9 @@ import { parseAddress, upsert, shortKey, nameError } from '../../shell/model.js'
 import { createBridge } from '../../shell/bridge.js'
 import { createOps } from '../../shell/ops.js'
 import { createDesktop } from '../../shell/desktop.js'
+import { createGrants, VIEW, parseRange } from '../../shell/grants.js'
+import crypto from 'hypercore-crypto'
+import b4a from 'b4a'
 
 const [filesDir, cacheDir, version, deviceName, bootstrap] = Bare.argv
 const preset = JSON.parse(Bare.argv[5])
@@ -276,26 +279,48 @@ function onEvent (event, d) {
   core.route(event, d)
 }
 
-const HOOKS = {
-  before: async (m) => {
+// ---- the phone's own pickers and apps (Kotlin): paths are real ones, which all-files access lets the engine use
+const natives = new Map()
+let nextNative = 1
+function native (op, args = {}) {
+  const id = nextNative++
+  out({ t: 'native', id, op, ...args })
+  return new Promise((resolve, reject) => natives.set(id, { resolve, reject }))
+}
+const cancelled = () => Object.assign(new Error('nothing picked'), { code: 'CANCELLED' })
+const picked = (kind) => native('pick', { kind }).catch((err) => { throw err.message === 'cancelled' ? cancelled() : err })
+
+// what a page may show: an address in its own site (served below), never a path
+const grants = new Map()
+const grantsOf = (key) => grants.get(key) ?? grants.set(key, createGrants(() => b4a.toString(crypto.randomBytes(16), 'hex'))).get(key)
+
+const hooksFor = (tab) => ({
+  before: async (m, params) => {
     const name = String(m.method || '')
-    if (name === 'projects.openFolder' || name === 'files.drop') throw LATER('Folders')
+    if (name === 'projects.openFolder') params.args = [(await picked('folder'))[0]] // never a page's path
+    if (name === 'files.drop') throw LATER('Dropping files')
     if (name === 'projects.closePreview') return { value: false }
   },
   files: {
-    pickFiles: () => Promise.reject(LATER('Adding files')),
-    pickFolder: () => Promise.reject(LATER('Folders')),
-    openPath: async () => 'not on Android yet',
-    showItemInFolder: () => {},
-    grantStream: () => null,
-    grant: () => null
+    pickFiles: () => picked('files'),
+    pickFolder: async () => (await picked('folder'))[0],
+    openPath: (file) => native('open', { path: file }).then(() => '', (err) => err.message),
+    showItemInFolder: (file) => { native('show', { path: file }).catch(() => {}) },
+    grantStream: (token, name, size) => {
+      const g = grantsOf(tab.key).grantSource({ size, read: (offset, length) => rpc.request('site.call', { key: tab.key, sub: null, instance: null, method: 'files.readStream', args: [token, offset, length] }) }, name)
+      return g && { url: 'https://' + tab.key + '.hyper' + VIEW + g.token, type: g.type }
+    },
+    grant: (file, name) => {
+      const g = grantsOf(tab.key).grant(file, name)
+      return g && { url: 'https://' + tab.key + '.hyper' + VIEW + g.token, type: g.type }
+    }
   }
-}
+})
 
 async function siteCall (tabId, channel, msg) {
   const tab = tabOf(tabId)
   if (!tab?.view) throw Object.assign(new Error('not a site'), { code: 'NOT_ALLOWED' })
-  if (channel === 'site') return core.call(tab, { key: tab.key, sub: msg.sub ?? null, instance: msg.instance ?? null }, msg, HOOKS)
+  if (channel === 'site') return core.call(tab, { key: tab.key, sub: msg.sub ?? null, instance: msg.instance ?? null }, msg, hooksFor(tab))
   if (channel === 'apps' && msg.op === 'installed') return desktop.installed(msg.key)
   if (channel === 'apps' && msg.op === 'install') {
     if (!msg.activated || !KEY.test(msg.key)) return false
@@ -316,7 +341,8 @@ async function siteCall (tabId, channel, msg) {
 }
 
 // A site's file, handed to the WebView as a file in the cache: no bytes through the pipe.
-async function serve (id, key, p) {
+async function serve (id, key, p, range) {
+  if (p.startsWith(VIEW)) return serveView(id, key, p.slice(VIEW.length), range)
   try {
     const r = await rpc.request('site.read', { key, path: p })
     const name = path.join(serveDir, String(id))
@@ -327,6 +353,49 @@ async function serve (id, key, p) {
   }
 }
 
+// What the viewer shows (a picture, a sound, a video, a PDF): a file or a transfer still going, by the token the page was
+// given. Players ask by byte range: each answer is at most CHUNK long (a partial answer is allowed), so a seek costs one.
+const CHUNK = 4 * 1024 * 1024
+async function serveView (id, key, token, range) {
+  try {
+    const grant = grantsOf(key).get(token)
+    if (!grant) return out({ t: 'served', id, status: 404 })
+    const size = grant.source ? grant.source.size : fs.statSync(grant.file).size
+    const r = parseRange(range, size)
+    const headers = { 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff' }
+    if (grant.type === 'image/svg+xml') headers['content-security-policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'"
+    if (r === 'unsatisfiable') return out({ t: 'served', id, status: 416, type: grant.type, headers: { ...headers, 'content-range': `bytes */${size}` } })
+    const start = r === 'whole' ? 0 : r.start
+    const end = r === 'whole' ? size - 1 : Math.min(r.end, start + CHUNK - 1)
+    const name = path.join(serveDir, String(id))
+    const bytes = size === 0 ? b4a.alloc(0) : await slice(grant, start, end)
+    fs.writeFileSync(name, bytes)
+    const partial = r !== 'whole'
+    out({ t: 'served', id, status: partial ? 206 : 200, type: grant.type, file: name, headers: partial ? { ...headers, 'content-range': `bytes ${start}-${end}/${size}` } : headers })
+  } catch (err) {
+    out({ t: 'served', id, status: err.code === 'NOT_AVAILABLE' ? 503 : 500 })
+  }
+}
+
+async function slice (grant, start, end) {
+  if (grant.source) {
+    const parts = []
+    for (let at = start; at <= end;) {
+      const bytes = await grant.source.read(at, Math.min(256 * 1024, end - at + 1))
+      if (!bytes.length) throw new Error('the source ended early')
+      parts.push(bytes)
+      at += bytes.length
+    }
+    return b4a.concat(parts)
+  }
+  const fd = fs.openSync(grant.file, 'r')
+  try {
+    const buf = b4a.alloc(end - start + 1)
+    const n = fs.readSync(fd, buf, 0, buf.length, start)
+    return buf.subarray(0, n)
+  } finally { fs.closeSync(fd) }
+}
+
 // ---- Kotlin's messages
 const reply = (id, promise) => promise.then(
   (result) => out({ t: 'reply', id, result: toWire(result ?? null) }),
@@ -335,7 +404,8 @@ const reply = (id, promise) => promise.then(
 function heard (m) {
   if (m.t === 'ui') return reply(m.id, ui(m.op, m.args || {}))
   if (m.t === 'site') return reply(m.id, siteCall(m.tab, m.channel, fromWire(m.msg)))
-  if (m.t === 'serve') return serve(m.id, m.key, m.path)
+  if (m.t === 'serve') return serve(m.id, m.key, m.path, m.range)
+  if (m.t === 'nativeReply') { const n = natives.get(m.id); natives.delete(m.id); return m.error === undefined ? n?.resolve(m.result) : n?.reject(new Error(m.error)) }
   if (m.t === 'answer') { questions.get(m.id)?.(m.yes === true); return questions.delete(m.id) }
   if (m.t === 'nav') { const t = tabOf(m.tab); if (t) { Object.assign(t, { canBack: m.canBack, canForward: m.canForward, loading: m.loading }); push() } return }
   if (m.t === 'update') { update = { version: m.version, file: m.file }; return push() }
