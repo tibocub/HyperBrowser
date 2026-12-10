@@ -3,7 +3,9 @@ import { app, BaseWindow, WebContentsView, ipcMain, Menu, nativeTheme, nativeIma
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { parseAddress, nameError, shortKey, upsert, move, reorder, remove, checkShare, gb, joinError, inviteRows, invitedLine, storageText, totalText } from './model.js'
+import { parseAddress, nameError, shortKey, upsert, remove, joinError } from './model.js'
+import { createOps } from './ops.js'
+import { createDesktop } from './desktop.js'
 import { startTray, hasTray } from './tray.js'
 import { trackPixel } from './pixel.cjs'
 
@@ -77,7 +79,6 @@ const THEMES = new Set(['system', 'light', 'dark'])
 const ACCENTS = new Set(['#1f4fd1', '#c2410c', '#0b7a52'])
 const DEV = !app.isPackaged
 const NOTICE = 'Hyperscape keeps running in the tray to host your sites; turn this off in Hyperscape ▾'
-const CIRCLES = new Set(['circles.list', 'circles.members', 'circles.invite', 'circles.rename', 'circles.setRole', 'circles.remove', 'circles.leave', 'holding.get', 'holding.set'])
 
 // Sent to the frame as SVG paths (one 1×1 run a row), so they keep currentColor.
 export function readGlyphs (dir = path.join(HERE, 'icons')) {
@@ -482,27 +483,13 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
   /** @param {string} text */
   async function openLink (text) {
     const say = (/** @type {string} */ message, type = 'info') => dialog.showMessageBox(win, { type: /** @type {'info' | 'warning'} */ (type), message })
-    try {
-      /** @type {{ kind: string, payload: string }} */
-      const link = await rpc.request('links.parse', { text })
-      if (link.kind === 'open') {
-        if (link.payload.startsWith('swarmwire://')) return void say('This is a file link: open the Files app and add it there.')
-        return void openKey(link.payload)
-      }
-      if (link.kind === 'device') {
-        show()
-        return pair({ event: 'join', code: text.trim() })
-      }
-      if (link.kind === 'contact') {
-        await rpc.request('contacts.add', { link: text })
-        return void say('Contact request sent: they appear in Contacts once they accept.')
-      }
-      const r = await joinCircle(text, null, { pasted: true })
-      if (!r.joined) say(r.error || 'This invite is not for a circle: paste it in the join form of the app it is for (forum, Files…).', 'warning')
-      else say('You joined "' + r.name + '".')
-    } catch (e) {
-      say(/** @type {Thrown} */ (e).message, 'warning')
+    const r = await ops.link(text)
+    if ('open' in r) return void openKey(r.open)
+    if ('pair' in r) {
+      show()
+      return pair({ event: 'join', code: r.pair })
     }
+    say(r.say, r.warn ? 'warning' : 'info')
   }
 
   /** @param {string} name @param {string} query */
@@ -624,96 +611,35 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
   }
   const timer = setInterval(poll, POLL)
 
-  // `kept` means the engine confirmed it, so a site that couldn't be reached is tried again at the next launch.
-  /** @param {string} key @param {boolean} on */
-  function keepSite (key, on) {
-    rpc.request('site.open', { key })
-      .then((/** @type {{ key: string }} */ { key: site }) => rpc.request('site.keep', { key: site, keep: on, timeout: 30000 }).then(() => site).finally(() => rpc.request('site.close', { key: site }).catch(() => {})))
-      .then((site) => {
-        const icon = iconOf(key)
-        if (icon && (icon.kind === 'installed') === on) setIcons(upsert(data.desktop.icons, { id: icon.id, kept: on, site }))
-        heldAt = 0
-        poll()
-      }, (/** @type {Error} */ err) => console.error('could not ' + (on ? 'install ' : 'uninstall ') + key + ':', err.message))
-  }
+  // Installed apps and bookmarks: shell/desktop.js, shared with the phone. `kept` means the engine confirmed it, so a
+  // site that couldn't be reached is tried again at the next launch.
+  const desktop = createDesktop({ rpc: () => rpc, icons: () => data.desktop.icons, change: setIcons, log: (line) => console.error(line), kept: () => { heldAt = 0; poll() } })
+  const keepSite = desktop.keepSite
+  const following = setInterval(desktop.follow, HELD)
 
-  async function follow () {
-    const r = await rpc.request('site.installed').catch(() => null)
-    if (!r) return
-    for (const s of /** @type {Array<{ key: string, title: string }>} */ (r.sites)) {
-      const icon = data.desktop.icons.find((i) => i.key === s.key || i.site === s.key)
-      if (icon?.kind === 'installed') continue
-      setIcons(upsert(data.desktop.icons, { id: icon?.id || s.key, key: s.key, title: icon?.title || s.title || shortKey(s.key), kind: 'installed' }))
-      keepSite(icon?.key || s.key, true)
-    }
-    for (const i of data.desktop.icons) {
-      if (i.kind !== 'installed' || !i.kept || !r.uninstalled.includes(i.site || i.key)) continue
-      setIcons(upsert(data.desktop.icons, { id: i.id, kind: 'bookmark' }))
-      keepSite(/** @type {string} */ (i.key), false) // kept: it has a key
-    }
-  }
-  const following = setInterval(follow, HELD)
+  // The engine-backed ops of the window's page (devices, circles, QR codes): shell/ops.js, shared with the phone.
+  const ops = createOps({
+    rpc: () => rpc,
+    settings: () => data.settings,
+    save,
+    confirm: (message, detail, yes, no) => dialog.showMessageBox(win, { type: 'info', buttons: [yes, no], defaultId: 0, cancelId: 1, message, detail }).then((r) => r.response === 0)
+  })
 
-  /**
-   * @param {string} method
-   * @param {object} [params]
-   * @returns {Promise<{ result?: any, error?: { code: string, message: string } }>} the result is that method's
-   */
-  const engine = (method, params) => rpc.request(method, params).then((result) => ({ result }), (/** @type {Thrown} */ err) => ({ error: { code: err.code || 'ERROR', message: err.message } }))
-
-  async function circleNotice () {
-    if (data.settings.circleNoticed) return true
-    const h = await rpc.request('holding.get').catch(() => ({ bytes: 1e9 }))
-    const r = await dialog.showMessageBox(win, {
-      type: 'info', buttons: ['OK', 'Not now'], defaultId: 0, cancelId: 1, message: 'Keep copies for your circle?',
-      detail: `Your computer will keep copies of your circle's conversations and boards (up to ${gb(h.bytes)}), so they stay reachable while their people are offline. It can't read private ones. Holders see how many spaces each member has, their sizes, when they change, and your IP address. Members see each computer's share and how much it holds.`
-    })
-    if (r.response !== 0) return false
-    data.settings.circleNoticed = true
-    save()
-    return true
-  }
-
-  // The name comes from the page, so the question says so. A pasted link needs no question: pasting was the yes.
-  /** @param {string} link @param {string | null} name the page's word for it @param {{ pasted?: boolean }} [opts] */
-  async function joinCircle (link, name, { pasted = false } = {}) {
-    if (!pasted) show()
+  // The name comes from the page, so the question says so.
+  /** @param {string} link @param {string | null} name the page's word for it */
+  async function joinCircle (link, name) {
+    show()
     const named = name ? `"${name.slice(0, 64)}"` : 'this circle'
     const first = !data.settings.circleNoticed
-    if (first ? !(await circleNotice()) : !pasted && (await dialog.showMessageBox(win, { type: 'question', buttons: ['Join', 'Cancel'], defaultId: 0, cancelId: 1, message: `Join ${named}?`, detail: 'Your computer will keep copies of its people\'s conversations and boards. The name comes from the invite: you see the real one once in.' })).response !== 0) return { joined: false }
+    if (first ? !(await ops.circleNotice()) : (await dialog.showMessageBox(win, { type: 'question', buttons: ['Join', 'Cancel'], defaultId: 0, cancelId: 1, message: `Join ${named}?`, detail: 'Your computer will keep copies of its people\'s conversations and boards. The name comes from the invite: you see the real one once in.' })).response !== 0) return { joined: false }
     try {
       const c = await rpc.request('circles.join', { link })
-      if (!pasted && !fwc.isDestroyed()) fwc.send('frame-circles', { open: true, note: `You joined "${c.name}".` })
+      if (!fwc.isDestroyed()) fwc.send('frame-circles', { open: true, note: `You joined "${c.name}".` })
       return { joined: true, name: c.name }
     } catch (e) {
-      const err = /** @type {Thrown} */ (e)
-      if (pasted) return { joined: false, error: joinError(err) }
-      await dialog.showMessageBox(win, { type: 'warning', message: 'Could not join', detail: joinError(err) })
+      await dialog.showMessageBox(win, { type: 'warning', message: 'Could not join', detail: joinError(/** @type {Thrown} */ (e)) })
       return { joined: false }
     }
-  }
-
-  /** @param {string} key */
-  async function invitees (key) {
-    const [friends, members] = await Promise.all([rpc.request('contacts.list'), rpc.request('circles.members', { key })])
-    return inviteRows(friends, members)
-  }
-  // One at a time: each makes an invite in the circle.
-  /** @param {string} key @param {unknown} friends the frame's */
-  async function inviteContacts (key, friends) {
-    /** @type {Array<{ name: string, error?: string }>} */
-    const results = []
-    for (const f of Array.isArray(friends) ? friends : []) {
-      const error = await rpc.request('contacts.inviteToCircle', { identity: f.identity, circle: key }).then(() => undefined, (/** @type {Error} */ err) => err.message)
-      results.push({ name: String(f.name), error })
-    }
-    return invitedLine(results)
-  }
-
-  /** @param {unknown} name */
-  async function createCircle (name) {
-    if (!(await circleNotice())) return { result: null }
-    return engine('circles.create', { name })
   }
 
   /** @param {Icon[]} icons */
@@ -740,31 +666,13 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
       case 'reload': tab.wc?.reload(); return { result: true }
       case 'bookmark': {
         if (!tab.key || tab.status !== 'ready') return { result: false }
-        const icon = iconOf(tab.key)
-        if (icon?.kind === 'installed') return { result: false } // ☆ never removes an installed site
-        setIcons(icon ? remove(data.desktop.icons, icon.id) : upsert(data.desktop.icons, { id: tab.key, key: tab.key, title: tab.title, icon: tab.icon || null, kind: 'bookmark' }))
-        return { result: !icon }
+        return { result: desktop.bookmark({ key: tab.key, title: tab.title, icon: tab.icon }) }
       }
       case 'icon.open': {
         const icon = data.desktop.icons.find((i) => i.id === a.id)
         if (!icon) return { error: { code: 'NOT_FOUND', message: 'no such icon' } }
         if (!icon.key) return { error: { code: 'NOT_PUBLISHED', message: icon.title + ' is not published yet.' } }
         return openKey(icon.key)
-      }
-      case 'icon.move': setIcons(move(data.desktop.icons, a.id, a.col, a.row)); return { result: true }
-      case 'icon.reorder': setIcons(reorder(data.desktop.icons, a.id, typeof a.before === 'string' ? a.before : null)); return { result: true }
-      case 'icon.kind': {
-        const icon = data.desktop.icons.find((i) => i.id === a.id)
-        if (!KINDS.has(a.kind) || !icon) return { error: { code: 'INVALID_PARAMS', message: 'installed or bookmark' } }
-        setIcons(upsert(data.desktop.icons, { id: a.id, kind: a.kind }))
-        if (icon.key && icon.kind !== a.kind) keepSite(icon.key, a.kind === 'installed')
-        return { result: true }
-      }
-      case 'icon.remove': {
-        const icon = data.desktop.icons.find((i) => i.id === a.id)
-        setIcons(remove(data.desktop.icons, a.id))
-        if (icon?.key && icon.kept) keepSite(icon.key, false)
-        return { result: true }
       }
       case 'settings':
         if (THEMES.has(a.theme)) nativeTheme.themeSource = data.settings.theme = a.theme
@@ -775,23 +683,11 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
         push()
         return { result: true }
       case 'restart': if (restart && update()) restart(); return { result: true }
-      case 'devices': return engine('devices.list')
-      case 'devices.add': return engine('devices.add', { password: a.password || undefined, qr: data.settings.qr })
-      case 'devices.answer': return engine('devices.answer', { id: a.id, allow: a.allow === true })
-      case 'links.qr': return data.settings.qr ? qr(a) : { error: { code: 'QR_OFF', message: 'QR codes are turned off (Configuration → Show QR codes).' } }
-      case 'devices.remove': return engine('devices.remove', { publicKey: a.publicKey, password: a.password || undefined })
-      case 'devices.phrase': return engine('devices.phrase', { password: a.password || undefined })
-      case 'devices.protect': return engine('devices.protect', { password: a.password })
       case 'devices.join':
         if (!join || typeof a.code !== 'string' || !a.code.trim()) return { error: { code: 'INVALID_PARAMS', message: 'Paste the code first.' } }
         join(a.code.trim())
         return { result: true }
       case 'cover': cover = !!a.full; layout(); return { result: true }
-      case 'circles.create': return createCircle(a.name)
-      case 'circles.invitees': return invitees(a.key).then((result) => ({ result }), (/** @type {Thrown} */ err) => ({ error: { code: err.code || 'ERROR', message: err.message } }))
-      case 'circles.inviteContacts': return inviteContacts(a.key, a.friends).then((result) => ({ result }))
-      case 'circles.join': return joinCircle(typeof a.link === 'string' ? a.link.trim() : '', null, { pasted: true }).then((result) => ({ result }))
-      case 'share.check': return rpc.request('holding.get').then((h) => { const r = checkShare(a.text, h); return r.error ? { error: { code: 'INVALID_PARAMS', message: r.error } } : { result: r } }, (/** @type {Thrown} */ err) => ({ error: { code: err.code || 'ERROR', message: err.message } }))
       case 'notify.open': {
         const x = notes.items.find((i) => i.id === a.id)
         if (!x) return { error: { code: 'NOT_FOUND', message: 'no such notification' } }
@@ -829,9 +725,12 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
       case 'identities.open': identities.open(a.id).catch((/** @type {Error} */ err) => console.error('could not switch:', err.message)); return { result: true }
       case 'identities.phrase': return identities.phrase(a.id, a.password || undefined).then((result) => ({ result }), (/** @type {Thrown} */ err) => ({ error: { code: err.code || 'ERROR', message: err.message } }))
       case 'identities.delete': return identities.remove(a.id).then(() => { push(); return { result: true } }, (/** @type {Thrown} */ err) => ({ error: { code: err.code || 'ERROR', message: err.message } }))
-      case 'circles.members': return engine(op, a).then((r) => (r.result ? { result: r.result.map((/** @type {{ share: number | null, used: number | null }} */ m) => ({ ...m, held: storageText(m) })) } : r))
-      case 'circles.list': return engine(op, a).then((r) => (r.result ? { result: r.result.map((/** @type {import('../engine/circles.js').Circle} */ c) => ({ ...c, totalLine: totalText(c.total) })) } : r))
-      default: return CIRCLES.has(op) ? engine(op, a) : { error: { code: 'UNKNOWN_METHOD', message: 'unknown op ' + op } }
+      default:
+        if (desktop.has(op)) {
+          try { return { result: desktop.run(op, a) } } catch (e) { return { error: { code: /** @type {Thrown} */ (e).code || 'ERROR', message: /** @type {Error} */ (e).message } } }
+        }
+        if (!ops.has(op)) return { error: { code: 'UNKNOWN_METHOD', message: 'unknown op ' + op } }
+        return ops.run(op, a).then((result) => ({ result }), (/** @type {Thrown} */ err) => ({ error: { code: err.code || 'ERROR', message: err.message } }))
     }
   }
 
@@ -892,22 +791,11 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
   // an install (or uninstall) the engine never confirmed: again (a site unreachable then, a desktop from an older version)
   for (const i of data.desktop.icons) if (i.key && !!i.kept !== (i.kind === 'installed')) keepSite(i.key, i.kind === 'installed')
   if (open) openKey(open)
-  follow()
+  desktop.follow()
   refresh()
   const side = () => tabOf(current)?.side
   const inspect = () => ({ bars, frame: frame.getBounds(), views: tabs.filter((t) => t.view).map((t) => /** @type {View} */ (t.view).getBounds()),
     wcs: tabs.filter((t) => t.wc).map((t) => /** @type {WebContents} */ (t.wc)), side: side()?.view?.getBounds() || null, handle: side()?.handle || null, sideWc: side()?.wc || null, split: data.settings.split, ready: tabs.filter((t) => t.status === 'ready').length - 1, fwc, tray, notices, settings: data.settings, popups: popupsShown })
-  // The QR code of a link made here from a kind and its payload, or of a text the engine made (a device link).
-  /** @param {Record<string, any>} a @returns {Promise<{ result?: { link: string, svg: string }, error?: { code: string, message: string } }>} */
-  async function qr (a) {
-    try {
-      const link = typeof a.text === 'string' ? a.text : (await rpc.request('links.make', { kind: a.kind, payload: a.payload, qr: true })).link
-      return { result: { link, svg: (await rpc.request('links.qr', { text: link })).svg } }
-    } catch (e) {
-      const err = /** @type {Thrown} */ (e)
-      return { error: { code: err.code || 'ERROR', message: err.message } }
-    }
-  }
   const devices = () => { if (!fwc.isDestroyed()) fwc.send('frame-devices') }
   /** @param {object} d */
   const pair = (d) => { if (!fwc.isDestroyed()) fwc.send('frame-pair', d) }
@@ -920,16 +808,8 @@ export function startFrame ({ rpc, openSite, readIcon, identity, note = null, fi
     for (const t of tabs.slice(1)) closeTab(t.id)
     setIcons(data.desktop.icons.map((i) => ({ ...i, kept: false })))
     for (const i of data.desktop.icons) if (i.key && i.kind === 'installed') keepSite(i.key, true)
-    follow()
+    desktop.follow()
   }
-  /** @param {string} key */
-  const installed = (key) => data.desktop.icons.some((i) => (i.key === key || i.site === key) && i.kind === 'installed')
-  /** @param {string} key @param {string} title */
-  function install (key, title) {
-    const icon = iconOf(key)
-    setIcons(upsert(data.desktop.icons, { id: icon?.id || key, key, title: icon?.title || title, kind: 'installed' }))
-    keepSite(key, true)
-  }
-  return { win, inspect, show, devices, pair, i2p: (/** @type {FrameState['i2p']} */ state) => { i2p = state; push() }, circles: circlesChanged, joinCircle, joined: joinedNow, open: openKey, installed, install, notify: (/** @type {Parameters<typeof notify>[0]} */ d) => notify(d).catch(() => {}),
+  return { win, inspect, show, devices, pair, i2p: (/** @type {FrameState['i2p']} */ state) => { i2p = state; push() }, circles: circlesChanged, joinCircle, joined: joinedNow, open: openKey, installed: desktop.installed, install: desktop.install, notify: (/** @type {Parameters<typeof notify>[0]} */ d) => notify(d).catch(() => {}),
     notice: (/** @type {string} */ text) => { if (tray) tray.notice(text); else if (Notification.isSupported()) new Notification({ title: 'Hyperscape', body: text }).show() }, looked: () => looked().catch(() => {}), dock, undock: (/** @type {WebContents} */ wc) => undock(tabs.find((t) => t.wc === wc)) }
 }

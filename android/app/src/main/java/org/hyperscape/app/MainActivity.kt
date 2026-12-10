@@ -184,7 +184,7 @@ class MainActivity : Activity() {
   private fun heard(m: JSONObject) {
     when (m.getString("t")) {
       "log" -> Log.i("Hyperscape", m.getString("line"))
-      "state" -> uiReply?.postMessage(m.toString())
+      "state", "devices", "pair", "circles" -> uiReply?.postMessage(m.toString())
       "layout" -> { current = m.getInt("current"); bars = m.getInt("bars"); cover = m.getBoolean("cover"); layout() }
       "served" -> serving[m.getInt("id")]?.complete(m) ?: run { if (m.has("file")) File(m.getString("file")).delete() }
       "reply" -> {
@@ -211,6 +211,7 @@ class MainActivity : Activity() {
           .setOnCancelListener { answer(false) }
           .show()
       }
+      "say" -> AlertDialog.Builder(this).setTitle(m.getString("title")).setMessage(m.getString("detail")).setPositiveButton("OK", null).show()
       "install" -> install(File(m.getString("file")))
     }
   }

@@ -3,9 +3,11 @@
   const waiting = new Map()
   let next = 1
   let onState = () => {}
+  const listen = { devices () {}, pair () {}, circles () {} }
   __hs.onmessage = (e) => {
     const m = JSON.parse(e.data)
     if (m.t === 'state') return onState(m.state)
+    if (m.t === 'devices' || m.t === 'pair' || m.t === 'circles') return listen[m.t](m.d)
     waiting.get(m.n)?.(m)
     waiting.delete(m.n)
   }
@@ -40,8 +42,14 @@
     },
     onState: (fn) => { onState = fn },
     onFocusAddress () {},
-    onDevices () {},
-    onPair () {},
-    onCircles () {}
+    onDevices: (fn) => { listen.devices = fn },
+    onPair: (fn) => { listen.pair = fn },
+    onCircles: (fn) => { listen.circles = fn }
   }
+  // A phone has no window to close and no tray to stay in
+  addEventListener('DOMContentLoaded', () => {
+    const group = document.querySelector('[data-tray]')?.parentElement
+    if (group) group.style.display = 'none'
+    if (group?.previousElementSibling) group.previousElementSibling.style.display = 'none'
+  })
 })()

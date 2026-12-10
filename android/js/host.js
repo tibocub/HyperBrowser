@@ -5,8 +5,10 @@ import fs from 'fs'
 import path from 'path'
 import { start } from '../../engine/index.js'
 import { connect, pair, toWire, fromWire } from '../../engine/protocol.js'
-import { parseAddress, upsert, remove, move, shortKey, nameError } from '../../shell/model.js'
+import { parseAddress, upsert, shortKey, nameError } from '../../shell/model.js'
 import { createBridge } from '../../shell/bridge.js'
+import { createOps } from '../../shell/ops.js'
+import { createDesktop } from '../../shell/desktop.js'
 
 const [filesDir, cacheDir, version, deviceName, bootstrap] = Bare.argv
 const preset = JSON.parse(Bare.argv[5])
@@ -45,9 +47,12 @@ ready.catch((err) => log('engine init failed: ' + err.stack))
 const file = path.join(filesDir, 'shell.json')
 let saved = null
 try { saved = JSON.parse(fs.readFileSync(file, 'utf-8')) } catch {}
+// v2: before it, the notice about keeping copies for circles was marked seen without being shown
+if (saved?.settings && saved.v !== 2) delete saved.settings.circleNoticed
 const data = {
+  v: 2,
   desktop: { icons: saved?.desktop?.icons || preset.reduce((all, p) => upsert(all, { ...p, id: p.key || p.id }), []) },
-  settings: { theme: 'system', accent: '#1f4fd1', tray: false, qr: true, trayNoticed: true, circleNoticed: true, split: 0.55, ...saved?.settings }
+  settings: { theme: 'system', accent: '#1f4fd1', tray: false, qr: true, trayNoticed: true, circleNoticed: false, split: 0.55, ...saved?.settings }
 }
 function save () {
   fs.writeFileSync(file + '.tmp', JSON.stringify(data))
@@ -97,6 +102,18 @@ async function refresh () {
   if (s) { notes = s; push() }
 }
 const push = () => out({ t: 'state', state: snapshot() })
+// Installed apps and bookmarks: shell/desktop.js, shared with desktop
+const desktop = createDesktop({
+  rpc: () => rpc,
+  icons: () => data.desktop.icons,
+  change: (icons) => { data.desktop.icons = icons; save(); push() },
+  log
+})
+ready.then(() => {
+  for (const i of data.desktop.icons) if (i.key && !!i.kept !== (i.kind === 'installed')) desktop.keepSite(i.key, i.kind === 'installed')
+  desktop.follow()
+}).catch(() => {})
+setInterval(desktop.follow, 60 * 60 * 1000)
 const layout = () => out({ t: 'layout', current, bars, cover })
 
 function select (id) {
@@ -159,7 +176,18 @@ async function openKey (key, query = '', name = null) {
   push()
 }
 
+// Any kind of link, from the address bar: an address opens, a device pairs, the others do what they are for.
+async function openLink (text) {
+  await ready
+  const r = await ops.link(text)
+  if ('open' in r) return openAddress(r.open)
+  if ('pair' in r) out({ t: 'pair', d: { event: 'join', code: r.pair } })
+  else out({ t: 'say', title: r.warn ? 'Hyperscape' : 'Done', detail: r.say })
+  return true
+}
+
 async function openAddress (input) {
+  if (String(input).trim().toLowerCase().startsWith('hyperscape://')) return openLink(String(input))
   const a = parseAddress(input)
   if (a.error) throw new Error(a.error)
   if (a.key) openKey(a.key)
@@ -181,24 +209,17 @@ async function ui (op, a) {
     case 'select': return select(a.id)
     case 'close': return closeTab(a.id)
     case 'back': case 'forward': case 'reload': return out({ t: 'view', cmd: op, tab: current })
-    case 'bookmark': {
-      if (!tab?.key) return false
-      const icon = iconOf(tab.key)
-      data.desktop.icons = icon ? remove(data.desktop.icons, icon.id) : upsert(data.desktop.icons, { id: tab.key, key: tab.key, title: tab.title, icon: tab.icon || null, kind: 'bookmark' })
-      save()
-      return push()
-    }
+    case 'bookmark': return tab?.key && tab.status === 'ready' ? desktop.bookmark({ key: tab.key, title: tab.title, icon: tab.icon }) : false
     case 'icon.open': {
       const icon = data.desktop.icons.find((i) => i.id === a.id)
       if (!icon?.key) throw new Error('Not published yet.')
       openKey(icon.key)
       return true
     }
-    case 'icon.move': data.desktop.icons = move(data.desktop.icons, a.id, a.col, a.row); save(); return push()
-    case 'icon.remove': data.desktop.icons = remove(data.desktop.icons, a.id); save(); return push()
     case 'settings':
       if (['system', 'light', 'dark'].includes(a.theme)) data.settings.theme = a.theme
       if (['#1f4fd1', '#c2410c', '#0b7a52'].includes(a.accent)) data.settings.accent = a.accent
+      if (typeof a.qr === 'boolean') data.settings.qr = a.qr
       save()
       return push()
     case 'restart': if (update) out({ t: 'install', file: update.file }); return true
@@ -218,7 +239,10 @@ async function ui (op, a) {
       return true
     case 'folders.list': return []
     case 'i2p.settings': return null
+    case 'devices.join': throw LATER('Joining another device')
   }
+  if (desktop.has(op)) return desktop.run(op, a)
+  if (ops.has(op)) return ops.run(op, a)
   throw LATER()
 }
 
@@ -232,6 +256,8 @@ function dialog (title, detail, yes = 'Allow', no = 'Refuse') {
   return new Promise((resolve) => questions.set(id, resolve))
 }
 
+const ops = createOps({ rpc: () => rpc, settings: () => data.settings, save, confirm: (message, detail, yes, no) => dialog(message, detail, yes, no) })
+
 const core = createBridge({
   rpc: () => rpc,
   manifestOf: (key) => sites.get(key).manifest,
@@ -244,6 +270,9 @@ const core = createBridge({
 function onEvent (event, d) {
   if (event === 'notify') return looked().then(refresh) // what is on screen is read before it is counted
   if (event === 'engine.error') return log('engine error ' + d.code + ' ' + d.method + ': ' + d.message)
+  if (event === 'devices') return out({ t: 'devices' })
+  if (event === 'devices.pair' || event === 'devices.joining' || event === 'devices.paired') return out({ t: 'pair', d: { event: event.slice('devices.'.length), ...d } })
+  if (event === 'circles') return out({ t: 'circles', d: {} })
   core.route(event, d)
 }
 
@@ -267,7 +296,17 @@ async function siteCall (tabId, channel, msg) {
   const tab = tabOf(tabId)
   if (!tab?.view) throw Object.assign(new Error('not a site'), { code: 'NOT_ALLOWED' })
   if (channel === 'site') return core.call(tab, { key: tab.key, sub: msg.sub ?? null, instance: msg.instance ?? null }, msg, HOOKS)
-  if (channel === 'apps' && msg.op === 'installed') return iconOf(msg.key)?.kind === 'installed'
+  if (channel === 'apps' && msg.op === 'installed') return desktop.installed(msg.key)
+  if (channel === 'apps' && msg.op === 'install') {
+    if (!msg.activated || !KEY.test(msg.key)) return false
+    if (desktop.installed(msg.key)) return true
+    const { manifest, key: real } = await rpc.request('site.open', { key: msg.key }) // its own title, not the page's words
+    rpc.request('site.close', { key: real }).catch(() => {})
+    const from = tab.key && sites.get(tab.key)?.manifest.title
+    if (!(await dialog(`Install "${manifest.title}"?`, `Key ${msg.key.slice(0, 8)}…, from "${from}". Installed, it stays on your desktop, works offline, and your phone serves it to others.`, 'Install', 'Cancel'))) throw Object.assign(new Error('the person said no'), { code: 'NOT_ALLOWED' })
+    desktop.install(msg.key, manifest.title)
+    return true
+  }
   if (channel === 'apps' && msg.op === 'open') {
     if (!msg.activated || !KEY.test(msg.key)) return false
     openKey(msg.key)
