@@ -47,7 +47,7 @@ test('sites/home builds: every page, every link and file resolves', async (t) =>
     }
   }
   t.ok(checked > 20, `${checked} links and files checked`)
-  t.ok(fs.readFileSync(path.join(out, 'style.css'), 'utf-8').includes('fonts/cozette.woff2'), 'the fonts are bundled')
+  t.ok(!fs.existsSync(path.join(out, 'fonts')), "no font files in the site: the shell's are used")
 
   const manifest = JSON.parse(fs.readFileSync(path.join(out, 'site.json'), 'utf-8'))
   t.ok(built.has(manifest.entry), 'the entry page is built')

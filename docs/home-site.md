@@ -16,7 +16,6 @@ first, with `hypermd build`, for both.
 | `index.hmd`, `start.hmd`, `publish.hmd`, `forum.hmd`, `friends.hmd`, `files.hmd`, `news.hmd` | the pages; `::page{order=N}` sets their place in the menu |
 | `_layout.hmd` | the frame around every page: the menu (`::menu`), the page (`::content`), the footer |
 | `style.css` | the look (linked from every page by the builder) |
-| `fonts/` | Cozette (MIT, the same files as the shell's) and IBM Plex Mono, latin (SIL OFL 1.1); licences next to them |
 | `icon.svg` | the 32×32 1-bit icon the desktop shows (`site.json` `icon`) |
 | `site.json` | `entry: index.html`: the built page |
 
