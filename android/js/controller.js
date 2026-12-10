@@ -71,12 +71,12 @@
   css.textContent = `
     #hs-controls { position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; font: 700 16px monospace; }
     #hs-controls.off .hs:not(.fixed), #hs-controls.hidden { display: none; }
-    #hs-controls .hs { position: absolute; box-sizing: border-box; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; color: #000; background: rgba(255,255,255,.35); border: 2px solid rgba(0,0,0,.7); border-radius: 50%; }
+    #hs-controls .hs { position: absolute; box-sizing: border-box; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; color: #000; background: rgba(255,255,255,.35); border: 2px solid rgba(0,0,0,.7); border-radius: 50% !important; }
     #hs-controls .hs.on { background: rgba(0,0,0,.55); color: #fff; }
     #hs-controls .trackball { pointer-events: none; background: rgba(255,255,255,.08); border-style: dashed; border-color: rgba(0,0,0,.35); }
     #hs-controls.edit .trackball { pointer-events: auto; }
-    #hs-controls .knob { position: absolute; width: 36%; height: 36%; border-radius: 50%; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.8); pointer-events: none; }
-    #hs-controls .fixed { width: 44px; height: 44px; top: 8px; font-size: 13px; border-radius: 0; }
+    #hs-controls .knob { position: absolute; width: 36%; height: 36%; border-radius: 50% !important; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.8); pointer-events: none; }
+    #hs-controls .fixed { width: 44px; height: 44px; top: 8px; font-size: 13px; border-radius: 0 !important; }
     #hs-controls.edit .hs:not(.fixed) { outline: 2px dashed #e00; }
     #hs-controls .sel { outline: 3px solid #e00 !important; }
     #hs-controls .panel { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); pointer-events: auto; background: #fff; color: #000; border: 2px solid #000; padding: 8px; display: none; gap: 6px; flex-wrap: wrap; max-width: 70%; font: 14px monospace; }
