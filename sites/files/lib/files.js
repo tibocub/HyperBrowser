@@ -580,6 +580,7 @@ export function createFiles (ctx) {
     const unkeep = await keptAll(list, kept)
     const why = canEdit() ? undefined : noWrite()
     const here = e.holders.some((hd) => hd.path)
+    const synced = e.kind === 'folder' && !many ? (await api.links().catch(() => [])).find((l) => l.space === space.key && l.folder === e.id) : undefined
     popMenu([
       { label: 'Open', disabled: many, run: () => openEntry(e) },
       ...(e.kind === 'file' && viewKind(e.name) && !many ? [{ label: 'Open with the system app', run: () => openSystem(e) }] : []),
@@ -587,6 +588,7 @@ export function createFiles (ctx) {
       { label: list.every((f) => starred.has(f.id)) ? 'Remove star' : 'Star', run: () => star(list) },
       { label: 'Show in folder', disabled: many || e.kind === 'folder' || !here, why: here || many || e.kind === 'folder' ? undefined : 'Not on this device', run: () => reveal(e) },
       { label: many ? `Download ${list.length} items` : 'Download', run: () => download(list) },
+      ...(e.kind === 'folder' && !many ? [{ label: synced ? 'Synced to a folder' : 'Sync to a folder…', disabled: !!synced, why: synced ? synced.path : undefined, run: () => syncFolder(e) }] : []),
       { label: unkeep ? 'Stop keeping on this device' : 'Keep on this device', run: () => keep(list, !unkeep, kept) },
       null,
       { label: 'Rename', disabled: many || !canEdit(), why, run: () => renameDialog(e) },
@@ -680,6 +682,10 @@ export function createFiles (ctx) {
       for (const id of ids) { progress.delete(id); updateBar(id) }
       if (codeOf(err) !== 'CANCELLED') toast(errorText(err), { error: true })
     } finally { downloading = null; drawFoot() }
+  }
+  /** One folder of the space, not all of it, kept in step with a folder of this device (the shell's dialog picks it). @param {Entry} e */
+  async function syncFolder (e) {
+    try { await api.link(space.key, e.id); toast(`Syncing ${e.name} to a folder`); ctx.say(`Syncing ${e.name} to a folder`) } catch (err) { toast(errorText(err), { error: true }) }
   }
   /** @param {Entry} e */
   async function reveal (e) { try { await api.reveal(space.key, e.id) } catch (err) { toast(errorText(err), { error: true }) } }

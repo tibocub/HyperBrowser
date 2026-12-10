@@ -209,11 +209,14 @@ export function createSettings (ctx) {
     const s = ctx.spaces().find((x) => x.key === l.space)
     const rules = h('textarea', { rows: 5, 'aria-label': 'Ignore rules for ' + l.path, spellcheck: false })
     const err = note()
+    // a link of one folder of the space says which: "Studio › Photos"
+    const folderName = h('span', null)
+    if (l.folder !== l.space) ctx.api.get(l.space, l.folder).then((e) => { folderName.textContent = ' › ' + e.name }, () => {})
     const box = h('details', { class: 'rules' }, h('summary', null, 'Ignore rules'), h('p', { class: 'hint' }, 'One pattern per line. # starts a comment, * is within a name, ** any depth, a trailing / only folders. They live in the folder\'s .swarmfsignore file.'), rules, err,
       doButton('Save rules', async () => { await ctx.api.setIgnore(l.path, rules.value); toast('Saved') }, err, { primary: false }))
     box.addEventListener('toggle', async () => { if (box.open && !rules.value) { try { rules.value = await ctx.api.ignore(l.path) } catch (e) { err.textContent = errorText(e) } } })
     return h('div', { class: 'card link' + (l.paused ? ' is-paused' : '') },
-      h('div', { class: 'copy' }, h('span', { class: 'title' }, l.path), h('span', { class: 'meta' }, s ? s.name : l.space)),
+      h('div', { class: 'copy' }, h('span', { class: 'title' }, l.path), h('span', { class: 'meta' }, s ? s.name : l.space, folderName)),
       h('p', { class: 'state ' + (l.paused || l.blocked?.length ? 'warn' : '') }, (l.paused || l.blocked?.length) && icon('warning'), l.paused ? PAUSED[l.paused] + (l.count ? ` (${l.count} files)` : '') : l.blocked?.length ? 'Some changes are blocked, not synced.' : 'In step.'),
       l.blocked?.length ? blockedList(l) : null,
       h('div', { class: 'row-actions' },

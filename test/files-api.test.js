@@ -202,6 +202,24 @@ test('link: the path is the shell\'s; ignore rules only of a linked folder', asy
   t.alike(await a.f('links'), [])
 })
 
+test('link: one folder of a space, not all of it', async (t) => {
+  t.timeout(120000)
+  const a = await filer(t)
+  const s = await a.f('create', 'Partial')
+  const photos = await a.f('mkdir', s.key, s.key, 'Photos')
+  const [kept] = await a.f('drop', s.key, s.key, [write(t, 'readme.txt', 'at the top')])
+  const folder = tmpDir(t, 'photos')
+  fs.writeFileSync(path.join(folder, 'cat.txt'), 'a cat')
+  const l = await a.f('link', s.key, photos.id, folder)
+  t.alike([l.path, l.space, l.folder], [path.resolve(folder), s.key, photos.id])
+  await eventually(async () => (await a.f('list', s.key, photos.id)).items.some((e) => e.name === 'cat.txt'), 20000)
+  t.ok(!(await a.f('list', s.key, s.key)).items.some((e) => e.name === 'cat.txt'), 'the folder\'s files are in that folder, not at the top')
+  t.ok(!fs.existsSync(path.join(folder, 'readme.txt')), "the rest of the space is not placed in the local folder")
+  t.is(await codeOf(a.f('link', s.key, photos.id, tmpDir(t, 'again'))), 'EXISTS', 'a folder is synced to one place')
+  t.ok(kept.id)
+  await a.f('unlink', l.path)
+})
+
 test('two devices as the app uses them: holders shown, rename, role change, pin, bin and restore, the holdings setting', async (t) => {
   t.timeout(240000)
   const net = await bootstrap(t)
