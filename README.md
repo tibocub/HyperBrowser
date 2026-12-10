@@ -97,7 +97,6 @@ code, basically like a visual markdown editor + code-less configurable widgets s
 
 ### Android
 
-- make the tabs' "x" close button much smaller
 - embed a QR code scanner
 - unify the look and feel with the desktop version
 - make a virtual controller so Hyperscape's games (Doom, SM64...) can be played on a smartphone
