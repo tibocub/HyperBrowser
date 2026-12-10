@@ -235,6 +235,11 @@ class MainActivity : Activity() {
       fab = b
     }
     button.text = if (immersive) "\u2715" else "\u26F6"
+    // over a game it is smaller and see-through: it should not hide the page's own controls
+    val size = ((if (immersive) 34 else 44) * density).toInt()
+    (button.layoutParams as FrameLayout.LayoutParams).apply { width = size; height = size }
+    button.textSize = if (immersive) 16f else 22f
+    button.setBackgroundColor(if (immersive) 0x55FFFFFF else 0x99FFFFFF.toInt())
     button.visibility = if (game) View.VISIBLE else View.GONE
     (button.layoutParams as FrameLayout.LayoutParams).topMargin = top + (8 * density).toInt()
     (button.layoutParams as FrameLayout.LayoutParams).marginEnd = (8 * density).toInt()

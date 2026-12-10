@@ -64,6 +64,13 @@
     b.value = on ? 1 : 0
   }
   const mouseButton = (n, on) => target().dispatchEvent(new MouseEvent(on ? 'mousedown' : 'mouseup', { button: n, buttons: on ? 1 << n : 0, bubbles: true, cancelable: true }))
+  // Games turn with mouse movement only while the pointer is locked, which a phone's WebView never grants: the lock is
+  // emulated (for the page and for the library below it, SDL), and the trackball's movement is what the "mouse" does.
+  let lockEl = null
+  const lockChanged = () => document.dispatchEvent(new Event('pointerlockchange'))
+  Object.defineProperty(Document.prototype, 'pointerLockElement', { get: () => lockEl, configurable: true })
+  Element.prototype.requestPointerLock = function () { if (lockEl !== this) { lockEl = this; lockChanged() } return Promise.resolve() }
+  Document.prototype.exitPointerLock = function () { if (lockEl) { lockEl = null; lockChanged() } }
   const look = (dx, dy) => target().dispatchEvent(new MouseEvent('mousemove', { movementX: dx, movementY: dy, bubbles: true }))
 
   // ---- the elements ----------------------------------------------------------------------------------------------
@@ -176,23 +183,62 @@
       if (o.look) { if (mx || my) look(mx * 1.6, my * 1.6) } else if (o.axes) { axis(o.axes[0], b.vx / SPEED); axis(o.axes[1], b.vy / SPEED) } else keysFrom(o.keys, b.on, b.vx / SPEED, b.vy / SPEED, DEAD)
       if (b.fingers.size || b.vx || b.vy) raf = requestAnimationFrame(frame)
     }
-    // Only a touch that lands on the game's canvas, inside the circle, turns it: the page's own buttons and menus
-    // below stay usable, and a plain tap still reaches the game as a click.
+    // Only a touch that lands on the game's canvas turns it: the page's own buttons and menus stay usable. The browser would also turn the touch into a mouse click (a shot, in a shooter) at the end of
+    // every drag, so that is cancelled, and only a short tap in place is sent on as a click.
+    let forwarding = false
     const prev = new Map()
     const ac = new AbortController() // build() starts over: the old listeners go
     teardowns.push(() => ac.abort())
     const on = { capture: true, signal: ac.signal }
-    const inside = (ev) => { const r = node.getBoundingClientRect(); return Math.hypot(ev.clientX - r.left - r.width / 2, ev.clientY - r.top - r.height / 2) < r.width / 2 }
+    // every touch on the canvas is a trackball's, the nearest one's when there are several: a touch the game saw itself
+    // would be a click (a shot), so none should slip past just outside a circle
+    const inside = (ev) => {
+      const at = (t) => Math.hypot(ev.clientX - t.x / 100 * innerWidth, ev.clientY - t.y / 100 * innerHeight)
+      return elements.filter((t) => t.type === 'trackball').every((t) => at(e) <= at(t))
+    }
     document.addEventListener('pointerdown', (ev) => {
       if (editing || !(ev.target instanceof HTMLCanvasElement) || root.classList.contains('off') || root.classList.contains('hidden') || !inside(ev)) return
-      prev.set(ev.pointerId, [ev.clientX, ev.clientY])
+      ev.preventDefault()
+      prev.set(ev.pointerId, [ev.clientX, ev.clientY, ev.clientX, ev.clientY, performance.now(), ev.target])
       b.begin(ev.pointerId)
     }, on)
     document.addEventListener('pointermove', (ev) => {
       const p = prev.get(ev.pointerId)
-      if (p) { b.feed(ev.pointerId, ev.clientX - p[0], ev.clientY - p[1]); prev.set(ev.pointerId, [ev.clientX, ev.clientY]) }
+      if (!p) return
+      b.feed(ev.pointerId, ev.clientX - p[0], ev.clientY - p[1])
+      p[0] = ev.clientX
+      p[1] = ev.clientY
     }, on)
-    const end = (ev) => { if (prev.delete(ev.pointerId)) b.end(ev.pointerId) }
+    const end = (ev) => {
+      const p = prev.get(ev.pointerId)
+      if (!p) return
+      prev.delete(ev.pointerId)
+      b.end(ev.pointerId)
+      if (ev.type === 'pointerup' && Math.hypot(ev.clientX - p[2], ev.clientY - p[3]) < 12 && performance.now() - p[4] < 300) {
+        // as a touch, which is how the game (SDL) gets positions for its menus; marked, so the code below lets it by
+        forwarding = true
+        const pt = new Touch({ identifier: 9999, target: p[5], clientX: ev.clientX, clientY: ev.clientY, pageX: ev.pageX, pageY: ev.pageY, screenX: ev.screenX, screenY: ev.screenY })
+        const init = { bubbles: true, cancelable: true, view: window }
+        p[5].dispatchEvent(new TouchEvent('touchstart', { ...init, touches: [pt], targetTouches: [pt], changedTouches: [pt] }))
+        p[5].dispatchEvent(new TouchEvent('touchend', { ...init, touches: [], targetTouches: [], changedTouches: [pt] }))
+        forwarding = false
+      }
+    }
+    // Games (SDL) also listen to the raw touch events and make a mouse click of each one: a touch this trackball owns is
+    // hidden from them. (On the window, capture phase: this script is the first to listen there, so it runs before the game's own listeners.)
+    const owned = new Set()
+    const live = () => !editing && !root.classList.contains('off') && !root.classList.contains('hidden')
+    const touch = (ev) => {
+      if (forwarding) return
+      const all = [...ev.changedTouches]
+      if (ev.type === 'touchstart') for (const t of all) if (live() && t.target instanceof HTMLCanvasElement && inside(t)) owned.add(t.identifier)
+      if (all.length && all.every((t) => owned.has(t.identifier))) {
+        ev.stopImmediatePropagation()
+        ev.preventDefault()
+      }
+      if (ev.type === 'touchend' || ev.type === 'touchcancel') for (const t of all) owned.delete(t.identifier)
+    }
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(type, touch, { capture: true, passive: false, signal: ac.signal })
     document.addEventListener('pointerup', end, on)
     document.addEventListener('pointercancel', end, on)
     resets.push(() => { b.fingers.clear(); b.vx = b.vy = 0; kick() })

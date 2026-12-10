@@ -56,9 +56,10 @@ sideways, and only while the page shows a canvas) and turns them into what the g
   adds is told right away, 1.5 s later (sooner, SDL has not finished starting and drops it). Games poll once a frame,
   so a button stays down for at least 60 ms.
 - **keys** (`KeyboardEvent`s on the canvas) and **the mouse** (`mousemove` with `movementX/Y`, `mousedown/up`).
-- **a trackball** keeps turning after a flick and slows down (about 380 ms to a third); a touch stops it. It only takes
-  touches that land on the canvas inside its circle, so the page's own buttons and pickers below it still work, and a
-  tap still reaches the game as a click. A button with `drag` also turns a trackball while held (fire and look).
+- **a trackball** keeps turning after a flick and slows down (about 380 ms to a third); a touch stops it. It takes every
+  touch that lands on the canvas (the nearest trackball's, when there are several; the circle only shows roughly where
+  it is) and hides it from the game, which would make a mouse click of it (a shot). The page's own buttons and pickers
+  are not on the canvas, so they still work, and a short tap in place is sent on to the game as a touch, for its menus. A button with `drag` also turns a trackball while held (fire and look).
 
 Players change the layout in game with the `edit` button: drag to move, the panel to resize, rename, remap (keys, pad
 buttons, mouse; a stick or trackball to either pad stick, WASD, arrows or the mouse), remove, add a button or reset.
