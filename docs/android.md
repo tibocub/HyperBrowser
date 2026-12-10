@@ -7,8 +7,19 @@ foreground service that keeps the engine running.
 
 What a page's calls do (the engine's answers, the permission questions, subscriptions, marking a conversation read) is
 `shell/bridge.js`, the same module desktop's `shell/main.js` uses: a fix there fixes both. Each platform passes in what
-differs, in `host.js` the question dialog, how an event reaches a tab and what a folder or file picker answers (nothing yet).
+differs, in `host.js` the question dialog, how an event reaches a tab and what a folder or file picker answers.
 What is still `host.js`'s own copy of desktop's logic: the tabs and the desktop (`frame.js`), the notification list.
+
+## Files and folders
+
+The engine works on real paths, so the app asks for all-files access (`MANAGE_EXTERNAL_STORAGE`; `READ`/`WRITE_EXTERNAL_STORAGE`
+with `requestLegacyExternalStorage` up to Android 10). Not Play-Store compatible; fine for Pear/GitHub. The worklet asks
+Kotlin with `{t:'native', id, op:'pick'|'open'|'show'}` and gets `{t:'nativeReply', id, result|error}`.
+Pickers are the system ones (`ACTION_OPEN_DOCUMENT_TREE` / `ACTION_OPEN_DOCUMENT`) mapped back to paths (`pathOf`); a file
+with no real path is copied to `filesDir/picked/`, a folder without one is an error. Open uses a `FileProvider`
+(`file_paths.xml`; SD-card paths are not covered). Pictures, audio and PDFs are served by `serveView` with byte ranges (4 MiB
+per answer, 206/416). Sync to a folder works on a whole space or on one folder (its menu). Checked on a phone: folder
+upload, viewer, audio seek, open-with; not checked: Download, Show in folder, Android 10, live two-way sync on FUSE storage.
 
 ## Build and run
 
