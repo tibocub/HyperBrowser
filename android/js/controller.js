@@ -1,111 +1,323 @@
-// A game's touch controls, drawn over its page: a stick, a look pad and buttons that press the keys its site.json
-// `controls` names. The page only sees key events, as if from a keyboard. Injected by MainActivity (with
-// `window.__hsControls` set before) into sites that declare controls.
+// A game's touch controls, drawn over its page from the site.json `controls` (see docs/site-api.md): sticks,
+// trackballs and buttons that act as keys, as a virtual gamepad (analog axes and buttons, read through the browser's
+// Gamepad API) or as the mouse. The player can move, resize and remap them; that is kept per site on this phone.
+// Injected by MainActivity into sites that declare controls, with `window.__hsControls` set before.
 (() => {
-  const spec = window.__hsControls
-  if (!spec) return
-  const KEYCODES = { Space: 32, Enter: 13, Escape: 27, Tab: 9, ShiftLeft: 16, ShiftRight: 16, ControlLeft: 17, ControlRight: 17, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }
+  const defaults = window.__hsControls
+  if (!defaults) return
+  const STORE = 'hs-controls'
+  let elements
+  try { elements = JSON.parse(localStorage.getItem(STORE) || 'null')?.elements } catch (e) {}
+  if (!Array.isArray(elements)) elements = JSON.parse(JSON.stringify(defaults.elements))
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ elements })) } catch (e) {} }
+
+  // ---- what the controls produce ---------------------------------------------------------------------------------
+  const KEYCODES = { Space: 32, Enter: 13, Escape: 27, Tab: 9, ShiftLeft: 16, ShiftRight: 16, ControlLeft: 17, ControlRight: 17, AltLeft: 18, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }
   const keyCode = (code) => KEYCODES[code] || (/^Key[A-Z]$/.test(code) ? code.charCodeAt(3) : /^Digit\d$/.test(code) ? code.charCodeAt(5) : 0)
   const keyName = (code) => /^Key[A-Z]$/.test(code) ? code[3].toLowerCase() : /^Digit\d$/.test(code) ? code[5] : code === 'Space' ? ' ' : code.replace(/(Left|Right)$/, '')
-
-  const held = new Map() // code -> how many touches hold it
   const target = () => document.querySelector('canvas') || document.activeElement || document.body
-  function send (type, code) {
+
+  const held = new Map() // key code -> how many controls hold it
+  function key (type, code) {
     const k = keyCode(code)
     target().dispatchEvent(new KeyboardEvent(type, { code, key: keyName(code), keyCode: k, which: k, bubbles: true, cancelable: true }))
   }
-  const press = (code) => { const n = (held.get(code) || 0) + 1; held.set(code, n); if (n === 1) send('keydown', code) }
-  const release = (code) => { const n = (held.get(code) || 0) - 1; if (n > 0) return held.set(code, n); held.delete(code); send('keyup', code) }
+  const press = (code) => { const n = (held.get(code) || 0) + 1; held.set(code, n); if (n === 1) key('keydown', code) }
+  const release = (code) => { const n = (held.get(code) || 0) - 1; if (n > 0) return held.set(code, n); held.delete(code); key('keyup', code) }
 
+  // The virtual gamepad: standard mapping, 4 axes and 17 buttons, always connected and listed after the real ones.
+  const pad = { id: 'Hyperscape touch controller', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), vibrationActuator: null }
+  const realPads = navigator.getGamepads?.bind(navigator)
+  navigator.getGamepads = () => {
+    const out = realPads ? Array.from(realPads()) : []
+    let i = out.findIndex((p) => !p)
+    if (i < 0) i = out.length
+    pad.index = i
+    pad.timestamp = performance.now()
+    out[i] = pad
+    return out
+  }
+  // A page learns of a gamepad from a `gamepadconnected` event, which browsers send on a first button press: the virtual
+  // pad is always there, so each listener the page adds is told about it right away.
+  const addListener = EventTarget.prototype.addEventListener
+  window.addEventListener = function (type, fn, opts) {
+    addListener.call(this, type, fn, opts)
+    if (type !== 'gamepadconnected' || !fn) return
+    setTimeout(() => { // not at once: a library registers its listener while it is still starting up
+      const ev = new Event('gamepadconnected')
+      ev.gamepad = pad
+      try { typeof fn === 'function' ? fn.call(window, ev) : fn.handleEvent(ev) } catch (e) { console.error(e) }
+    }, 1500)
+  }
+  const axis = (n, v) => { pad.axes[n] = Math.max(-1, Math.min(1, v)) }
+  // A game polls the pad once a frame: a quick tap that is over before the next poll would never be seen, so a button
+  // stays down for at least 60 ms.
+  const since = new Map()
+  const padButton = (n, on) => {
+    const b = pad.buttons[n]
+    if (on) since.set(n, performance.now())
+    else if (b.pressed && performance.now() - since.get(n) < 60) {
+      const t = since.get(n)
+      return setTimeout(() => { if (since.get(n) === t) padButton(n, false) }, 60 - (performance.now() - t))
+    }
+    b.pressed = b.touched = on
+    b.value = on ? 1 : 0
+  }
+  const mouseButton = (n, on) => target().dispatchEvent(new MouseEvent(on ? 'mousedown' : 'mouseup', { button: n, buttons: on ? 1 << n : 0, bubbles: true, cancelable: true }))
+  const look = (dx, dy) => target().dispatchEvent(new MouseEvent('mousemove', { movementX: dx, movementY: dy, bubbles: true }))
+
+  // ---- the elements ----------------------------------------------------------------------------------------------
   const css = document.createElement('style')
   css.textContent = `
-    #hs-controls { position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; font: 700 18px monospace; }
-    #hs-controls .hs { position: absolute; box-sizing: border-box; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; color: #000; background: rgba(255,255,255,.35); border: 2px solid rgba(0,0,0,.7); }
+    #hs-controls { position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; font: 700 16px monospace; }
+    #hs-controls.off .hs:not(.fixed), #hs-controls.hidden { display: none; }
+    #hs-controls .hs { position: absolute; box-sizing: border-box; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; color: #000; background: rgba(255,255,255,.35); border: 2px solid rgba(0,0,0,.7); border-radius: 50%; }
     #hs-controls .hs.on { background: rgba(0,0,0,.55); color: #fff; }
-    #hs-controls .hs.round { border-radius: 50%; }
-    #hs-controls .pad { background: transparent; border: 0; }
-    #hs-controls .knob { position: absolute; width: 56px; height: 56px; border-radius: 50%; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.8); pointer-events: none; }
-    #hs-controls.off .hs:not(.toggle) { display: none; }
-    #hs-controls .toggle { top: 8px; right: 64px; width: 40px; height: 40px; font-size: 14px; }
+    #hs-controls .trackball { pointer-events: none; background: rgba(255,255,255,.08); border-style: dashed; border-color: rgba(0,0,0,.35); }
+    #hs-controls.edit .trackball { pointer-events: auto; }
+    #hs-controls .knob { position: absolute; width: 36%; height: 36%; border-radius: 50%; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.8); pointer-events: none; }
+    #hs-controls .fixed { width: 44px; height: 44px; top: 8px; font-size: 13px; border-radius: 0; }
+    #hs-controls.edit .hs:not(.fixed) { outline: 2px dashed #e00; }
+    #hs-controls .sel { outline: 3px solid #e00 !important; }
+    #hs-controls .panel { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); pointer-events: auto; background: #fff; color: #000; border: 2px solid #000; padding: 8px; display: none; gap: 6px; flex-wrap: wrap; max-width: 70%; font: 14px monospace; }
+    #hs-controls.edit .panel { display: flex; }
+    #hs-controls .panel button, #hs-controls .panel select, #hs-controls .panel input { font: inherit; min-height: 36px; }
   `
   document.documentElement.append(css)
-
   const root = document.createElement('div')
   root.id = 'hs-controls'
-  const box = (cls, style, text = '') => {
-    const e = document.createElement('div')
-    e.className = 'hs ' + cls
-    Object.assign(e.style, style)
-    e.textContent = text
-    root.append(e)
-    return e
+  const nodes = new Map() // element id -> its node
+  const balls = new Map() // trackball id -> its motion
+  const resets = [] // what a lost touch leaves behind, undone
+  const teardowns = []
+  let editing = false
+
+  const layout = (e, node) => {
+    const d = e.size / 100 * Math.min(innerWidth, innerHeight)
+    Object.assign(node.style, { width: d + 'px', height: d + 'px', left: e.x / 100 * innerWidth - d / 2 + 'px', top: e.y / 100 * innerHeight - d / 2 + 'px' })
+  }
+  const mk = (tag, props, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el }
+
+  // One touch per pointer id: several controls work at once.
+  function hold (node, down, move, up) {
+    const ids = new Set()
+    node.addEventListener('pointerdown', (ev) => { if (editing) return; ev.preventDefault(); node.setPointerCapture(ev.pointerId); ids.add(ev.pointerId); down(ev) })
+    node.addEventListener('pointermove', (ev) => { if (ids.has(ev.pointerId)) move?.(ev) })
+    const end = (ev) => { if (ids.delete(ev.pointerId)) up(ev) }
+    node.addEventListener('pointerup', end)
+    node.addEventListener('pointercancel', end)
+    resets.push(() => ids.clear())
   }
 
-  // One touch per control: it is held by its pointer id, so several run at once.
-  function hold (el, onDown, onMove, onUp) {
-    el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); onDown(e) })
-    el.addEventListener('pointermove', (e) => { if (el.hasPointerCapture(e.pointerId)) onMove?.(e) })
-    const up = (e) => { if (el.hasPointerCapture(e.pointerId)) { el.releasePointerCapture(e.pointerId); onUp(e) } }
-    el.addEventListener('pointerup', up)
-    el.addEventListener('pointercancel', up)
-  }
-
-  // Four directions from a movement vector; both axes at once make a diagonal.
-  function directions (keys, pressed, dx, dy, dead) {
-    const want = [dy < -dead, dx < -dead, dy > dead, dx > dead]
+  const DEAD = 0.25
+  function keysFrom (keys, on, vx, vy, dead) { // four directions from a vector; both axes make a diagonal
+    const want = [vy < -dead, vx < -dead, vy > dead, vx > dead]
     keys.forEach((code, i) => {
-      if (want[i] && !pressed.has(code)) { pressed.add(code); press(code) } else if (!want[i] && pressed.has(code)) { pressed.delete(code); release(code) }
+      if (want[i] && !on.has(code)) { on.add(code); press(code) } else if (!want[i] && on.has(code)) { on.delete(code); release(code) }
     })
   }
 
-  if (spec.look) { // a drag that starts on the game's canvas turns the camera; the page's own buttons stay usable
-    const pressed = new Set()
-    const drags = new Map() // pointer id -> where it started
-    document.addEventListener('pointerdown', (e) => {
-      if (e.target instanceof HTMLCanvasElement && drags.size === 0) drags.set(e.pointerId, [e.clientX, e.clientY])
-    }, true)
-    document.addEventListener('pointermove', (e) => {
-      const from = drags.get(e.pointerId)
-      if (from) directions(spec.look, pressed, e.clientX - from[0], e.clientY - from[1], 24)
-    }, true)
-    const end = (e) => { if (drags.delete(e.pointerId)) directions(spec.look, pressed, 0, 0, 24) }
-    document.addEventListener('pointerup', end, true)
-    document.addEventListener('pointercancel', end, true)
-  }
-
-  if (spec.stick) {
-    const R = 75
-    const base = box('round', { left: '24px', bottom: '48px', width: 2 * R + 'px', height: 2 * R + 'px' })
-    const knob = document.createElement('div')
-    knob.className = 'knob'
-    base.append(knob)
-    const rest = () => Object.assign(knob.style, { left: R - 28 + 'px', top: R - 28 + 'px' })
-    rest()
-    const pressed = new Set()
-    const move = (e) => {
-      const r = base.getBoundingClientRect()
-      let dx = e.clientX - (r.left + R)
-      let dy = e.clientY - (r.top + R)
-      const len = Math.hypot(dx, dy)
-      if (len > R) { dx *= R / len; dy *= R / len }
-      Object.assign(knob.style, { left: R - 28 + dx + 'px', top: R - 28 + dy + 'px' })
-      directions(spec.stick, pressed, dx, dy, R * 0.3)
+  function stick (e, node) {
+    const knob = mk('div', { className: 'knob' })
+    node.append(knob)
+    const on = new Set()
+    const show = (x, y) => Object.assign(knob.style, { left: 50 + x * 32 - 18 + '%', top: 50 + y * 32 - 18 + '%' })
+    show(0, 0)
+    const set = (vx, vy) => {
+      if (e.output.axes) { axis(e.output.axes[0], vx); axis(e.output.axes[1], vy) } else keysFrom(e.output.keys, on, vx, vy, DEAD)
+      show(vx, vy)
     }
-    hold(base, move, move, () => { directions(spec.stick, pressed, 0, 0, R * 0.3); rest() })
+    const move = (ev) => { // analog: how far from the centre the finger is, up to the edge
+      const r = node.getBoundingClientRect()
+      let vx = (ev.clientX - r.left - r.width / 2) / (r.width * 0.32)
+      let vy = (ev.clientY - r.top - r.height / 2) / (r.width * 0.32)
+      const len = Math.hypot(vx, vy)
+      if (len > 1) { vx /= len; vy /= len }
+      set(vx, vy)
+    }
+    hold(node, move, move, () => set(0, 0))
+    resets.push(() => set(0, 0))
   }
 
-  // Buttons in columns of three from the bottom right, the first one nearest the thumb.
-  const SIZE = 64
-  ;(spec.buttons || []).forEach((b, i) => {
-    const col = Math.floor(i / 3)
-    const row = i % 3
-    const el = box('round', { right: 20 + col * (SIZE + 12) + 'px', bottom: 48 + row * (SIZE + 12) + 'px', width: SIZE + 'px', height: SIZE + 'px' }, b.label)
-    hold(el, () => { el.classList.add('on'); press(b.key) }, null, () => { el.classList.remove('on'); release(b.key) })
-  })
+  // A trackball: the finger drags it, and what it was doing carries on after the finger lifts, slowing down until it
+  // stops; a touch stops it at once.
+  const TAU = 380 // ms for the speed to fall to a third
+  const SPEED = 2.2 // px/ms that is a full stick
+  function trackball (e, node) {
+    const b = { vx: 0, vy: 0, dx: 0, dy: 0, fingers: new Set(), on: new Set() }
+    balls.set(e.id, b)
+    let last = 0
+    let raf = 0
+    const kick = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame) } }
+    b.begin = (id) => { b.fingers.add(id); b.vx = b.vy = 0; kick() }
+    b.feed = (id, dx, dy) => { if (b.fingers.has(id)) { b.dx += dx; b.dy += dy } }
+    b.end = (id) => { b.fingers.delete(id) }
+    const o = e.output
+    function frame (now) {
+      raf = 0
+      const dt = Math.max(1, now - last)
+      last = now
+      let mx
+      let my
+      if (b.fingers.size) {
+        b.vx = b.vx * 0.5 + b.dx / dt * 0.5
+        b.vy = b.vy * 0.5 + b.dy / dt * 0.5
+        mx = b.dx
+        my = b.dy
+      } else {
+        const k = Math.exp(-dt / TAU)
+        b.vx *= k
+        b.vy *= k
+        mx = b.vx * dt
+        my = b.vy * dt
+        if (Math.hypot(b.vx, b.vy) < 0.02) b.vx = b.vy = 0
+      }
+      b.dx = b.dy = 0
+      if (o.look) { if (mx || my) look(mx * 1.6, my * 1.6) } else if (o.axes) { axis(o.axes[0], b.vx / SPEED); axis(o.axes[1], b.vy / SPEED) } else keysFrom(o.keys, b.on, b.vx / SPEED, b.vy / SPEED, DEAD)
+      if (b.fingers.size || b.vx || b.vy) raf = requestAnimationFrame(frame)
+    }
+    // Only a touch that lands on the game's canvas, inside the circle, turns it: the page's own buttons and menus
+    // below stay usable, and a plain tap still reaches the game as a click.
+    const prev = new Map()
+    const ac = new AbortController() // build() starts over: the old listeners go
+    teardowns.push(() => ac.abort())
+    const on = { capture: true, signal: ac.signal }
+    const inside = (ev) => { const r = node.getBoundingClientRect(); return Math.hypot(ev.clientX - r.left - r.width / 2, ev.clientY - r.top - r.height / 2) < r.width / 2 }
+    document.addEventListener('pointerdown', (ev) => {
+      if (editing || !(ev.target instanceof HTMLCanvasElement) || root.classList.contains('off') || root.classList.contains('hidden') || !inside(ev)) return
+      prev.set(ev.pointerId, [ev.clientX, ev.clientY])
+      b.begin(ev.pointerId)
+    }, on)
+    document.addEventListener('pointermove', (ev) => {
+      const p = prev.get(ev.pointerId)
+      if (p) { b.feed(ev.pointerId, ev.clientX - p[0], ev.clientY - p[1]); prev.set(ev.pointerId, [ev.clientX, ev.clientY]) }
+    }, on)
+    const end = (ev) => { if (prev.delete(ev.pointerId)) b.end(ev.pointerId) }
+    document.addEventListener('pointerup', end, on)
+    document.addEventListener('pointercancel', end, on)
+    resets.push(() => { b.fingers.clear(); b.vx = b.vy = 0; kick() })
+  }
 
-  const toggle = box('toggle', {}, 'pad')
-  toggle.addEventListener('click', () => root.classList.toggle('off'))
+  function button (e, node) {
+    node.textContent = e.label
+    const o = e.output
+    const set = (on) => {
+      node.classList.toggle('on', on)
+      if (o.key) (on ? press : release)(o.key)
+      else if (o.button !== undefined) padButton(o.button, on)
+      else mouseButton(o.mouse, on)
+    }
+    const ball = () => e.drag && balls.get(e.drag) // a button that turns a trackball while held: fire and look at once
+    const prev = new Map()
+    hold(node, (ev) => {
+      set(true)
+      if (ball()) { prev.set(ev.pointerId, [ev.clientX, ev.clientY]); ball().begin(ev.pointerId) }
+    }, (ev) => {
+      const p = prev.get(ev.pointerId)
+      if (p && ball()) { ball().feed(ev.pointerId, ev.clientX - p[0], ev.clientY - p[1]); prev.set(ev.pointerId, [ev.clientX, ev.clientY]) }
+    }, (ev) => {
+      set(false)
+      if (prev.delete(ev.pointerId) && ball()) ball().end(ev.pointerId)
+    })
+    resets.push(() => set(false))
+  }
 
-  const mount = () => document.body.append(root)
-  if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount)
+  function build () {
+    for (const n of nodes.values()) n.remove()
+    nodes.clear()
+    balls.clear()
+    resets.length = 0
+    teardowns.splice(0).forEach((f) => f())
+    for (const e of elements.filter((x) => x.type === 'trackball')) mount(e) // first, so buttons can name them
+    for (const e of elements.filter((x) => x.type !== 'trackball')) mount(e)
+    if (chosen) nodes.get(chosen.id)?.classList.add('sel')
+  }
+  function mount (e) {
+    const node = mk('div', { className: 'hs ' + e.type })
+    layout(e, node)
+    root.append(node)
+    nodes.set(e.id, node)
+    ;({ stick, trackball, button })[e.type](e, node)
+    node.addEventListener('pointerdown', (ev) => { if (editing) { ev.preventDefault(); node.setPointerCapture(ev.pointerId); select(e, node, ev) } })
+  }
+
+  // ---- the editor: drag to move, the panel to resize and remap ---------------------------------------------------
+  let chosen = null
+  const panel = mk('div', { className: 'panel' })
+  const KEYS = ['Space', 'Enter', 'Escape', 'Tab', 'ShiftLeft', 'ControlLeft', 'AltLeft', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+    ...Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', (c) => 'Key' + c), ...Array.from('0123456789', (c) => 'Digit' + c)]
+  const PADB = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right']
+  const OUTPUTS = {
+    button: [...KEYS.map((k) => [k, { key: k }]), ...PADB.map((n, i) => ['pad ' + n, { button: i }]), ['mouse left', { mouse: 0 }], ['mouse right', { mouse: 2 }]],
+    stick: [['left stick', { axes: [0, 1] }], ['right stick', { axes: [2, 3] }], ['WASD', { keys: ['KeyW', 'KeyA', 'KeyS', 'KeyD'] }], ['arrows', { keys: ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'] }]]
+  }
+  OUTPUTS.trackball = [...OUTPUTS.stick, ['mouse look', { look: true }]]
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+  function select (e, node, ev) {
+    chosen = e
+    for (const n of nodes.values()) n.classList.toggle('sel', n === node)
+    fill()
+    const from = [ev.clientX, ev.clientY, e.x, e.y]
+    const move = (m) => {
+      e.x = Math.max(0, Math.min(100, from[2] + (m.clientX - from[0]) / innerWidth * 100))
+      e.y = Math.max(0, Math.min(100, from[3] + (m.clientY - from[1]) / innerHeight * 100))
+      layout(e, node)
+    }
+    const up = () => { node.removeEventListener('pointermove', move); node.removeEventListener('pointerup', up); node.removeEventListener('pointercancel', up); save() }
+    node.addEventListener('pointermove', move)
+    node.addEventListener('pointerup', up)
+    node.addEventListener('pointercancel', up)
+  }
+  function fill () {
+    panel.replaceChildren()
+    const act = (text, fn) => mk('button', { textContent: text, onclick: () => { fn(); save(); build(); fill() } })
+    if (chosen) {
+      const e = chosen
+      if (e.type === 'button') panel.append(mk('input', { value: e.label, size: 6, maxLength: 6, oninput: (ev) => { e.label = ev.target.value || '?'; nodes.get(e.id).textContent = e.label; save() } }))
+      panel.append(
+        mk('select', { onchange: (ev) => { e.output = OUTPUTS[e.type][ev.target.value][1]; save(); build() } },
+          ...OUTPUTS[e.type].map(([name, o], i) => mk('option', { value: i, textContent: name, selected: same(o, e.output) }))),
+        mk('input', { type: 'range', min: 4, max: 80, value: e.size, oninput: (ev) => { e.size = +ev.target.value; layout(e, nodes.get(e.id)); save() } }),
+        act('remove', () => { elements = elements.filter((x) => x !== e); chosen = null }))
+    }
+    panel.append(
+      act('+ button', () => { chosen = { id: 'b' + Date.now().toString(36), type: 'button', x: 50, y: 50, size: 15, label: '?', output: { key: 'Space' } }; elements.push(chosen) }),
+      act('reset', () => { elements = JSON.parse(JSON.stringify(defaults.elements)); chosen = null }),
+      mk('button', { textContent: 'done', onclick: () => edit(false) }))
+  }
+  function edit (on) {
+    editing = on
+    root.classList.toggle('edit', on)
+    chosen = null
+    for (const n of nodes.values()) n.classList.remove('sel')
+    if (on) fill()
+  }
+
+  const fixed = (text, right, fn) => {
+    const el = mk('div', { className: 'hs fixed', textContent: text })
+    el.style.right = right + 'px'
+    el.addEventListener('click', fn)
+    root.append(el)
+  }
+  fixed('pad', 64, () => root.classList.toggle('off'))
+  fixed('edit', 112, () => edit(!editing))
+  root.append(panel)
+
+  // Anything a rotation, a lost focus or a vanished touch left pressed is let go; the controls show only over a game, held sideways.
+  const releaseAll = () => {
+    for (const c of [...held.keys()]) { held.set(c, 1); release(c) }
+    pad.axes.fill(0)
+    pad.buttons.forEach((_, i) => padButton(i, false))
+    resets.forEach((r) => r())
+  }
+  addEventListener('blur', releaseAll)
+  addEventListener('resize', () => { releaseAll(); for (const e of elements) { const n = nodes.get(e.id); if (n) layout(e, n) } })
+  document.addEventListener('visibilitychange', releaseAll)
+  const sync = () => root.classList.toggle('hidden', innerHeight > innerWidth || !document.querySelector('canvas')?.getClientRects().length)
+  setInterval(sync, 500)
+  addEventListener('resize', sync)
+
+  const start = () => { document.body.append(root); build() }
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start)
 })()

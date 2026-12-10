@@ -61,29 +61,50 @@ export function parseManifest (textOrBytes) {
 const KEY = /^[A-Za-z0-9]{1,20}$/ // a KeyboardEvent.code: 'KeyW', 'Space', 'ArrowUp'
 
 /**
- * A touch screen's controls for a game (the phone's shell draws them and presses these keys): four keys for the
- * stick (up, left, down, right), four for the look pad, and labelled buttons.
+ * A game's touch controls (the phone's shell draws them): a list of sticks, trackballs and buttons, each with where it
+ * sits (x, y: percent of the screen; size: percent of its short side) and what it presses or moves: keys, a virtual
+ * gamepad's axes and buttons, or the mouse.
  * @param {any} c
  * @returns {import('./site-json.js').Controls}
  */
 function controls (c) {
   const bad = (/** @type {string} */ why) => { throw error('INVALID_MANIFEST', 'site.json: controls ' + why) }
-  if (!c || typeof c !== 'object' || Array.isArray(c)) bad('must be an object')
-  const out = /** @type {import('./site-json.js').Controls} */ ({})
-  for (const k of Object.keys(c)) if (k !== 'stick' && k !== 'look' && k !== 'buttons') bad(`has an unknown field ${k.slice(0, 20)}`)
-  for (const name of /** @type {const} */ (['stick', 'look'])) {
-    if (c[name] === undefined) continue
-    if (!Array.isArray(c[name]) || c[name].length !== 4 || !c[name].every((/** @type {unknown} */ k) => typeof k === 'string' && KEY.test(k))) bad(`${name} is four key names: up, left, down, right`)
-    out[name] = c[name]
-  }
-  if (c.buttons !== undefined) {
-    if (!Array.isArray(c.buttons) || c.buttons.length > 12) bad('buttons is a list of at most 12')
-    out.buttons = c.buttons.map((/** @type {any} */ b) => {
-      if (!b || typeof b.label !== 'string' || b.label.length < 1 || b.label.length > 6 || typeof b.key !== 'string' || !KEY.test(b.key)) bad('a button is { label (1 to 6 characters), key }')
-      return { label: b.label, key: b.key }
-    })
-  }
-  return out
+  if (!c || typeof c !== 'object' || Array.isArray(c) || Object.keys(c).some((k) => k !== 'elements')) bad('is { elements: [...] }')
+  if (!Array.isArray(c.elements) || c.elements.length > 24) bad('elements is a list of at most 24')
+  const int = (/** @type {any} */ v, /** @type {number} */ max) => Number.isInteger(v) && v >= 0 && v <= max
+  const num = (/** @type {any} */ v, /** @type {number} */ lo, /** @type {number} */ hi) => typeof v === 'number' && v >= lo && v <= hi
+  const ids = new Set()
+  const elements = c.elements.map((/** @type {any} */ e) => {
+    if (!e || typeof e !== 'object') bad('element must be an object')
+    if (typeof e.id !== 'string' || !/^[a-z0-9-]{1,20}$/.test(e.id) || ids.has(e.id)) bad('element id must be 1 to 20 of a-z 0-9 -, and unique')
+    ids.add(e.id)
+    if (!['stick', 'trackball', 'button'].includes(e.type)) bad(`${e.id}: type is stick, trackball or button`)
+    if (!num(e.x, 0, 100) || !num(e.y, 0, 100) || !num(e.size, 4, 80)) bad(`${e.id}: x, y are 0 to 100 and size 4 to 80`)
+    const o = e.output
+    if (!o || typeof o !== 'object') bad(`${e.id}: output is missing`)
+    const keys = (/** @type {any} */ k) => Array.isArray(k) && k.length === 4 && k.every((/** @type {any} */ x) => typeof x === 'string' && KEY.test(x))
+    const axes = (/** @type {any} */ a) => Array.isArray(a) && a.length === 2 && a.every((/** @type {any} */ x) => int(x, 7)) && a[0] !== a[1]
+    /** @type {any} */
+    const out = { id: e.id, type: e.type, x: e.x, y: e.y, size: e.size }
+    if (e.type === 'button') {
+      if (typeof e.label !== 'string' || e.label.length < 1 || e.label.length > 6) bad(`${e.id}: label is 1 to 6 characters`)
+      out.label = e.label
+      if (typeof o.key === 'string' && KEY.test(o.key)) out.output = { key: o.key }
+      else if (int(o.button, 16)) out.output = { button: o.button }
+      else if (int(o.mouse, 2)) out.output = { mouse: o.mouse }
+      else bad(`${e.id}: a button's output is { key }, { button } (0 to 16) or { mouse } (0 to 2)`)
+      if (e.drag !== undefined) { // a button that also turns that trackball while it is held
+        if (typeof e.drag !== 'string') bad(`${e.id}: drag is a trackball's id`)
+        out.drag = e.drag
+      }
+    } else if (keys(o.keys)) out.output = { keys: o.keys }
+    else if (axes(o.axes)) out.output = { axes: o.axes }
+    else if (e.type === 'trackball' && o.look === true) out.output = { look: true }
+    else bad(`${e.id}: output is { keys: [4 key names] }, { axes: [two of 0 to 7] }` + (e.type === 'trackball' ? ' or { look: true }' : ''))
+    return out
+  })
+  for (const e of elements) if (e.drag && !elements.some((/** @type {any} */ t) => t.id === e.drag && t.type === 'trackball')) bad(`${e.id}: drag names no trackball`)
+  return { elements }
 }
 
 /**

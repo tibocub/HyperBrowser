@@ -16,11 +16,22 @@ export interface Watch {
   popup?: boolean
 }
 
-/** A game's touch controls: key names (KeyboardEvent.code) for the stick and the look pad (up, left, down, right). */
+/** One piece of a game's touch controls. x, y: percent of the screen; size: percent of its short side. */
+export interface ControlElement {
+  id: string
+  type: 'stick' | 'trackball' | 'button'
+  x: number
+  y: number
+  size: number
+  label?: string
+  /** a button that also turns this trackball while held (fire and look at once) */
+  drag?: string
+  output: { keys: string[] } | { axes: number[] } | { look: true } | { key: string } | { button: number } | { mouse: number }
+}
+
+/** A game's touch controls: a stick, trackball or button list. The player can change them in the game. */
 export interface Controls {
-  stick?: string[]
-  look?: string[]
-  buttons?: { label: string, key: string }[]
+  elements: ControlElement[]
 }
 
 export interface Manifest {

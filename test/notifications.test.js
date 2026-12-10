@@ -459,12 +459,21 @@ test("Hyperscape's own notification: listed and unread at once, read like the ot
   await notes.close()
 })
 
-test('controls of a game: keys for the stick, the look pad and buttons, nothing else', (t) => {
-  const c = { stick: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], look: ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'], buttons: [{ label: 'A', key: 'Space' }] }
+test('controls of a game: sticks, trackballs and buttons, each with what it produces', (t) => {
+  const c = { elements: [
+    { id: 'move', type: 'stick', x: 13, y: 72, size: 36, output: { axes: [0, 1] } },
+    { id: 'cam', type: 'trackball', x: 62, y: 50, size: 70, output: { look: true } },
+    { id: 'fire', type: 'button', x: 90, y: 70, size: 15, label: 'Fire', output: { key: 'ControlLeft' }, drag: 'cam' },
+    { id: 'jump', type: 'button', x: 90, y: 40, size: 15, label: 'A', output: { button: 0 } }
+  ] }
   t.alike(parseManifest(JSON.stringify({ title: 'G', controls: c })).controls, c)
   t.is(parseManifest(JSON.stringify({ title: 'G' })).controls, undefined, 'optional')
-  for (const bad of [[], { stick: ['KeyW'] }, { stick: ['a', 'b', 'c', 'd e'] }, { buttons: [{ label: '', key: 'A' }] },
-    { buttons: [{ label: 'A', key: 'Key W' }] }, { buttons: new Array(13).fill({ label: 'A', key: 'A' }) }, { mouse: 1 }]) {
-    t.exception(() => parseManifest(JSON.stringify({ title: 'G', controls: bad })), /controls/, JSON.stringify(bad).slice(0, 40))
+  const el = c.elements[2]
+  for (const bad of [[], { elements: 'x' }, { elements: [], mouse: 1 }, { elements: [{ ...el, id: 'Fire!' }] }, { elements: [{ ...el, type: 'dial' }] },
+    { elements: [{ ...el, x: 101 }] }, { elements: [{ ...el, label: '' }] }, { elements: [{ ...el, output: { key: 'Key W' } }] },
+    { elements: [{ ...el, output: { button: 99 } }] }, { elements: [{ ...el, drag: 'nobody' }] }, { elements: [c.elements[0], c.elements[0]] },
+    { elements: [{ ...c.elements[0], output: { axes: [1, 1] } }] }, { elements: [{ ...c.elements[0], output: { look: true } }] },
+    { elements: new Array(25).fill(0).map((_, i) => ({ ...el, id: 'b' + i })) }]) {
+    t.exception(() => parseManifest(JSON.stringify({ title: 'G', controls: bad })), /controls/, JSON.stringify(bad).slice(0, 50))
   }
 })
