@@ -156,6 +156,7 @@ button:disabled { cursor: default; opacity: .35; }
 .trow .go .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trow .go img { width: 16px; height: 16px; image-rendering: pixelated; }
 .trow .x { display: flex; align-items: center; justify-content: center; flex: 0 0 44px; padding: 0; border: 0; background: transparent; }
+.trow .x svg { width: 16px; height: 16px; } /* the pixel glyph, as small as a desktop tab's: the button is the touch target */
 .trow.cur { background: var(--ink); color: var(--paper); }
 
 @media (max-width: 699px), (pointer: coarse) and (max-height: 500px) {
