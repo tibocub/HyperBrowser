@@ -43,6 +43,32 @@ is bundled; Kotlin alone only needs Gradle.
 `by-arch/android-arm64/app/Hyperscape.apk` in the release folder, the app's updater (`android/js/updater.js`) fetches it
 and Android installs it after the person's tap.
 
+## Games and touch controls
+
+A site that declares `controls` in its `site.json` ([site-api.md](site-api.md)) is a game to the shell: it gets a full
+screen button (landscape, bars hidden) and `android/js/controller.js` is injected at document start, with the
+declared defaults in `window.__hsControls`. The controller draws sticks, trackballs and buttons over the page (only
+sideways, and only while the page shows a canvas) and turns them into what the game reads:
+
+- **a virtual gamepad.** `navigator.getGamepads()` also lists a standard-mapping pad, so a game that reads gamepads
+  (SM64 does, through SDL) gets analog sticks and buttons with no code of its own. Browsers announce a pad with a
+  `gamepadconnected` event on the first button press; the virtual one is always there, so each listener the page
+  adds is told right away, 1.5 s later (sooner, SDL has not finished starting and drops it). Games poll once a frame,
+  so a button stays down for at least 60 ms.
+- **keys** (`KeyboardEvent`s on the canvas) and **the mouse** (`mousemove` with `movementX/Y`, `mousedown/up`).
+- **a trackball** keeps turning after a flick and slows down (about 380 ms to a third); a touch stops it. It only takes
+  touches that land on the canvas inside its circle, so the page's own buttons and pickers below it still work, and a
+  tap still reaches the game as a click. A button with `drag` also turns a trackball while held (fire and look).
+
+Players change the layout in game with the `edit` button: drag to move, the panel to resize, rename, remap (keys, pad
+buttons, mouse; a stick or trackball to either pad stick, WASD, arrows or the mouse), remove, add a button or reset.
+It is kept per site in the page's `localStorage` (`hs-controls`).
+
+Without pthreads, games that need `SharedArrayBuffer` cannot run: Android's WebView is never cross-origin isolated,
+even with the headers. Hyperdoom ships a second engine build without threads (`st/`, see its `build.sh`) and the page
+picks it when `crossOriginIsolated` is false. Test a game on the phone without publishing it: `node android/test/seed.mjs
+<site folder>` prints a key to paste in the address bar while it runs.
+
 **The signing key.** Android only installs an update signed with the same key as the installed app, so the release key
 must never change or be lost (back it up like the Pear key, see [packaging.md](packaging.md)).
 
