@@ -5,19 +5,25 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Color
 import android.util.Log
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.webkit.ValueCallback
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
@@ -142,13 +148,16 @@ class MainActivity : Activity() {
     startActivityForResult(intent, PICK)
   }
 
-  private fun createSite(tab: Int, key: String, dynamic: Boolean, query: String) {
+  private fun createSite(tab: Int, key: String, dynamic: Boolean, query: String, controls: JSONObject?) {
     val origin = "https://$key.hyper"
     val view = lockedWebView(this, origin, { url -> serveSite(key, url) }, ::choose) { loading -> nav(tab, loading) }
     val site = Site(view)
+    site.game = controls != null
     sites[tab] = site
     WebViewCompat.addDocumentStartJavaScript(view, text("guard.js"), setOf("*"))
     WebViewCompat.addDocumentStartJavaScript(view, text("theme.js"), setOf(origin))
+    // a game's touch controls: the manifest's key names (the engine checked them), then the overlay that presses them
+    if (controls != null) WebViewCompat.addDocumentStartJavaScript(view, "window.__hsControls = JSON.parse(" + JSONObject.quote(controls.toString()) + ");\n" + text("controller.js"), setOf(origin))
     if (dynamic) {
       WebViewCompat.addWebMessageListener(view, "__hs", setOf(origin)) { _, message, _, mainFrame, reply ->
         if (!mainFrame) return@addWebMessageListener
@@ -188,8 +197,48 @@ class MainActivity : Activity() {
   }
 
   // The desktop's layout: the frame fills the window, a site view lies over everything under the bars.
+  // A game fills the screen, turned sideways: no bars, no system bars. Its own button (below) comes and goes.
+  private var immersive = false
+  private var fab: TextView? = null
+  private fun gameMode(on: Boolean) {
+    immersive = on
+    requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    // the decor stops reserving room for the bars (it kept the status bar's width at the side), and the bars hide
+    if (Build.VERSION.SDK_INT >= 30) {
+      window.setDecorFitsSystemWindows(!on)
+      window.insetsController?.let {
+        if (on) { it.hide(WindowInsets.Type.systemBars()); it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE }
+        else it.show(WindowInsets.Type.systemBars())
+      }
+    } else {
+      @Suppress("DEPRECATION")
+      window.decorView.systemUiVisibility = if (on) View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY else View.SYSTEM_UI_FLAG_VISIBLE
+    }
+    // the root's own padding (for the bars) goes too
+    root.fitsSystemWindows = !on
+    if (on) root.setPadding(0, 0, 0, 0) else root.requestApplyInsets()
+    layout()
+  }
+
   private fun layout() {
-    val top = (bars * resources.displayMetrics.density).toInt()
+    val game = sites[current]?.game == true && !cover
+    if (immersive && !game) return gameMode(false)
+    val density = resources.displayMetrics.density
+    val top = if (immersive) 0 else (bars * density).toInt()
+    val button = fab ?: TextView(this).also { b ->
+      b.textSize = 22f
+      b.gravity = Gravity.CENTER
+      b.setTextColor(Color.BLACK)
+      b.setBackgroundColor(0x99FFFFFF.toInt())
+      b.setOnClickListener { gameMode(!immersive) }
+      root.addView(b, FrameLayout.LayoutParams((44 * density).toInt(), (44 * density).toInt(), Gravity.TOP or Gravity.END))
+      fab = b
+    }
+    button.text = if (immersive) "\u2715" else "\u26F6"
+    button.visibility = if (game) View.VISIBLE else View.GONE
+    (button.layoutParams as FrameLayout.LayoutParams).topMargin = top + (8 * density).toInt()
+    (button.layoutParams as FrameLayout.LayoutParams).marginEnd = (8 * density).toInt()
+    button.bringToFront()
     for ((tab, site) in sites) {
       val show = tab == current && !cover
       site.view.visibility = if (show) View.VISIBLE else View.GONE
@@ -213,7 +262,7 @@ class MainActivity : Activity() {
       "view" -> {
         val tab = m.getInt("tab")
         when (m.getString("cmd")) {
-          "create" -> createSite(tab, m.getString("key"), m.getBoolean("dynamic"), m.optString("query"))
+          "create" -> createSite(tab, m.getString("key"), m.getBoolean("dynamic"), m.optString("query"), m.optJSONObject("controls"))
           "close" -> sites.remove(tab)?.let { root.removeView(it.view); it.view.destroy() }
           "back" -> sites[tab]?.view?.goBack()
           "forward" -> sites[tab]?.view?.goForward()
@@ -275,6 +324,7 @@ class MainActivity : Activity() {
   override fun onBackPressed() {
     val site = sites[current]?.view
     when {
+      immersive -> gameMode(false)
       cover -> moveTaskToBack(true)
       site?.canGoBack() == true -> site.goBack()
       current != 0 -> host.send(JSONObject().put("t", "desktop"))

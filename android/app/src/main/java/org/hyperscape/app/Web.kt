@@ -65,4 +65,4 @@ fun lockedWebView(context: Context, origin: String, serve: (Uri) -> WebResourceR
   return view
 }
 
-class Site(val view: WebView, var reply: JavaScriptReplyProxy? = null)
+class Site(val view: WebView, var reply: JavaScriptReplyProxy? = null, var game: Boolean = false)

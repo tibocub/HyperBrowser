@@ -167,7 +167,7 @@ async function openKey (key, query = '', name = null) {
       }, () => {})
     }
     if (site.instance) query = '?instance=' + site.instance + (query.startsWith('#') ? query : '') // a conversation, not the app's list
-    out({ t: 'view', cmd: 'create', tab: tab.id, key: site.key, dynamic: site.dynamic, query })
+    out({ t: 'view', cmd: 'create', tab: tab.id, key: site.key, dynamic: site.dynamic, query, controls: site.manifest.controls || null })
     layout()
   } catch (err) {
     Object.assign(tab, { status: 'error', error: (err.code === 'NOT_AVAILABLE' ? 'Nobody serving this site is online.' : err.message) + ' (' + (err.code || 'ERROR') + ')' })

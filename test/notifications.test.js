@@ -458,3 +458,13 @@ test("Hyperscape's own notification: listed and unread at once, read like the ot
   t.is((await notes.state()).unread.total, 1, 'a second one is unread again')
   await notes.close()
 })
+
+test('controls of a game: keys for the stick, the look pad and buttons, nothing else', (t) => {
+  const c = { stick: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], look: ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'], buttons: [{ label: 'A', key: 'Space' }] }
+  t.alike(parseManifest(JSON.stringify({ title: 'G', controls: c })).controls, c)
+  t.is(parseManifest(JSON.stringify({ title: 'G' })).controls, undefined, 'optional')
+  for (const bad of [[], { stick: ['KeyW'] }, { stick: ['a', 'b', 'c', 'd e'] }, { buttons: [{ label: '', key: 'A' }] },
+    { buttons: [{ label: 'A', key: 'Key W' }] }, { buttons: new Array(13).fill({ label: 'A', key: 'A' }) }, { mouse: 1 }]) {
+    t.exception(() => parseManifest(JSON.stringify({ title: 'G', controls: bad })), /controls/, JSON.stringify(bad).slice(0, 40))
+  }
+})

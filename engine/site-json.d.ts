@@ -16,6 +16,13 @@ export interface Watch {
   popup?: boolean
 }
 
+/** A game's touch controls: key names (KeyboardEvent.code) for the stick and the look pad (up, left, down, right). */
+export interface Controls {
+  stick?: string[]
+  look?: string[]
+  buttons?: { label: string, key: string }[]
+}
+
 export interface Manifest {
   title: string
   entry: string
@@ -24,4 +31,5 @@ export interface Manifest {
   public?: boolean
   types?: TypeDeclarations
   notifications?: Watch[]
+  controls?: Controls
 }

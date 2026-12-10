@@ -18,6 +18,7 @@ A site is a folder: pages, scripts, styles, images, and a `site.json` at its roo
 | `public` | default `true`. `false` makes the site **invite-only** |
 | `types` | a dynamic site's own record types |
 | `notifications` | what Hyperscape watches for while the app is closed ([below](#notifications)) |
+| `controls` | a game's touch controls, drawn by the phone's shell: `stick` and `look` (four key names each: up, left, down, right), `buttons` (up to 12 of `{ "label", "key" }`). Keys are `KeyboardEvent.code` names (`KeyW`, `Space`, `ArrowUp`); the page just gets key events. The desktop ignores it |
 
 - **Invite-only** sites let in only people with an invite: an admin makes one with `hyper.createInvite()` (or
   `publish --invite`); it is an `hg:` link pasted in the address bar. Public can't be undone.

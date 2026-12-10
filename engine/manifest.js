@@ -54,6 +54,35 @@ export function parseManifest (textOrBytes) {
     out.types = m.types
   }
   if (m.notifications !== undefined) out.notifications = watches(m.notifications, out.types)
+  if (m.controls !== undefined) out.controls = controls(m.controls)
+  return out
+}
+
+const KEY = /^[A-Za-z0-9]{1,20}$/ // a KeyboardEvent.code: 'KeyW', 'Space', 'ArrowUp'
+
+/**
+ * A touch screen's controls for a game (the phone's shell draws them and presses these keys): four keys for the
+ * stick (up, left, down, right), four for the look pad, and labelled buttons.
+ * @param {any} c
+ * @returns {import('./site-json.js').Controls}
+ */
+function controls (c) {
+  const bad = (/** @type {string} */ why) => { throw error('INVALID_MANIFEST', 'site.json: controls ' + why) }
+  if (!c || typeof c !== 'object' || Array.isArray(c)) bad('must be an object')
+  const out = /** @type {import('./site-json.js').Controls} */ ({})
+  for (const k of Object.keys(c)) if (k !== 'stick' && k !== 'look' && k !== 'buttons') bad(`has an unknown field ${k.slice(0, 20)}`)
+  for (const name of /** @type {const} */ (['stick', 'look'])) {
+    if (c[name] === undefined) continue
+    if (!Array.isArray(c[name]) || c[name].length !== 4 || !c[name].every((/** @type {unknown} */ k) => typeof k === 'string' && KEY.test(k))) bad(`${name} is four key names: up, left, down, right`)
+    out[name] = c[name]
+  }
+  if (c.buttons !== undefined) {
+    if (!Array.isArray(c.buttons) || c.buttons.length > 12) bad('buttons is a list of at most 12')
+    out.buttons = c.buttons.map((/** @type {any} */ b) => {
+      if (!b || typeof b.label !== 'string' || b.label.length < 1 || b.label.length > 6 || typeof b.key !== 'string' || !KEY.test(b.key)) bad('a button is { label (1 to 6 characters), key }')
+      return { label: b.label, key: b.key }
+    })
+  }
   return out
 }
 

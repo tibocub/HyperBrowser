@@ -72,6 +72,7 @@ const fonts = path.join(ROOT, 'shell', 'ui', 'fonts')
 const theme = read(path.join(ROOT, 'shell', 'ui', 'theme.css')).replace(/url\(fonts\/([\w.-]+)\)/g, (m, f) => 'url(data:font/woff2;base64,' + fs.readFileSync(path.join(fonts, f)).toString('base64') + ')')
 fs.writeFileSync(path.join(assets, 'theme.js'), read(path.join(HERE, 'js', 'theme.js')).replace('THEME_CSS', () => JSON.stringify('@layer hb-theme {\n' + theme + '\n}')))
 fs.copyFileSync(path.join(HERE, 'js', 'guard.js'), path.join(assets, 'guard.js'))
+fs.copyFileSync(path.join(HERE, 'js', 'controller.js'), path.join(assets, 'controller.js'))
 fs.copyFileSync(path.join(ROOT, 'shell', 'preset.json'), path.join(assets, 'preset.json'))
 
 console.log('\nready: cd android && ./gradlew assembleDebug')
