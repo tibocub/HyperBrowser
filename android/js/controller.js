@@ -184,7 +184,7 @@
       if (b.fingers.size || b.vx || b.vy) raf = requestAnimationFrame(frame)
     }
     // Only a touch that lands on the game's canvas turns it: the page's own buttons and menus stay usable. The browser would also turn the touch into a mouse click (a shot, in a shooter) at the end of
-    // every drag, so that is cancelled, and only a short tap in place is sent on as a click.
+    // every drag, so that is cancelled, and only a short tap in place is sent on as a click, but only while the game has no pointer lock (in a menu): in the game a tap is not a shot.
     let forwarding = false
     const prev = new Map()
     const ac = new AbortController() // build() starts over: the old listeners go
@@ -214,7 +214,7 @@
       if (!p) return
       prev.delete(ev.pointerId)
       b.end(ev.pointerId)
-      if (ev.type === 'pointerup' && Math.hypot(ev.clientX - p[2], ev.clientY - p[3]) < 12 && performance.now() - p[4] < 300) {
+      if (!lockEl && ev.type === 'pointerup' && Math.hypot(ev.clientX - p[2], ev.clientY - p[3]) < 12 && performance.now() - p[4] < 300) {
         // as a touch, which is how the game (SDL) gets positions for its menus; marked, so the code below lets it by
         forwarding = true
         const pt = new Touch({ identifier: 9999, target: p[5], clientX: ev.clientX, clientY: ev.clientY, pageX: ev.pageX, pageY: ev.pageY, screenX: ev.screenX, screenY: ev.screenY })
@@ -231,7 +231,9 @@
     const touch = (ev) => {
       if (forwarding) return
       const all = [...ev.changedTouches]
-      if (ev.type === 'touchstart') for (const t of all) if (live() && t.target instanceof HTMLCanvasElement && inside(t)) owned.add(t.identifier)
+      // The overlay's own controls count too: an event that carries a stick finger and a camera finger would otherwise
+      // reach the game, which takes the finger it should not see for a mouse move (the view jumps).
+      if (ev.type === 'touchstart') for (const t of all) if (live() && ((t.target instanceof HTMLCanvasElement && inside(t)) || (t.target instanceof Node && root.contains(t.target)))) owned.add(t.identifier)
       if (all.length && all.every((t) => owned.has(t.identifier))) {
         ev.stopImmediatePropagation()
         ev.preventDefault()

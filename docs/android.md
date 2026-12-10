@@ -59,7 +59,7 @@ sideways, and only while the page shows a canvas) and turns them into what the g
 - **a trackball** keeps turning after a flick and slows down (about 380 ms to a third); a touch stops it. It takes every
   touch that lands on the canvas (the nearest trackball's, when there are several; the circle only shows roughly where
   it is) and hides it from the game, which would make a mouse click of it (a shot). The page's own buttons and pickers
-  are not on the canvas, so they still work, and a short tap in place is sent on to the game as a touch, for its menus. A button with `drag` also turns a trackball while held (fire and look).
+  are not on the canvas, so they still work, and a short tap in place is sent on to the game as a touch, for its menus, but only while the game has no pointer lock (in a game a tap is not a shot). Touches on the overlay's own sticks and buttons are hidden from the game too: an event carrying a stick finger and a camera finger would otherwise reach it and move the view. A button with `drag` also turns a trackball while held (fire and look).
 
 Players change the layout in game with the `edit` button: drag to move, the panel to resize, rename, remap (keys, pad
 buttons, mouse; a stick or trackball to either pad stick, WASD, arrows or the mouse), remove, add a button or reset.
