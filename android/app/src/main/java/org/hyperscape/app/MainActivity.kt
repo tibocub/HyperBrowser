@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ValueCallback
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -34,6 +35,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 private const val SHELL = "https://shell.hyperscape.invalid"
 private const val CSP = "default-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' data: blob:"
+private const val PICK = 7 // request code of the file picker
 
 class MainActivity : Activity() {
   private lateinit var root: FrameLayout
@@ -125,9 +127,24 @@ class MainActivity : Activity() {
     ui.loadUrl("$SHELL/index.html")
   }
 
+  // A site's file input: the system picker, then what was chosen (or nothing) back to the page.
+  private var chosen: ValueCallback<Array<Uri>>? = null
+  override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+    if (request != PICK) return super.onActivityResult(request, result, data)
+    val uris = if (result != RESULT_OK || data == null) null
+      else data.clipData?.let { c -> Array(c.itemCount) { c.getItemAt(it).uri } } ?: data.data?.let { arrayOf(it) }
+    chosen?.onReceiveValue(uris)
+    chosen = null
+  }
+  private fun choose(intent: Intent, callback: ValueCallback<Array<Uri>>) {
+    chosen?.onReceiveValue(null) // a picker already open: that page gets nothing
+    chosen = callback
+    startActivityForResult(intent, PICK)
+  }
+
   private fun createSite(tab: Int, key: String, dynamic: Boolean, query: String) {
     val origin = "https://$key.hyper"
-    val view = lockedWebView(this, origin, { url -> serveSite(key, url) }) { loading -> nav(tab, loading) }
+    val view = lockedWebView(this, origin, { url -> serveSite(key, url) }, ::choose) { loading -> nav(tab, loading) }
     val site = Site(view)
     sites[tab] = site
     WebViewCompat.addDocumentStartJavaScript(view, text("guard.js"), setOf("*"))

@@ -2,8 +2,10 @@ package org.hyperscape.app
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -24,7 +26,7 @@ fun refused(status: Int = 403) = response(status, "text/plain", ByteArrayInputSt
 
 // A WebView that shows one origin only. `serve` runs on a WebView thread and may block.
 @SuppressLint("SetJavaScriptEnabled")
-fun lockedWebView(context: Context, origin: String, serve: (Uri) -> WebResourceResponse, loading: (Boolean) -> Unit): WebView {
+fun lockedWebView(context: Context, origin: String, serve: (Uri) -> WebResourceResponse, pick: ((Intent, ValueCallback<Array<Uri>>) -> Unit)? = null, loading: (Boolean) -> Unit): WebView {
   val view = WebView(context)
   view.settings.apply {
     javaScriptEnabled = true
@@ -51,6 +53,14 @@ fun lockedWebView(context: Context, origin: String, serve: (Uri) -> WebResourceR
   }
   view.webChromeClient = object : WebChromeClient() {
     override fun onPermissionRequest(request: PermissionRequest) = request.deny()
+    // <input type=file>: the system's own picker, which hands the page only what the person chose
+    override fun onShowFileChooser(v: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+      if (pick == null) return false
+      val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+      pick(intent, callback)
+      return true
+    }
   }
   return view
 }
