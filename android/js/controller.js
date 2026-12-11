@@ -162,7 +162,7 @@
   // stops; a touch stops it at once.
   const TAU = 380 // ms for the speed to fall to a third
   const SPEED = 2.2 // px/ms that is a full stick
-  const JOY = 1.1 // px/ms of turning with a joystick held to its edge
+  const JOY = 0.45 // px/ms of turning with a joystick held to its edge (a game turns fast: this is the slow end)
   function trackball (e, node) {
     const b = { vx: 0, vy: 0, dx: 0, dy: 0, fingers: new Set(), on: new Set(), joy: new Map() }
     balls.set(e.id, b)
