@@ -61,6 +61,11 @@ after a restart without picking again, until the person removes it in Configurat
 `NotAllowedError`: pick again). Refused, the picker throws `AbortError`. Links leading out of the folder are not
 followed, and single files (`showOpenFilePicker`) are refused: use `<input type="file">`.
 
+The same code runs on Android, where the WebView has no picker: `shell/dirs-page.cjs` gives pages the same `showDirectoryPicker` and handles
+(run by `shell/dirs.js` in the engine's worklet, the grants kept as above), so an app needs no branch per platform. A handle read back
+from IndexedDB is a handle again. Not yet the same: `getFile()` reads the whole file into memory, and Chromium's `FileSystemObserver` and
+`move()` are absent.
+
 ## What a page can load
 
 Pages load from `hyper://<site key>/`: use relative links (`style.css`, `docs/a.html`). Nothing else loads: no

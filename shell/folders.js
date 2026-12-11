@@ -6,7 +6,7 @@ import path from 'path'
 const REFUSED_MS = 2000 // one pick asks to write, then to read: one question
 
 /** @param {string} parent @param {string} child both absolute */
-const holds = (parent, child) => {
+export const holds = (parent, child) => {
   const r = path.relative(parent, child)
   return r === '' || (r !== '..' && !r.startsWith('..' + path.sep) && !path.isAbsolute(r))
 }

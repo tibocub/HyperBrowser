@@ -65,7 +65,7 @@ fs.cpSync(path.join(ROOT, 'shell', 'icons'), path.join(ui, 'icons'), { recursive
 const icons = fs.readdirSync(path.join(ROOT, 'shell', 'icons')).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4))
 const read = (f) => fs.readFileSync(f, 'utf-8')
 fs.writeFileSync(path.join(assets, 'ui-shim.js'), 'const ICONS = ' + JSON.stringify(icons) + ';\n' + read(path.join(HERE, 'js', 'ui-shim.js')))
-fs.writeFileSync(path.join(assets, 'site-preload.js'), read(path.join(HERE, 'js', 'site-shim.js')).replace('    PRELOAD\n', () => read(path.join(ROOT, 'shell', 'site-preload.cjs'))))
+fs.writeFileSync(path.join(assets, 'site-preload.js'), read(path.join(HERE, 'js', 'site-shim.js')).replace('    PRELOAD\n', () => read(path.join(ROOT, 'shell', 'site-preload.cjs'))).replace('  DIRS\n', () => '  ;((module) => {\n' + read(path.join(ROOT, 'shell', 'dirs-page.cjs')) + '\n    module.exports(window, (msg) => electron.ipcRenderer.invoke("dir", msg))\n  })({})\n'))
 // the default theme, fonts inlined as views.js does. Desktop adds it as a user stylesheet (the page's CSS always wins): a
 // cascade layer is the same for a page's unlayered CSS
 const fonts = path.join(ROOT, 'shell', 'ui', 'fonts')

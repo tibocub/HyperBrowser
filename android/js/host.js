@@ -10,6 +10,8 @@ import { createBridge } from '../../shell/bridge.js'
 import { createOps } from '../../shell/ops.js'
 import { createDesktop } from '../../shell/desktop.js'
 import { createGrants, VIEW, parseRange } from '../../shell/grants.js'
+import { folders } from '../../shell/folders.js'
+import { createDirs } from '../../shell/dirs.js'
 import crypto from 'hypercore-crypto'
 import b4a from 'b4a'
 
@@ -241,7 +243,8 @@ async function ui (op, a) {
       await rpc.request('notify.set', { app: a.app, allow: a.allow, hide: a.hide, place: a.place, mute: a.mute })
       await refresh()
       return true
-    case 'folders.list': return []
+    case 'folders.list': return folderGrants.list()
+    case 'folders.forget': folderGrants.forget(a.key, a.dir); return folderGrants.list()
     case 'i2p.settings': return null
     case 'devices.join': throw LATER('Joining another device')
   }
@@ -291,6 +294,15 @@ function native (op, args = {}) {
 const cancelled = () => Object.assign(new Error('nothing picked'), { code: 'CANCELLED' })
 const picked = (kind) => native('pick', { kind }).catch((err) => { throw err.message === 'cancelled' ? cancelled() : err })
 
+// the folders sites may use (a page's showDirectoryPicker, shell/dirs-page.cjs): remembered, as on desktop
+const folderGrants = folders(path.join(filesDir, 'folders.json'), [filesDir, cacheDir])
+// the whole shared storage is not a folder to hand a site, as the home folder is not on desktop
+const WHOLE = /^(\/sdcard|\/storage\/emulated\/\d+|\/storage\/[\w-]+)\/?$/
+const dirCall = createDirs(folderGrants, {
+  pick: async () => { const [dir] = await picked('folder'); if (WHOLE.test(dir)) throw new Error('too wide'); return dir },
+  ask: (title, detail) => dialog(title, detail)
+})
+
 // what a page may show: an address in its own site (served below), never a path
 const grants = new Map()
 const grantsOf = (key) => grants.get(key) ?? grants.set(key, createGrants(() => b4a.toString(crypto.randomBytes(16), 'hex'))).get(key)
@@ -322,6 +334,7 @@ async function siteCall (tabId, channel, msg) {
   const tab = tabOf(tabId)
   if (!tab?.view) throw Object.assign(new Error('not a site'), { code: 'NOT_ALLOWED' })
   if (channel === 'site') return core.call(tab, { key: tab.key, sub: msg.sub ?? null, instance: msg.instance ?? null }, msg, hooksFor(tab))
+  if (channel === 'dir') return dirCall(tab.key, sites.get(tab.key)?.manifest.title || tab.title, msg)
   if (channel === 'apps' && msg.op === 'installed') return desktop.installed(msg.key)
   if (channel === 'apps' && msg.op === 'install') {
     if (!msg.activated || !KEY.test(msg.key)) return false

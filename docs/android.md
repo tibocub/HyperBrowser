@@ -96,3 +96,13 @@ base64 -w0 hyperscape.keystore    # the value of the ANDROID_KEYSTORE_B64 secret
 CI secrets: `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD` (key and keystore share it), `ANDROID_KEY_ALIAS` (default
 `hyperscape`). Locally: `KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, then `./gradlew assembleRelease`. There is no
 debug-key fallback on purpose: a release signed by accident with the wrong key could never update.
+
+## A site's folder (`showDirectoryPicker`)
+
+Pages call the web's `showDirectoryPicker()`; Android's WebView has none, so `shell/dirs-page.cjs` (put in `site-preload.js` by `prepare.js`)
+provides it and `shell/dirs.js` (channel `dir` in `host.js`) does the work on the phone's storage: the system folder picker, the person's
+answer, then reads and writes inside that folder only (no `..`, no links out, never the app's own data or the whole storage). Grants are kept in
+`folders.json` and listed in Configuration like desktop's. Writes go to a copy that replaces the file when the stream closes, as Chromium's do.
+The same suite (`test/fixtures/dirs-suite.js`) runs on Chromium (`test/dirs.electron.js`), on the shim in Node (`test/dirs.test.js`) and on
+the phone. Checked on a phone: Hyperdoom, unchanged, makes its folders in a picked folder; the suite passes against a handle read back from
+IndexedDB. Not checked: Hypersm64 itself, a ROM, SD-card folders.

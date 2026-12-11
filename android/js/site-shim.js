@@ -44,4 +44,5 @@
   ;((require) => {
     PRELOAD
   })(() => electron)
+  DIRS
 })()
