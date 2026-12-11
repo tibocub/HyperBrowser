@@ -12,7 +12,7 @@ const fail = (code, message) => Object.assign(new Error(message), { code })
 /** The page's name for what the disk said. @param {any} err */
 function named (err) {
   if (err?.code && /Error$/.test(err.code)) return err
-  const code = { ENOENT: 'NotFoundError', EEXIST: 'InvalidModificationError', ENOTEMPTY: 'InvalidModificationError', EISDIR: 'TypeMismatchError', ENOTDIR: 'TypeMismatchError' }[err?.code] || 'NotAllowedError'
+  const code = /** @type {Record<string, string>} */ ({ ENOENT: 'NotFoundError', EEXIST: 'InvalidModificationError', ENOTEMPTY: 'InvalidModificationError', EISDIR: 'TypeMismatchError', ENOTDIR: 'TypeMismatchError' })[err?.code] || 'NotAllowedError'
   return fail(code, err?.message || 'The file could not be used.')
 }
 

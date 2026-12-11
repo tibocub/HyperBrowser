@@ -89,7 +89,7 @@ module.exports = function installDirs (win, invoke) {
         pos = at + bytes.length
       }
       super({
-        write: (c) => queue(() => put(c)),
+        write: (/** @type {any} */ c) => queue(() => put(c)),
         close: () => queue(() => call({ op: 'wclose', wid })),
         abort: () => queue(() => call({ op: 'wabort', wid }))
       })
