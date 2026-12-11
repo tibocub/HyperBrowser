@@ -72,6 +72,11 @@
   Element.prototype.requestPointerLock = function () { if (lockEl !== this) { lockEl = this; lockChanged() } return Promise.resolve() }
   Document.prototype.exitPointerLock = function () { if (lockEl) { lockEl = null; lockChanged() } }
   const look = (dx, dy) => target().dispatchEvent(new MouseEvent('mousemove', { movementX: dx, movementY: dy, bubbles: true }))
+  // the wheel: -1 up, 1 down (a shooter's previous and next weapon, a menu's scroll)
+  const wheel = (dir) => target().dispatchEvent(new WheelEvent('wheel', { deltaY: dir * 100, deltaMode: 0, bubbles: true, cancelable: true }))
+  // A game that takes the pointer lock is in play; without it, in a menu: there a stick is the arrow keys and a drag scrolls.
+  const inMenu = () => !lockEl
+  const ARROWS = ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']
 
   // ---- the elements ----------------------------------------------------------------------------------------------
   const css = document.createElement('style')
@@ -113,6 +118,7 @@
     const end = (ev) => { if (ids.delete(ev.pointerId)) up(ev) }
     node.addEventListener('pointerup', end)
     node.addEventListener('pointercancel', end)
+    node.addEventListener('lostpointercapture', end) // capture goes without a pointerup when the control is hidden or rebuilt
     resets.push(() => ids.clear())
   }
 
@@ -128,10 +134,16 @@
     const knob = mk('div', { className: 'knob' })
     node.append(knob)
     const on = new Set()
+    let using = null
     const show = (x, y) => Object.assign(knob.style, { left: 50 + x * 32 - 18 + '%', top: 50 + y * 32 - 18 + '%' })
     show(0, 0)
     const set = (vx, vy) => {
-      if (e.output.axes) { axis(e.output.axes[0], vx); axis(e.output.axes[1], vy) } else keysFrom(e.output.keys, on, vx, vy, DEAD)
+      if (e.output.axes) { axis(e.output.axes[0], vx); axis(e.output.axes[1], vy) } else {
+        const keys = inMenu() ? ARROWS : e.output.keys // the lock came or went: what was held is let go
+        if (using && using !== keys) { for (const c of on) release(c); on.clear() }
+        using = keys
+        keysFrom(keys, on, vx, vy, DEAD)
+      }
       show(vx, vy)
     }
     const move = (ev) => { // analog: how far from the centre the finger is, up to the edge
@@ -150,8 +162,9 @@
   // stops; a touch stops it at once.
   const TAU = 380 // ms for the speed to fall to a third
   const SPEED = 2.2 // px/ms that is a full stick
+  const JOY = 1.1 // px/ms of turning with a joystick held to its edge
   function trackball (e, node) {
-    const b = { vx: 0, vy: 0, dx: 0, dy: 0, fingers: new Set(), on: new Set() }
+    const b = { vx: 0, vy: 0, dx: 0, dy: 0, fingers: new Set(), on: new Set(), joy: new Map() }
     balls.set(e.id, b)
     let last = 0
     let raf = 0
@@ -159,6 +172,7 @@
     b.begin = (id) => { b.fingers.add(id); b.vx = b.vy = 0; kick() }
     b.feed = (id, dx, dy) => { if (b.fingers.has(id)) { b.dx += dx; b.dy += dy } }
     b.end = (id) => { b.fingers.delete(id) }
+    b.kick = kick
     const o = e.output
     function frame (now) {
       raf = 0
@@ -180,8 +194,9 @@
         if (Math.hypot(b.vx, b.vy) < 0.02) b.vx = b.vy = 0
       }
       b.dx = b.dy = 0
-      if (o.look) { if (mx || my) look(mx * 1.6, my * 1.6) } else if (o.axes) { axis(o.axes[0], b.vx / SPEED); axis(o.axes[1], b.vy / SPEED) } else keysFrom(o.keys, b.on, b.vx / SPEED, b.vy / SPEED, DEAD)
-      if (b.fingers.size || b.vx || b.vy) raf = requestAnimationFrame(frame)
+      for (const [jx, jy] of b.joy.values()) { mx += jx * dt * JOY; my += jy * dt * JOY } // a finger held off-centre keeps turning
+      if (o.look) { if ((mx || my) && !inMenu()) look(mx * 1.6, my * 1.6) } else if (o.axes) { axis(o.axes[0], b.vx / SPEED); axis(o.axes[1], b.vy / SPEED) } else keysFrom(o.keys, b.on, b.vx / SPEED, b.vy / SPEED, DEAD)
+      if (b.fingers.size || b.vx || b.vy || b.joy.size) raf = requestAnimationFrame(frame)
     }
     // Only a touch that lands on the game's canvas turns it: the page's own buttons and menus stay usable. The browser would also turn the touch into a mouse click (a shot, in a shooter) at the end of
     // every drag, so that is cancelled, and only a short tap in place is sent on as a click, but only while the game has no pointer lock (in a menu): in the game a tap is not a shot.
@@ -199,13 +214,17 @@
     document.addEventListener('pointerdown', (ev) => {
       if (editing || !(ev.target instanceof HTMLCanvasElement) || root.classList.contains('off') || root.classList.contains('hidden') || !inside(ev)) return
       ev.preventDefault()
-      prev.set(ev.pointerId, [ev.clientX, ev.clientY, ev.clientX, ev.clientY, performance.now(), ev.target])
+      prev.set(ev.pointerId, [ev.clientX, ev.clientY, ev.clientX, ev.clientY, performance.now(), ev.target, 0])
       b.begin(ev.pointerId)
     }, on)
     document.addEventListener('pointermove', (ev) => {
       const p = prev.get(ev.pointerId)
       if (!p) return
       b.feed(ev.pointerId, ev.clientX - p[0], ev.clientY - p[1])
+      if (inMenu()) { // a menu scrolls with the wheel: a drag up is a wheel down
+        p[6] += ev.clientY - p[1]
+        while (Math.abs(p[6]) >= 28) { wheel(p[6] < 0 ? 1 : -1); p[6] -= Math.sign(p[6]) * 28 }
+      }
       p[0] = ev.clientX
       p[1] = ev.clientY
     }, on)
@@ -253,21 +272,35 @@
       node.classList.toggle('on', on)
       if (o.key) (on ? press : release)(o.key)
       else if (o.button !== undefined) padButton(o.button, on)
+      else if (o.wheel) { if (on) wheel(o.wheel) }
       else mouseButton(o.mouse, on)
     }
-    const ball = () => e.drag && balls.get(e.drag) // a button that turns a trackball while held: fire and look at once
-    const prev = new Map()
+    // a button that also turns a trackball while held (fire and look at once) is a joystick: how far the finger has gone
+    // from where it came down is how fast the view turns
+    const ball = () => e.drag && balls.get(e.drag)
+    const from = new Map()
+    const R = () => node.getBoundingClientRect().width * 0.9
+    const aim = (ev) => {
+      const p = from.get(ev.pointerId)
+      if (!p || !ball()) return
+      let vx = (ev.clientX - p[0]) / R()
+      let vy = (ev.clientY - p[1]) / R()
+      const len = Math.hypot(vx, vy)
+      if (len > 1) { vx /= len; vy /= len }
+      const k = len < 0.12 ? 0 : len // a steady finger does not drift
+      ball().joy.set(ev.pointerId, [vx * k, vy * k])
+      ball().kick()
+    }
+    let fingers = 0
     hold(node, (ev) => {
+      fingers++
       set(true)
-      if (ball()) { prev.set(ev.pointerId, [ev.clientX, ev.clientY]); ball().begin(ev.pointerId) }
-    }, (ev) => {
-      const p = prev.get(ev.pointerId)
-      if (p && ball()) { ball().feed(ev.pointerId, ev.clientX - p[0], ev.clientY - p[1]); prev.set(ev.pointerId, [ev.clientX, ev.clientY]) }
-    }, (ev) => {
-      set(false)
-      if (prev.delete(ev.pointerId) && ball()) ball().end(ev.pointerId)
+      if (ball()) { from.set(ev.pointerId, [ev.clientX, ev.clientY]); aim(ev) }
+    }, aim, (ev) => {
+      if (--fingers <= 0) { fingers = 0; set(false) }
+      if (from.delete(ev.pointerId) && ball()) ball().joy.delete(ev.pointerId)
     })
-    resets.push(() => set(false))
+    resets.push(() => { fingers = 0; set(false) })
   }
 
   function build () {
@@ -296,7 +329,7 @@
     ...Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', (c) => 'Key' + c), ...Array.from('0123456789', (c) => 'Digit' + c)]
   const PADB = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right']
   const OUTPUTS = {
-    button: [...KEYS.map((k) => [k, { key: k }]), ...PADB.map((n, i) => ['pad ' + n, { button: i }]), ['mouse left', { mouse: 0 }], ['mouse right', { mouse: 2 }]],
+    button: [...KEYS.map((k) => [k, { key: k }]), ...PADB.map((n, i) => ['pad ' + n, { button: i }]), ['mouse left', { mouse: 0 }], ['mouse right', { mouse: 2 }], ['wheel up', { wheel: -1 }], ['wheel down', { wheel: 1 }]],
     stick: [['left stick', { axes: [0, 1] }], ['right stick', { axes: [2, 3] }], ['WASD', { keys: ['KeyW', 'KeyA', 'KeyS', 'KeyD'] }], ['arrows', { keys: ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'] }]]
   }
   OUTPUTS.trackball = [...OUTPUTS.stick, ['mouse look', { look: true }]]

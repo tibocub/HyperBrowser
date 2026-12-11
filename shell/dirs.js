@@ -18,9 +18,9 @@ function named (err) {
 
 /**
  * @param {{ has (key: string, dir: string, writable: boolean): boolean, request (key: string, title: string, dir: string, writable: boolean, ask: () => Promise<boolean>): Promise<boolean> }} grants folders.js
- * @param {{ pick (): Promise<string>, ask (title: string, detail: string): Promise<boolean> }} person the folder dialog and the question
+ * @param {{ pick (): Promise<string>, ask (title: string, detail: string): Promise<boolean>, share (key: string, file: string, name: string): string | null }} person the folder dialog and the question; share: an address the page can fetch a file's bytes at, with ranges (the bridge is too slow for big files)
  */
-export function createDirs (grants, { pick, ask }) {
+export function createDirs (grants, { pick, ask, share }) {
   /** @type {Map<number, { key: string, fd: number, tmp: string, target: string }>} */
   const writers = new Map()
   let next = 1
@@ -77,6 +77,15 @@ export function createDirs (grants, { pick, ask }) {
         allow(key, m.root, abs, false)
         const s = kindOf(abs)
         return s && { kind: s.isDirectory() ? 'directory' : 'file', size: s.size, mtime: Math.floor(s.mtimeMs) }
+      }
+      case 'url': {
+        const abs = where(m.root, m.rel)
+        allow(key, m.root, abs, false)
+        const s = kindOf(abs)
+        if (!s?.isFile()) throw fail(s ? 'TypeMismatchError' : 'NotFoundError', 'No such file.')
+        const url = share(key, abs, path.basename(abs))
+        if (!url) throw fail('NotAllowedError', 'Could not be shared with the page.')
+        return { url, size: s.size, mtime: Math.floor(s.mtimeMs) }
       }
       case 'read': {
         const abs = where(m.root, m.rel)

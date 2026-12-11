@@ -30,10 +30,11 @@ export function createGrants (random) {
     /**
      * @param {string} file
      * @param {string} name what the person calls it: the type comes from its extension
+     * @param {boolean} [bytes] only its bytes, for the page's code to read (a file of the person's folder): never shown as what its name says
      * @returns {{ token: string, type: string } | null} null: not a type shown here
      */
-    grant (file, name) {
-      const type = typeOf(name)
+    grant (file, name, bytes) {
+      const type = bytes ? 'application/octet-stream' : typeOf(name)
       if (!type) return null
       const token = random()
       grants.set(token, { file, type })

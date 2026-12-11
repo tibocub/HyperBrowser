@@ -26,7 +26,7 @@ export interface ControlElement {
   label?: string
   /** a button that also turns this trackball while held (fire and look at once) */
   drag?: string
-  output: { keys: string[] } | { axes: number[] } | { look: true } | { key: string } | { button: number } | { mouse: number }
+  output: { keys: string[] } | { axes: number[] } | { look: true } | { key: string } | { button: number } | { mouse: number } | { wheel: 1 | -1 }
 }
 
 /** A game's touch controls: a stick, trackball or button list. The player can change them in the game. */

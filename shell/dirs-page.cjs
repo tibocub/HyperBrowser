@@ -3,7 +3,8 @@
 // so IndexedDB keeps it; reading it back from there makes it a handle again.
 /** @param {any} win the window @param {(msg: object) => Promise<{ result?: any, error?: { code: string, message: string } }>} invoke */
 module.exports = function installDirs (win, invoke) {
-  const CHUNK = 512 * 1024
+  const CHUNK = 512 * 1024 // a write's piece, over the bridge
+  const FETCH = 4 * 1024 * 1024 // a read's, over the shell's address
 
   const call = async (/** @type {object} */ msg) => {
     const r = await invoke(msg)
@@ -38,18 +39,18 @@ module.exports = function installDirs (win, invoke) {
     constructor (name, root, rel) { super('file', name, root, rel) }
 
     async getFile () {
-      const at = { root: this.$hs.root, rel: this.$hs.rel }
-      const s = await call({ op: 'stat', ...at })
-      if (!s) throw bad('NotFoundError', 'No such file.')
-      // shortcut: the whole file is read at once; a streaming File needs the platform's own, when files outgrow memory
+      const { url, size, mtime } = await call({ op: 'url', root: this.$hs.root, rel: this.$hs.rel })
+      // The bytes come by address, in ranges, as blobs the browser keeps on disk: the bridge is far too slow for a WAD.
       const parts = []
-      for (let at2 = 0; at2 < s.size;) {
-        const b = await call({ op: 'read', ...at, offset: at2, length: CHUNK })
-        if (!b.length) break
-        parts.push(b)
-        at2 += b.length
+      for (let at = 0; at < size;) {
+        const r = await win.fetch(url, { headers: { Range: 'bytes=' + at + '-' + (Math.min(size, at + FETCH) - 1) } })
+        if (r.status !== 206 && r.status !== 200) throw bad('NotReadableError', 'The file could not be read.')
+        const blob = await r.blob()
+        if (!blob.size) throw bad('NotReadableError', 'The file could not be read.')
+        parts.push(blob)
+        at += blob.size
       }
-      return new win.File(parts, this.name, { lastModified: s.mtime })
+      return new win.File(parts, this.name, { lastModified: mtime })
     }
 
     /** @param {{ keepExistingData?: boolean }} [o] */

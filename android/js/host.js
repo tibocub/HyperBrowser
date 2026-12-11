@@ -300,7 +300,8 @@ const folderGrants = folders(path.join(filesDir, 'folders.json'), [filesDir, cac
 const WHOLE = /^(\/sdcard|\/storage\/emulated\/\d+|\/storage\/[\w-]+)\/?$/
 const dirCall = createDirs(folderGrants, {
   pick: async () => { const [dir] = await picked('folder'); if (WHOLE.test(dir)) throw new Error('too wide'); return dir },
-  ask: (title, detail) => dialog(title, detail)
+  ask: (title, detail) => dialog(title, detail),
+  share: (key, file, name) => { const g = grantsOf(key).grant(file, name, true); return g && 'http://127.0.0.1:' + mediaPort + '/' + key + '/' + g.token }
 })
 
 // what a page may show: an address in its own site (served below), never a path

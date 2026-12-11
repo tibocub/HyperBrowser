@@ -92,7 +92,8 @@ function controls (c) {
       if (typeof o.key === 'string' && KEY.test(o.key)) out.output = { key: o.key }
       else if (int(o.button, 16)) out.output = { button: o.button }
       else if (int(o.mouse, 2)) out.output = { mouse: o.mouse }
-      else bad(`${e.id}: a button's output is { key }, { button } (0 to 16) or { mouse } (0 to 2)`)
+      else if (o.wheel === 1 || o.wheel === -1) out.output = { wheel: o.wheel }
+      else bad(`${e.id}: a button's output is { key }, { button } (0 to 16), { mouse } (0 to 2) or { wheel } (-1 or 1)`)
       if (e.drag !== undefined) { // a button that also turns that trackball while it is held
         if (typeof e.drag !== 'string') bad(`${e.id}: drag is a trackball's id`)
         out.drag = e.drag

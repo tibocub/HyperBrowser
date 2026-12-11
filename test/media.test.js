@@ -21,6 +21,8 @@ test('types: only what Chromium shows or plays; the name decides, not the path',
   t.is(typeOf('noextension'), null)
   const grants = createGrants()
   t.is(grants.grant('/x/y', 'script.js'), null, 'a type that is not shown gets no address')
+  t.is(grants.grant('/x/y', 'DOOM.WAD', true).type, 'application/octet-stream', 'bytes for a page\'s code: any name, never shown as its name says')
+  t.is(grants.grant('/x/y', 'a.html', true).type, 'application/octet-stream')
   const g = grants.grant('/x/y', 'a.png')
   t.ok(g && /^[0-9a-f]{32}$/.test(g.token), 'a random token')
   t.alike(grants.get(g.token), { file: '/x/y', type: 'image/png' })
