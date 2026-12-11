@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain HTTP is for this device's own media server (127.0.0.1); a WebView here never reaches the network (every other address is refused in its client), and the engine uses its own sockets. -->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="true"/>
+</network-security-config>

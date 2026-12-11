@@ -41,6 +41,7 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.io.FileInputStream
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -48,12 +49,14 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val SHELL = "https://shell.hyperscape.invalid"
-private const val CSP = "default-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' data: blob:"
+private const val CSP_BASE = "default-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' data: blob:"
+private fun csp(port: Int) = "$CSP_BASE; img-src 'self' data: blob: http://127.0.0.1:$port; media-src 'self' data: blob: http://127.0.0.1:$port; connect-src 'self' data: blob: http://127.0.0.1:$port"
 private const val PICK = 7 // request code of the file picker
 private const val PICK_PATHS = 8 // the Files app's folder or files picker (real paths)
 
 class MainActivity : Activity() {
   private lateinit var root: FrameLayout
+  private lateinit var media: MediaServer
   private lateinit var ui: WebView
   private lateinit var host: Bare
   private var updater: Bare? = null
@@ -103,8 +106,13 @@ class MainActivity : Activity() {
     // a test may point a debug build at a local DHT
     val debug = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     val bootstrap = if (debug) intent.getStringExtra("bootstrap") ?: "" else ""
+    // a proxy set on the phone must not take the media server's loopback address (the WebViews reach nothing else)
+    if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.PROXY_OVERRIDE))
+      androidx.webkit.ProxyController.getInstance().setProxyOverride(androidx.webkit.ProxyConfig.Builder().addDirect().build(), { it.run() }, {})
+    media = MediaServer(::ask)
+    mediaPort = media.port
     host = Bare(this, "host.bundle",
-      listOf(filesDir.path, cacheDir.path, BuildConfig.VERSION_NAME, Build.MODEL, bootstrap, text("preset.json"))) { heard(it) }
+      listOf(filesDir.path, cacheDir.path, BuildConfig.VERSION_NAME, Build.MODEL, bootstrap, text("preset.json"), media.port.toString())) { heard(it) }
   }
 
   private fun startUpdater() {
@@ -264,7 +272,7 @@ class MainActivity : Activity() {
 
   private fun createSite(tab: Int, key: String, dynamic: Boolean, query: String, controls: JSONObject?) {
     val origin = "https://$key.hyper"
-    val view = lockedWebView(this, origin, { url, headers -> serveSite(key, url, headers) }, ::choose) { loading -> nav(tab, loading) }
+    val view = lockedWebView(this, origin, { url, headers -> serveSite(key, url) }, ::choose) { loading -> nav(tab, loading) }
     val site = Site(view)
     site.game = controls != null
     sites[tab] = site
@@ -288,26 +296,34 @@ class MainActivity : Activity() {
     view.loadUrl("$origin/$query")
   }
 
-  // On a WebView thread: ask the worklet, wait for it.
-  private fun serveSite(key: String, url: Uri, request: Map<String, String>): WebResourceResponse {
+  // On a WebView thread: ask the worklet for a site's path (a viewed file: a byte range of it), wait for it.
+  private fun ask(key: String, path: String, range: String?): JSONObject? {
     val id = nextId.getAndIncrement()
     val answer = CompletableFuture<JSONObject>()
     serving[id] = answer
-    val ask = JSONObject().put("t", "serve").put("id", id).put("key", key).put("path", url.path ?: "/")
-    request.entries.firstOrNull { it.key.equals("Range", true) }?.let { ask.put("range", it.value) } // a player's seek
-    runOnUiThread { host.send(ask) }
-    val m = try { answer.get(60, TimeUnit.SECONDS) } catch (e: Exception) { return refused(503) } finally { serving.remove(id) }
-    val status = m.getInt("status")
-    // a viewed file (a partial answer, its own headers) or a page of the site
+    val m = JSONObject().put("t", "serve").put("id", id).put("key", key).put("path", path)
+    if (range != null) m.put("range", range)
+    runOnUiThread { host.send(m) }
+    return try { answer.get(60, TimeUnit.SECONDS) } catch (e: Exception) { null } finally { serving.remove(id) }
+  }
+
+  private fun headersOf(m: JSONObject): HashMap<String, String> {
     val extra = HashMap<String, String>()
     m.optJSONObject("headers")?.let { h -> h.keys().forEach { k -> extra[k] = h.getString(k) } }
-    if (!m.has("file")) return if (status == 416) response(416, "text/plain", ByteArrayInputStream(ByteArray(0)), extra) else refused(status)
-    if (status != 200 && status != 206) return refused(status)
+    return extra
+  }
+
+  private fun serveSite(key: String, url: Uri): WebResourceResponse {
+    val path = url.path ?: "/"
+    if (path.startsWith("/.hb/view/")) return refused(404) // viewed files come from the media server, not through the WebView
+    val m = ask(key, path, null) ?: return refused(503)
+    val status = m.getInt("status")
+    if (!m.has("file") || status != 200) return refused(status)
     val file = File(m.getString("file"))
     val body = FileInputStream(file)
     file.delete() // the open stream keeps it
-    return response(status, m.getString("type"), body, extra + mapOf(
-      "Content-Security-Policy" to CSP,
+    return response(200, m.getString("type"), body, mapOf(
+      "Content-Security-Policy" to csp(media.port),
       "Cross-Origin-Opener-Policy" to "same-origin",
       "Cross-Origin-Embedder-Policy" to "require-corp"))
   }
@@ -451,6 +467,7 @@ class MainActivity : Activity() {
   override fun onBackPressed() {
     val site = sites[current]?.view
     when {
+      leaveFullscreen != null -> leaveFullscreen?.invoke()
       immersive -> gameMode(false)
       cover -> moveTaskToBack(true)
       site?.canGoBack() == true -> site.goBack()

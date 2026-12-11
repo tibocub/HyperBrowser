@@ -171,8 +171,8 @@ export function fileKind (name) {
 export function viewKind (name) {
   const ext = (name.match(/\.([^.]+)$/)?.[1] ?? '').toLowerCase()
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg'].includes(ext)) return 'image'
-  if (['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus', 'weba'].includes(ext)) return 'audio'
-  if (['mp4', 'm4v', 'mov', 'webm', 'mkv', 'ogv'].includes(ext)) return 'video'
+  if (['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus', 'weba', 'm4b', 'mka', 'mpga'].includes(ext)) return 'audio'
+  if (['mp4', 'm4v', 'mov', 'webm', 'mkv', 'ogv', '3gp', '3g2'].includes(ext)) return 'video'
   if (ext === 'pdf') return 'pdf'
   if (['txt', 'md', 'hmd', 'json', 'js', 'mjs', 'cjs', 'ts', 'css', 'html', 'htm', 'csv', 'tsv', 'xml', 'yml', 'yaml', 'toml', 'ini', 'log', 'sh', 'py', 'rs', 'go', 'c', 'h', 'cpp', 'java', 'sql'].includes(ext)) return 'text'
   return null

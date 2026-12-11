@@ -662,6 +662,7 @@ export function createFiles (ctx) {
     if (progress.has(e.id)) return
     try {
       await api.open(space.key, e.id)
+      clearBars()
       ctx.say(`Opened ${e.name}`)
     } catch (err) {
       progress.delete(e.id)
@@ -669,6 +670,8 @@ export function createFiles (ctx) {
       if (codeOf(err) !== 'CANCELLED') toast(`${e.name}: ${errorText(err)}`, { error: true })
     }
   }
+  /** Every bar still shown is drawn again from what is known: ones whose end was not heard go away, a bar still running comes back with its next event. */
+  function clearBars () { const ids = [...progress.keys()]; progress.clear(); for (const id of ids) updateBar(id) }
   /** A copy where the person chooses (the shell's dialog), not in the cache. @param {Entry[]} list */
   async function download (list) {
     const ids = list.map((e) => e.id)
@@ -676,6 +679,7 @@ export function createFiles (ctx) {
     drawFoot()
     try {
       const r = await api.download(space.key, ids)
+      clearBars() // the last progress event can be lost: the call ending is the truth
       toast(`Downloaded ${r.count === 1 ? '1 file' : r.count + ' files'} to ${r.path}`)
       ctx.say(`Downloaded ${list.length === 1 ? list[0].name : list.length + ' items'} to ${r.path}`)
     } catch (err) {

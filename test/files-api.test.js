@@ -337,6 +337,10 @@ test('view of a file another device holds: ranges are read from the peers, any o
   await new Promise((resolve) => setTimeout(resolve, 2000)) // time for a download that should not be happening
   t.absent((await b.f('get', s.key, added.id)).holders.find((h) => h.device !== a.device && h.path), 'looking at a file did not download it')
   t.alike(Buffer.from(await b.f('readStream', v.stream, 12000000, 100)), content.subarray(12000000, 12000100), 'a range far from the others')
+  // a player: many reads of 256 KiB at once, overlapping, as the WebView asks for them
+  const reads = []
+  for (let at = 0; at < 8 * 1024 * 1024; at += 262144) reads.push(b.f('readStream', v.stream, at, 262144).then((got) => [at, Buffer.from(got)]))
+  for (const [at, got] of await Promise.all(reads)) if (!got.equals(content.subarray(at, at + got.length)) || got.length !== 262144) { t.fail('wrong bytes at ' + at + ' (' + got.length + ')'); break }
 })
 
 test('every job tells what it is: imports, downloads, copies and moves; cancelAll stops them all', async (t) => {

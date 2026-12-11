@@ -17,9 +17,13 @@ with `requestLegacyExternalStorage` up to Android 10). Not Play-Store compatible
 Kotlin with `{t:'native', id, op:'pick'|'open'|'show'}` and gets `{t:'nativeReply', id, result|error}`.
 Pickers are the system ones (`ACTION_OPEN_DOCUMENT_TREE` / `ACTION_OPEN_DOCUMENT`) mapped back to paths (`pathOf`); a file
 with no real path is copied to `filesDir/picked/`, a folder without one is an error. Open uses a `FileProvider`
-(`file_paths.xml`; SD-card paths are not covered). Pictures, audio and PDFs are served by `serveView` with byte ranges (4 MiB
-per answer, 206/416). Sync to a folder works on a whole space or on one folder (its menu). Checked on a phone: folder
-upload, viewer, audio seek, open-with; not checked: Download, Show in folder, Android 10, live two-way sync on FUSE storage.
+(`file_paths.xml`; SD-card paths are not covered). Viewed files (pictures, audio, video, PDFs) are served by `serveView` (byte ranges, 4 MiB per answer, 206/416) through a
+loopback HTTP server in the app (`MediaServer.kt`, `http://127.0.0.1:<port>/<site key>/<token>`): the WebView's request
+interception cannot do ranges, so media stalled or failed to decode; Chrome's own network stack can. `network.xml` allows
+cleartext (the WebViews can reach no other address), a proxy override keeps loopback direct, and the CSP names the port.
+Video fullscreen is `WebChromeClient.onShowCustomView` (turns with the sensor; Back leaves it). Sync to a folder works on a whole
+space or on one folder (its menu). Checked on a phone: folder upload, viewer, video play/seek/fullscreen from a peer, download
+to a folder, sync of one folder (a file dropped in it appeared), open-with; not checked: Show in folder, Android 10, live two-way sync on FUSE storage.
 
 ## Build and run
 

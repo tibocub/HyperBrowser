@@ -15,6 +15,7 @@ import b4a from 'b4a'
 
 const [filesDir, cacheDir, version, deviceName, bootstrap] = Bare.argv
 const preset = JSON.parse(Bare.argv[5])
+const mediaPort = Bare.argv[6] // Kotlin's media server: what the viewer shows is read from it
 const KEY = /^[ybndrfg8ejkmcpqxot1uwisza345h769]{52}$/
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', ico: 'image/x-icon', wasm: 'application/wasm', woff: 'font/woff', woff2: 'font/woff2', mp3: 'audio/mpeg', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm', txt: 'text/plain', md: 'text/plain', pdf: 'application/pdf' }
 const typeOf = (p) => TYPES[p.split('.').pop().toLowerCase()] || 'application/octet-stream'
@@ -308,11 +309,11 @@ const hooksFor = (tab) => ({
     showItemInFolder: (file) => { native('show', { path: file }).catch(() => {}) },
     grantStream: (token, name, size) => {
       const g = grantsOf(tab.key).grantSource({ size, read: (offset, length) => rpc.request('site.call', { key: tab.key, sub: null, instance: null, method: 'files.readStream', args: [token, offset, length] }) }, name)
-      return g && { url: 'https://' + tab.key + '.hyper' + VIEW + g.token, type: g.type }
+      return g && { url: 'http://127.0.0.1:' + mediaPort + '/' + tab.key + '/' + g.token, type: g.type }
     },
     grant: (file, name) => {
       const g = grantsOf(tab.key).grant(file, name)
-      return g && { url: 'https://' + tab.key + '.hyper' + VIEW + g.token, type: g.type }
+      return g && { url: 'http://127.0.0.1:' + mediaPort + '/' + tab.key + '/' + g.token, type: g.type }
     }
   }
 })
