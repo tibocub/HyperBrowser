@@ -85,8 +85,8 @@
     #hs-controls.off .hs:not(.fixed), #hs-controls.hidden { display: none; }
     #hs-controls .hs { position: absolute; box-sizing: border-box; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; color: #000; background: rgba(255,255,255,.35); border: 2px solid rgba(0,0,0,.7); border-radius: 50% !important; }
     #hs-controls .hs.on { background: rgba(0,0,0,.55); color: #fff; }
-    #hs-controls .trackball { pointer-events: none; background: rgba(255,255,255,.08); border-style: dashed; border-color: rgba(0,0,0,.35); }
-    #hs-controls.edit .trackball { pointer-events: auto; }
+    #hs-controls .trackball { pointer-events: none; visibility: hidden; } /* the whole screen is the trackball: shown only to move it */
+    #hs-controls.edit .trackball { pointer-events: auto; visibility: visible; background: rgba(255,255,255,.08); border-style: dashed; border-color: rgba(0,0,0,.35); }
     #hs-controls .knob { position: absolute; width: 36%; height: 36%; border-radius: 50% !important; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.8); pointer-events: none; }
     #hs-controls .fixed { width: 44px; height: 44px; top: 8px; font-size: 13px; border-radius: 0 !important; }
     #hs-controls.edit .hs:not(.fixed) { outline: 2px dashed #e00; }
@@ -252,7 +252,7 @@
       const all = [...ev.changedTouches]
       // The overlay's own controls count too: an event that carries a stick finger and a camera finger would otherwise
       // reach the game, which takes the finger it should not see for a mouse move (the view jumps).
-      if (ev.type === 'touchstart') for (const t of all) if (live() && ((t.target instanceof HTMLCanvasElement && inside(t)) || (t.target instanceof Node && root.contains(t.target)))) owned.add(t.identifier)
+      if (ev.type === 'touchstart') for (const t of all) if (live() && ((t.target instanceof HTMLCanvasElement && inside(t)) || (t.target instanceof Node && root.contains(t.target) && !t.target.closest('.fixed')))) owned.add(t.identifier)
       if (all.length && all.every((t) => owned.has(t.identifier))) {
         ev.stopImmediatePropagation()
         ev.preventDefault()
